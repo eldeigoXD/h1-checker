@@ -4,7 +4,8 @@
   },
   "www.baldhilldodgechrysler.net": {
     "/used-inventory/used-jeep-for-sale-warwick-ri.htm": "https://www.baldhilldodgechrysler.net/used-inventory/index.htm?make=Jeep",
-    "/new-ram/1500-inventory-warwick.htm": "/new-inventory/index.htm?model=1500&make=Ram"
+    "/new-ram/1500-inventory-warwick.htm": "/new-inventory/index.htm?model=1500&make=Ram",
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "www.larryhillischryslerdodgejeep.com": {
     "/new-ram/ram-2500-poplar-bluff-mo.htm": "/new-inventory/index.htm?model=Ram+2500&make=Ram"
@@ -79,7 +80,9 @@
   },
   "www.busamsubaru.com": {
     "/new-subaru/ev-hybrid-cincinnati-oh.htm": "/new-inventory/index.htm?make=Subaru&normalFuelType=Electric&normalFuelType=Hybrid",
-    "/used-inventory/subaru-fairfield-ohio.htm": "https://www.busamsubaru.com/used-inventory/index.htm?make=Subaru"
+    "/used-inventory/subaru-fairfield-ohio.htm": "https://www.busamsubaru.com/used-inventory/index.htm?make=Subaru",
+    "/new-subaru/ascent-cincinnati-oh.htm": "/new-inventory/index.htm?model=Ascent&make=Subaru",
+    "/new-subaru/suvs-cincinnati-oh.htm": "/new-inventory/index.htm?normalBodyStyle=SUV&make=Subaru"
   },
   "www.bloomsburgchevy.com": {
     "/new-chevy/silverado-1500-truck-bloomsburg-pa.htm": "/new-inventory/index.htm?model=Silverado%201500&make=Chevrolet",
@@ -122,7 +125,9 @@
     "/new-inventory/maverick-grayling.htm": "/new-inventory/index.htm?model=Maverick"
   },
   "www.bendavischevrolet.com": {
-    "/used-inventory/SUV.htm": "/used-inventory/SUV.htm"
+    "/used-inventory/SUV.htm": "/used-inventory/SUV.htm",
+    "/used-inventory/vehicles-under-20k-in-auburn-in.htm": "/used-inventory/index.htm?internetPrice=1-20000",
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "www.rockhonda.com": {
     "/new-inventory/honda-accord-hybrid-fontana-ca.htm": "/new-inventory/index.htm?model=Accord+Hybrid&make=Honda&normalFuelType=Hybrid"
@@ -411,7 +416,8 @@
     "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "www.lcmusedcarcenter.com": {
-    "/used/honda-cars-for-sale-lancaster-pa.htm": "https://www.lcmusedcarcenter.com/used-inventory/index.htm?make=Honda"
+    "/used/honda-cars-for-sale-lancaster-pa.htm": "https://www.lcmusedcarcenter.com/used-inventory/index.htm?make=Honda",
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "www.piazzaacuraofwestchester.com": {
     "/used-inventory/30k-miles.htm": "https://www.piazzaacuraofwestchester.com/used-inventory/west-chester.htm?odometer=0-30000",
@@ -438,7 +444,8 @@
   },
   "www.roswellhyundai.com": {
     "/used-hyundai/index.htm": "https://www.roswellhyundai.com/used-inventory/index.htm?make=Hyundai",
-    "/used-hyundai/suv-roswell-nm.htm": "https://www.roswellhyundai.com/used-inventory/index.htm?normalBodyStyle=SUV&make=Hyundai"
+    "/used-hyundai/suv-roswell-nm.htm": "https://www.roswellhyundai.com/used-inventory/index.htm?normalBodyStyle=SUV&make=Hyundai",
+    "/used-inventory/honda-roswell-nm.htm": "/used-inventory/index.htm?make=Honda"
   },
   "www.countrysidepre-owned.com": {
     "/used-inventory/ford-trucks-for-sale-jackson-ga.htm": "https://www.countrysidepre-owned.com/used-inventory/index.htm?normalBodyStyle=Truck&make=Ford",
@@ -449,7 +456,8 @@
   },
   "ronniethompsonfordfd.cms.dealer.com": {
     "/new-inventory/bronco.htm": "/new-inventory/index.htm?model=Bronco",
-    "/new-inventory/explorer.htm": "/new-inventory/index.htm?model=Explorer"
+    "/new-inventory/explorer.htm": "/new-inventory/index.htm?model=Explorer",
+    "/new-inventory/f150.htm": "/new-inventory/index.htm?model=F-150"
   },
   "www.darcyhyundai.com": {
     "/new-inventory/hyundai-hybrid-vehicles-joliet-il.htm": "https://www.darcyhyundai.com/new-inventory/index.htm?make=Hyundai&normalFuelType=Hybrid"
@@ -511,7 +519,8 @@
     "/new-inventory/new-trax.htm": "/new-inventory/index.htm?model=Trax"
   },
   "www.napolikia.com": {
-    "/new-inventory/seltos-suvs-for-sale.htm": "/new-inventory/index.htm?model=Seltos"
+    "/new-inventory/seltos-suvs-for-sale.htm": "/new-inventory/index.htm?model=Seltos",
+    "/new-inventory/kia-carnival-vans-milford-ct.htm": "/new-inventory/index.htm?model=Carnival&make=Kia"
   },
   "www.sportsubaru.com": {
     "/research/subaru-forester-hybrid-orlando-fl.htm": "/new-inventory/index.htm?model=Forester&make=Subaru&normalFuelType=Hybrid"
@@ -621,7 +630,8 @@
     "/new-toyota/rav4-escondido.htm": "/new-inventory/index.htm?model=RAV4&make=Toyota"
   },
   "www.warsawgmc.com": {
-    "/used-cars/jeep-warsaw-in.htm": "https://www.warsawgmc.com/used-inventory/index.htm?make=Jeep"
+    "/used-cars/jeep-warsaw-in.htm": "https://www.warsawgmc.com/used-inventory/index.htm?make=Jeep",
+    "/used-cars/gmc-sierra-1500-warsaw-in.htm": "/used-inventory/index.htm?model=Sierra%201500&make=GMC"
   },
   "www.wildesubaru.com": {
     "/used-inventory/used-subaru-waukesha-wi.htm": "https://www.wildesubaru.com/used-inventory/index.htm?make=Subaru"
@@ -734,7 +744,8 @@
   },
   "www.marksweeneyauto.com": {
     "/new-inventory/buick/enclave-cincinnati-oh.htm": "/new-inventory/index.htm?model=Enclave&make=Buick",
-    "/used-inventory/used/gmc-cincinnati-oh.htm": "https://www.marksweeneyauto.com/used-inventory/index.htm?make=GMC"
+    "/used-inventory/used/gmc-cincinnati-oh.htm": "https://www.marksweeneyauto.com/used-inventory/index.htm?make=GMC",
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "www.grandblancnissan.net": {
     "/new-inventory/nissan-murano-for-sale-grand-blanc-michigan.htm": "/new-inventory/index.htm?model=Murano&make=Nissan"
@@ -743,7 +754,8 @@
     "/used-inventory/ev-san-antonio.htm": "https://southsanantoniobuickgmc.cms.dealer.com/used-inventory/index.htm?normalFuelType=Electric"
   },
   "www.toyotaofpharr.com": {
-    "/new-inventory/under-30k-pharr.htm": "https://www.toyotaofpharr.com/new-inventory/index.htm?internetPrice=1-30000"
+    "/new-inventory/under-30k-pharr.htm": "https://www.toyotaofpharr.com/new-inventory/index.htm?internetPrice=1-30000",
+    "/new-inventory/toyota-camry-for-sale-pharr-texas.htm": "/new-inventory/index.htm?model=Camry&make=Toyota"
   },
   "stokeschevroletsc.cms.dealer.com": {
     "/used/used-fuel-efficient-vehicles-moncks-corner-sc.htm": "https://stokeschevroletsc.cms.dealer.com/used-inventory/index.htm?highwayFuelEconomy=30-"
@@ -872,7 +884,8 @@
     "/new-ram/1500-ms.htm": "/new-inventory/index.htm?model=1500&make=Ram"
   },
   "www.perkinsmotorplex.com": {
-    "/all-inventory/index.htm": "https://www.perkinsmotorplex.com/all-inventory/index.htm"
+    "/all-inventory/index.htm": "https://www.perkinsmotorplex.com/all-inventory/index.htm",
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "www.crabtreenissan.com": {
     "/new-nissan/pathfinder-for-sale.htm": "/new-inventory/index.htm?model=Pathfinder&make=Nissan"
@@ -954,7 +967,8 @@
     "/used-inventory/suvs-nevada-mo.htm": "https://www.maxfordnevada.com/used-cars/nevada-missouri.htm?normalBodyStyle=SUV"
   },
   "www.audioftulsa.com": {
-    "/used-inventory/suvs/index.htm": "https://www.audioftulsa.com/used-inventory/index.htm?normalBodyStyle=SUV"
+    "/used-inventory/suvs/index.htm": "https://www.audioftulsa.com/used-inventory/index.htm?normalBodyStyle=SUV",
+    "/new-inventory/index.htm": "/new-inventory/index.htm"
   },
   "bolivarmotorfordfd.cms.dealer.com": {
     "/new-inventory/ford-bronco-sport-bolivar-tn.htm": "/new-inventory/index.htm?model=Bronco+Sport&make=Ford"
@@ -963,7 +977,8 @@
     "/new-inventory/ram-1500-leesville-la.htm": "/new-inventory/index.htm?model=1500&make=Ram"
   },
   "deanarbouralpenafordfd.cms.dealer.com": {
-    "/all-inventory/index.htm": "https://deanarbouralpenafordfd.cms.dealer.com/all-inventory/index.htm"
+    "/all-inventory/index.htm": "https://deanarbouralpenafordfd.cms.dealer.com/all-inventory/index.htm",
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "marmiefordfd.cms.dealer.com": {
     "/used-inventory/index.htm": "https://marmiefordfd.cms.dealer.com/used-inventory/index.htm"
@@ -1013,7 +1028,8 @@
     "/used/chevrolet-suvs-for-sale-in-newport-tn.htm": "https://www.stinnettchevy.com/used-inventory/index.htm?normalBodyStyle=SUV&make=Chevrolet"
   },
   "www.jimschmidtdelphos.com": {
-    "/used-inventory/used-chevrolet/tahoe.htm": "/used-inventory/index.htm?model=Tahoe&make=Chevrolet"
+    "/used-inventory/used-chevrolet/tahoe.htm": "/used-inventory/index.htm?model=Tahoe&make=Chevrolet",
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "www.mikeshawtoyota.com": {
     "/used-inventory/index.htm": "https://www.mikeshawtoyota.com/used-inventory/index.htm",
@@ -1051,7 +1067,8 @@
     "/new-inventory/sedan.htm": "https://www.freedomnissan.com/new-nissan/south-burlington.htm?bodyStyle=Sedan"
   },
   "www.reederchevy.com": {
-    "/used-inventory/diesel-trucks-knoxville-tn.htm": "https://www.reederchevy.com/used-inventory/index.htm?normalBodyStyle=Truck&normalFuelType=Diesel"
+    "/used-inventory/diesel-trucks-knoxville-tn.htm": "https://www.reederchevy.com/used-inventory/index.htm?normalBodyStyle=Truck&normalFuelType=Diesel",
+    "/new-chevrolet/tahoe-knoxville-tn.htm": "/new-inventory/index.htm?model=Tahoe&make=Chevrolet"
   },
   "www.bakercdjrofcadillac.com": {
     "/new-inventory/van.htm": "https://www.bakercdjrofcadillac.com/new-inventory/index.htm?bodyStyle=Passenger%20Van"
@@ -1112,7 +1129,8 @@
   },
   "blueridgenorthgeorgiafordfd.cms.dealer.com": {
     "/dealership/serving-chattanooga-tn.htm": "SUM: /new-inventory/index.htm | /used-inventory/index.htm",
-    "/used-inventory/index.htm": "https://blueridgenorthgeorgiafordfd.cms.dealer.com/used-inventory/index.htm"
+    "/used-inventory/index.htm": "https://blueridgenorthgeorgiafordfd.cms.dealer.com/used-inventory/index.htm",
+    "/dealership/serving-calhoun.htm": "SUM: /new-inventory/index.htm | /used-inventory/index.htm"
   },
   "ruxerfordfd.cms.dealer.com": {
     "/new-inventory/ford-f-150-jasper-in.htm": "/new-inventory/index.htm?model=F-150&make=Ford"
@@ -1125,7 +1143,8 @@
     "/new-inventory/index.htm": "/new-inventory/index.htm"
   },
   "www.paulthigpenchevy.com": {
-    "/new-chevrolet/vidalia-ga/colorado.htm": "/new-trucks/vidalia-ga.htm?model=Colorado&make=Chevrolet"
+    "/new-chevrolet/vidalia-ga/colorado.htm": "/new-trucks/vidalia-ga.htm?model=Colorado&make=Chevrolet",
+    "/new-inventory/chevrolet-suvs-vidalia-ga.htm": "/new-inventory/index.htm?normalBodyStyle=SUV&make=Chevrolet"
   },
   "victoryfordiafordfd.cms.dealer.com": {
     "/new-inventory/suvs.htm": "https://victoryfordiafordfd.cms.dealer.com/new-inventory/index.htm?normalBodyStyle=SUV"
@@ -1197,7 +1216,8 @@
     "/used-inventory/suvs-bradley-il.htm": "https://patriothyundaioftilton.cms.dealer.com/used-inventory/index.htm?normalBodyStyle=SUV"
   },
   "www.shivelymotorsofchambersburg.com": {
-    "/new-inventory/jeep-chambersburg-pa.htm": "https://www.shivelymotorsofchambersburg.com/new-inventory/index.htm?make=Jeep"
+    "/new-inventory/jeep-chambersburg-pa.htm": "https://www.shivelymotorsofchambersburg.com/new-inventory/index.htm?make=Jeep",
+    "/new-ram/ram-1500-chambersburg-pa.htm": "/new-inventory/index.htm?model=1500&make=Ram"
   },
   "www.marburgerchryslerjeepdodgeram.com": {
     "/used-inventory/sedan-shelby-nc.htm": "https://www.marburgerchryslerjeepdodgeram.com/used-inventory/index.htm?normalBodyStyle=Sedan"
@@ -1225,7 +1245,9 @@
     "/used-inventory/sedan-lancaster-pa.htm": "https://www.lancasterhyundai.com/used-inventory/index.htm?bodyStyle=Sedan"
   },
   "www.hobsonauto.com": {
-    "/bargain-inventory/index.htm": "https://www.hobsonauto.com/used-inventory/index.htm?internetPrice=1-20000"
+    "/bargain-inventory/index.htm": "https://www.hobsonauto.com/used-inventory/index.htm?internetPrice=1-20000",
+    "/used-inventory/vehicles-under-30k.htm": "/used-inventory/index.htm?internetPrice=1-30000",
+    "/used-inventory/vehicles-under-20k-miles.htm": "/used-inventory/index.htm?odometer=0-20000"
   },
   "www.stlouisacura.com": {
     "/used/rdx.htm": "/used-inventory/index.htm?model=RDX"
@@ -1512,7 +1534,8 @@
   },
   "www.steelechryslerlockhart.com": {
     "/new-inventory/suvs-lockhart-tx.htm": "/new-inventory/index.htm?normalBodyStyle=SUV",
-    "/new-inventory/trucks-lockhart-tx.htm": "/new-inventory/index.htm?normalBodyStyle=Truck"
+    "/new-inventory/trucks-lockhart-tx.htm": "/new-inventory/index.htm?normalBodyStyle=Truck",
+    "/new-ram/2500-lockhart-tx.htm": "/new-inventory/index.htm?model=2500&make=Ram"
   },
   "www.beshorekollerford.com": {
     "/new-inventory/trucks-manchester-pa.htm": "/new-inventory/index.htm?normalBodyStyle=Truck",
@@ -1611,7 +1634,8 @@
     "/new-chevrolet/suvs/equinox/models-sale-attica-genesee-wyoming-county-ny.htm": "/new-inventory/index.htm?model=Equinox&make=Chevrolet"
   },
   "envisionofduartefordfd.cms.dealer.com": {
-    "/new-inventory/index.htm": "/new-inventory/index.htm"
+    "/new-inventory/index.htm": "/new-inventory/index.htm",
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "www.schumacherchryslerdodgejeepramofdelraybeach.com": {
     "/new-jeep/wrangler-delray.htm": "/new-inventory/index.htm?model=Wrangler&make=Jeep"
@@ -1685,7 +1709,8 @@
   },
   "www.bryansubaru.com": {
     "/research/new-subaru-crosstrek-for-sale.htm": "/new-inventory/index.htm?model=Crosstrek&make=Subaru",
-    "/research/new-subaru-wrx-sedan-for-sale.htm": "/new-inventory/index.htm?model=WRX&make=Subaru"
+    "/research/new-subaru-wrx-sedan-for-sale.htm": "/new-inventory/index.htm?model=WRX&make=Subaru",
+    "/new/subaru-forester-metairie-la.htm": "/new-inventory/index.htm?model=Forester&make=Subaru"
   },
   "www.autopark-ford.com": {
     "/new-inventory/ford-ranger-for-sale-in-sturgis-mi.htm": "/new-inventory/index.htm?model=Ranger&make=Ford"
@@ -1712,7 +1737,8 @@
     "/new-inventory/silverado-3500-lexington.htm": "/new-inventory/index.htm?model=Silverado%203500%20HD&model=Silverado%203500%20HD%20Chassis%20Cab"
   },
   "www.mannchryslerdodjeep.com": {
-    "/new-inventory/ram/2500-mt-sterling-ky.htm": "/new-inventory/index.htm?model=2500&make=Ram"
+    "/new-inventory/ram/2500-mt-sterling-ky.htm": "/new-inventory/index.htm?model=2500&make=Ram",
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
   },
   "www.jensendealerships.com": {
     "/new-ford/f-150-sioux-city-ia.htm": "/new-inventory/index.htm?model=F-150&make=Ford"
@@ -1776,7 +1802,9 @@
     "/new-inventory/traverse-elkins-wv.htm": "/new-inventory/index.htm?model=Traverse"
   },
   "www.toyotaonwestern.com": {
-    "/used-inventory/index.htm": "/used-inventory/index.htm"
+    "/used-inventory/index.htm": "/used-inventory/index.htm",
+    "/used-inventory/low-mileage-cars-chicago-il.htm": "/used-inventory/index.htm?odometer=0-35000",
+    "/used/suv-in-chicago-il.htm": "/used-inventory/index.htm?normalBodyStyle=SUV"
   },
   "quinnmotorscllc.cms.dealer.com": {
     "/new-jeep/grand-cherokee-gloucester-va.htm": "/new-inventory/index.htm?model=Grand%20Cherokee&make=Jeep"
@@ -1858,7 +1886,8 @@
     "/used-vehicles/under-30k.htm": "/used-inventory/index.htm?internetPrice=1-30000"
   },
   "www.mbchevymetairie.com": {
-    "/new-chevy/bolt-metairie-la.htm": "/new-inventory/index.htm?model=Bolt&make=Chevrolet"
+    "/new-chevy/bolt-metairie-la.htm": "/new-inventory/index.htm?model=Bolt&make=Chevrolet",
+    "/new-chevy/traverse-metairie-la.htm": "/new-inventory/index.htm?model=Traverse&make=Chevrolet"
   },
   "www.prestigevolkswagen.com": {
     "/volkswagen-atlas-for-sale-near-turnersville-nj.htm": "/new-inventory/index.htm?model=Atlas&make=Volkswagen"
@@ -1982,5 +2011,210 @@
   },
   "hyundainewbraunfels.cms.dealer.com": {
     "/new-hyundai/kona-new-braunfels-tx.htm": "/new-inventory/index.htm?model=Kona&make=Hyundai"
+  },
+  "www.reynoldsgmctruck.com": {
+    "/new-gmc/canyon-orange-va.htm": "/new-inventory/index.htm?model=Canyon&make=GMC"
+  },
+  "billdelucagmcgm.cms.dealer.com": {
+    "/new-gmc-terrain-haverhill-ma.htm": "/new-inventory/index.htm?model=Terrain&make=GMC"
+  },
+  "www.wrightchevroletbuickgmc.com": {
+    "/new-chevy/traverse-for-sale.htm": "/new-inventory/index.htm?model=Traverse&make=Chevrolet",
+    "/new-chevy/equinox-for-sale.htm": "/new-inventory/index.htm?model=Equinox&make=Chevrolet"
+  },
+  "www.demontrondvwofconroe.com": {
+    "/used-inventory/volkswagen-atlas-cross-sport.htm": "/used-inventory/index.htm?model=Atlas%20Cross%20Sport&make=Volkswagen",
+    "/new-volkswagen/taos-conroe.htm": "/new-inventory/index.htm?model=Taos&make=Volkswagen"
+  },
+  "www.woodcdjrcarthage.com": {
+    "/new-inventory/ram-1500-carthage-mo.htm": "/new-inventory/index.htm?model=1500&make=Ram"
+  },
+  "providencecdjcllc.cms.dealer.com": {
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
+  },
+  "bobpoynterchevroletbuickgmcgm.cms.dealer.com": {
+    "/used-inventory/suv.htm": "/used-inventory/index.htm?normalBodyStyle=SUV"
+  },
+  "billdelucacdjcllc.cms.dealer.com": {
+    "/new-inventory/jeep-wrangler-haverhill-ma.htm": "/new-inventory/index.htm?model=Wrangler&make=Jeep"
+  },
+  "klicklewischevroletbuick.cms.dealer.com": {
+    "/new-inventory/chevrolet-bolt-ev-euv-palmyra-pa.htm": "/new-inventory/index.htm?model=Bolt&make=Chevrolet&normalFuelType=Electric"
+  },
+  "www.performancemazdanj.com": {
+    "/new-inventory/mazda3-hatchback-springfield-nj.htm": "/new-inventory/index.htm?model=Mazda3%20Hatchback"
+  },
+  "volvoofthepalmbeachesvcna.cms.dealer.com": {
+    "/new-volvo/xc90-west-palm-beach.htm": "/new-inventory/index.htm?model=XC90&make=Volvo",
+    "/new-volvo/ex90-west-palm-beach.htm": "/new-inventory/index.htm?model=EX90&make=Volvo"
+  },
+  "www.beckgmc.com": {
+    "/compare-canyon-vs-competition-palatka-fl.htm": "/new-inventory/index.htm?model=Canyon"
+  },
+  "www.orrkiashreveport.com": {
+    "/new/kia-seltos-suvs-shreveport-la.htm": "/new-inventory/index.htm?model=Seltos&make=Kia"
+  },
+  "www.smartfordmalvern.net": {
+    "/new-Ford/expedition-malvern-ar.htm": "/new-inventory/index.htm?model=Expedition&make=Ford",
+    "/new-Ford/explorer-malvern-ar.htm": "/new-inventory/index.htm?model=Explorer&make=Ford"
+  },
+  "www.radleycadillac.com": {
+    "/new-inventory/cadillac-vistiq-for-sale-fredericksburg-va.htm": "/new-inventory/index.htm?model=VISTIQ",
+    "/new-inventory/cadillac-optiq-for-sale-fredericksburg-va.htm": "/new-inventory/index.htm?model=OPTIQ",
+    "/new-inventory/cadillac-lyriq-for-sale-fredericksburg-va.htm": "/new-inventory/index.htm?model=LYRIQ"
+  },
+  "queensboulevardfordfd.cms.dealer.com": {
+    "/compare/ford-bronco-vs-ford-explorer-queens-ny.htm": "/new-inventory/index.htm?model=Bronco&make=Ford"
+  },
+  "steelecjdrgonzalescllc.cms.dealer.com": {
+    "/new-jeep/cherokee-gonzales-tx.htm": "/new-inventory/index.htm?model=Cherokee&make=Jeep"
+  },
+  "www.greggorrpreowneddestin.com": {
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
+  },
+  "northbergenbuickgmcgm.cms.dealer.com": {
+    "/best-buick-suvs-for-new-jersey-families.htm": "/new-inventory/index.htm?normalBodyStyle=SUV&make=Buick"
+  },
+  "www.quinnmotorsgmc.com": {
+    "/used-cars/gmc-terrain-ellsworth-wi.htm": "/used-inventory/index.htm?model=Terrain&make=GMC"
+  },
+  "www.team1auto.com": {
+    "/new-chevy/traverse-oakland-md.htm": "/new-inventory/index.htm?model=Traverse&make=Chevrolet"
+  },
+  "www.sterlingheightsdodge.net": {
+    "/new-ram/1500-truck-sterling-heights-mi.htm": "/new-inventory/index.htm?model=1500&make=Ram"
+  },
+  "www.permiangmc.com": {
+    "/new-gmc/terrain-hobbs-nm.htm": "/new-inventory/index.htm?model=Terrain&make=GMC"
+  },
+  "www.kyledurrencegmc.com": {
+    "/new-gmc/terrain.htm": "/new-inventory/index.htm?model=Terrain&make=GMC"
+  },
+  "dvpermiantoyotahobbsnm.cms.dealer.com": {
+    "/new-toyota/corolla-hobbs-nm.htm": "/new-inventory/index.htm?model=Corolla&make=Toyota"
+  },
+  "wacovolkswagenvw.cms.dealer.com": {
+    "/new-volkswagen/atlas-cross-sport-waco-tx.htm": "/new-inventory/index.htm?model=Atlas%20Cross%20Sport&make=Volkswagen"
+  },
+  "www.vwofwarnerrobins.com": {
+    "/new-volkswagen/taos-warner-robins-ga.htm": "/new-inventory/index.htm?model=Taos&make=Volkswagen"
+  },
+  "woodyfolsomfordfd.cms.dealer.com": {
+    "/new-ford/expedition-baxley-ga.htm": "/new-inventory/index.htm?model=Expedition&make=Ford"
+  },
+  "teamdenisonfordfd.cms.dealer.com": {
+    "/ford-ranger-vs-toyota-tacoma-iowa.htm": "/new-inventory/index.htm?model=Ranger&model=Tacoma&make=Ford"
+  },
+  "www.valleyautoworldvw.com": {
+    "/new-inventory/atlas.htm": "/new-inventory/index.htm?model=Atlas"
+  },
+  "palmspringnissan.cms.dealer.com": {
+    "/used-inventory/nissan-altima-for-sale.htm": "/used-inventory/index.htm?model=Altima&make=Nissan"
+  },
+  "www.patriothondadanville.com": {
+    "/used-cars-near-champaign-il.htm": "/used-inventory/index.htm"
+  },
+  "northknoxvillecdjrcllc.cms.dealer.com": {
+    "/financing/ram-lease.htm": "/new-inventory/index.htm?make=Ram",
+    "/financing/jeep-lease.htm": "/new-inventory/index.htm?make=Jeep"
+  },
+  "www.nissanofclinton.com": {
+    "/new-nissan/pathfinder-clinton-nc.htm": "/new-inventory/index.htm?model=Pathfinder&make=Nissan"
+  },
+  "www.linwoodmotor.com": {
+    "/used-cars-paducah-ky.htm": "/used-inventory/index.htm"
+  },
+  "www.hudsonhyundai.com": {
+    "/new-inventory/hyundai-tucson-jersey-city.htm": "/new-inventory/index.htm?model=Tucson&make=Hyundai"
+  },
+  "www.sarasotasubaru.com": {
+    "/new-subaru/ascent-sarasota-fl.htm": "/new-inventory/index.htm?model=Ascent&make=Subaru"
+  },
+  "linwoodgmcmetropolisgm.cms.dealer.com": {
+    "/research/gmc-suv-comparison-southern-illinois-western-kentucky.htm": "/new-inventory/index.htm?normalBodyStyle=SUV&make=GMC"
+  },
+  "www.nesmithnow.com": {
+    "/new-inventory/models/gmc-canyon-jesup-ga.htm": "/new-inventory/index.htm?model=Canyon&make=GMC"
+  },
+  "www.superiorsubaruofhouston.com": {
+    "/new-inventory/new-subaru-impreza-for-sale-jersey-village-tx.htm": "/new-inventory/index.htm?model=Impreza&make=Subaru"
+  },
+  "www.kisselbackford.com": {
+    "/ford-bronco-st-cloud-fl-dtw.htm": "/new-inventory/index.htm?model=Bronco&make=Ford"
+  },
+  "marshalmizetnfordfd.cms.dealer.com": {
+    "/new-inventory/ford-suvs.htm": "/new-inventory/index.htm?normalBodyStyle=SUV&make=Ford"
+  },
+  "www.marshalmizeford.com": {
+    "/new-inventory/ford-trucks.htm": "/new-inventory/index.htm?normalBodyStyle=Truck&make=Ford"
+  },
+  "www.whitesautomallcdjr.com": {
+    "/used-inventory/chrysler-hopkinsville-ky.htm": "/used-inventory/index.htm?make=Chrysler"
+  },
+  "www.polestardenver.com": {
+    "/certified-inventory/index.htm": "/certified-inventory/index.htm"
+  },
+  "www.Croppersgmc.com": {
+    "/used-inventory/gmc-nogales-az.htm": "/used-inventory/index.htm?make=GMC"
+  },
+  "www.westgatemitsubishi.com": {
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
+  },
+  "plazalincolnfd.cms.dealer.com": {
+    "/used-trucks-for-sale-in-leesburg-fl.htm": "/used-inventory/index.htm?normalBodyStyle=Truck"
+  },
+  "www.goldencircleford.com": {
+    "/used-ford/ford-vehicles-jackson-tn.htm": "/used-inventory/index.htm?make=Ford"
+  },
+  "www.karlmalonefordsunvalley.com": {
+    "/bargain-inventory/index.htm": "/used-inventory/index.htm?internetPrice=1-20000"
+  },
+  "www.karlmalonefordparkcity.com": {
+    "/used-ford/ford-vehicles-bellevue-id.htm": "/used-inventory/index.htm?make=Ford"
+  },
+  "www.norwalktoyota.com": {
+    "/used-inventory/used-trucks-norwalk.htm": "/used-inventory/index.htm?normalBodyStyle=Truck"
+  },
+  "www.northpointecdjr.com": {
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
+  },
+  "sandersonlincolnfd.cms.dealer.com": {
+    "/new-inventory/index.htm": "/new-inventory/index.htm"
+  },
+  "gemcityfordfd.cms.dealer.com": {
+    "/bargain-inventory/index.htm": "/used-inventory/index.htm?internetPrice=1-20000"
+  },
+  "www.mccurleysubaru.com": {
+    "/used-cars/under-20k.htm": "/used-inventory/index.htm?internetPrice=1-20000"
+  },
+  "www.haroldchevrolet.com": {
+    "/used-inventory/vehicles-under-20k.htm": "/used-inventory/index.htm?internetPrice=1-20000"
+  },
+  "www.zeiglersubaruoflafayette.com": {
+    "/used-inventory/suvs-lafayette-in.htm": "/used-inventory/index.htm?normalBodyStyle=SUV"
+  },
+  "www.almartinvolvocars.com": {
+    "/certified-inventory/index.htm": "/certified-inventory/index.htm"
+  },
+  "www.hughwhitehonda.com": {
+    "/certified-inventory/index.htm": "/certified-inventory/index.htm"
+  },
+  "www.rileysubaru.net": {
+    "/used-inventory/subaru-dubuque-ia.htm": "/used-inventory/index.htm?make=Subaru"
+  },
+  "www.paulthigpencdjrwaynesboro.com": {
+    "/used-inventory/jeep-suvs-waynesboro-ga.htm": "/used-inventory/index.htm?normalBodyStyle=SUV&make=Jeep"
+  },
+  "deanarbourtawasfordfd.cms.dealer.com": {
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
+  },
+  "jimturnerchevrolet.com": {
+    "/bargain-inventory/index.htm": "/used-inventory/index.htm?internetPrice=1-20000"
+  },
+  "www.vosshyundai.com": {
+    "/used-inventory/index.htm": "/used-inventory/index.htm"
+  },
+  "www.miamipalmettoford.com": {
+    "/used-inventory/used-suv-miami-fl.htm": "/used-inventory/index.htm?normalBodyStyle=SUV"
   }
 }

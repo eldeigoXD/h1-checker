@@ -2131,18 +2131,35 @@ def validate_inventory(url: str, nav_links: list, initial_html: str = None, inst
                                 parts = re.findall(r'(\d[\d,]*)', txt)
                                 if parts:
                                     val = parts[-1].replace(',', '')
-                                    if val.isdigit() and int(val) > 0:
-                                        if is_false_truck_count(val, txt, txt.lower().rfind(val.lower())):
-                                            continue
-                                        return val
+                                    if val.isdigit():
+                                        if int(val) == 0:
+                                            return "0"
+                                        if int(val) > 0:
+                                            if is_false_truck_count(val, txt, txt.lower().rfind(val.lower())):
+                                                continue
+                                            return val
                             m = re.search(r'(\d[\d,]*)', txt)
                             if m:
                                 val = m.group(1).replace(',', '')
-                                if val.isdigit() and int(val) > 0:
-                                    if is_false_truck_count(val, txt, m.start()):
-                                        continue
-                                    return val
+                                if val.isdigit():
+                                    if int(val) == 0:
+                                        if any(k in txt.lower() for k in ['vehicle', 'result', 'match', 'vehículo']) or any(k in sel.lower() for k in ['total', 'count', 'record', 'polite']):
+                                            return "0"
+                                    elif int(val) > 0:
+                                        if is_false_truck_count(val, txt, m.start()):
+                                            continue
+                                        return val
                     except: continue
+
+                # Check body text in driver for explicit 0 vehicle counts
+                try:
+                    body_txt = driver_or_soup.find_element('tag name', 'body').text
+                    if re.search(r'(?<!\$)\b0\s*(?:Veh[íi]culos?|Vehicles?|Results?|Matches?|Matching)\b(?!\s*miles?)', body_txt, re.IGNORECASE):
+                        return "0"
+                    if any(no_inv in body_txt.lower() for no_inv in ['check back soon for more results', 'no matching vehicles found', 'no vehicles match your search']):
+                        return "0"
+                except Exception:
+                    pass
             
             # 2. BS4 Scan (Works on both static HTML and Driver Source)
             raw_html = html_content if html_content else (driver_or_soup.page_source if is_driver else None)
@@ -2157,6 +2174,8 @@ def validate_inventory(url: str, nav_links: list, initial_html: str = None, inst
                     m = re.search(r'(\d[\d,]*)\s*(?:Vehicles?|Veh[íi]culos?)', txt, re.IGNORECASE)
                     if m:
                         val = m.group(1).replace(',', '')
+                        if val == '0':
+                            return "0"
                         if is_false_truck_count(val, txt, m.start()):
                             continue
                         return val
@@ -2216,7 +2235,9 @@ def validate_inventory(url: str, nav_links: list, initial_html: str = None, inst
                         continue
                     if any(attr in clean_html[max(0, start_idx - 30):start_idx].lower() for attr in ['src=', 'href=', 'url(', 'background']):
                         continue
-                    if gv_clean.isdigit() and int(gv_clean) > 0:
+                    if gv_clean.isdigit():
+                        if int(gv_clean) == 0:
+                            return "0"
                         if is_false_truck_count(gv_clean, clean_html, start_idx):
                             continue
                         return gv_clean
@@ -2255,13 +2276,21 @@ def validate_inventory(url: str, nav_links: list, initial_html: str = None, inst
             ]
             for txt in texts_to_check:
                 if not txt: continue
+                if re.search(r'(?<!\$)\b0\s*(?:Veh[íi]culos?|Vehicles?|Results?|Matches?|Matching)\b(?!\s*miles?)', txt, re.IGNORECASE):
+                    return "0"
+                if any(no_inv in txt.lower() for no_inv in ['check back soon for more results', 'no matching vehicles found', 'no vehicles match your search']):
+                    return "0"
+
                 for p in patterns:
                     for m in re.finditer(p, txt, re.IGNORECASE):
                         val = m.group(1).replace(',', '')
-                        if val.isdigit() and int(val) > 0:
-                            if is_false_truck_count(val, txt, m.start()):
-                                continue
-                            return val
+                        if val.isdigit():
+                            if int(val) == 0:
+                                return "0"
+                            if int(val) > 0:
+                                if is_false_truck_count(val, txt, m.start()):
+                                    continue
+                                return val
             # 6. Count vehicle card elements in DOM if no count text was matched
             if raw_html:
                 try:
@@ -2280,7 +2309,21 @@ def validate_inventory(url: str, nav_links: list, initial_html: str = None, inst
                                 vins.add(vin.strip().upper())
                         if vins:
                             return str(len(vins))
-                        real_cards = [vc for vc in vehicle_cards if not any(c in (vc.get('class') or []) for c in ['template', 'clone', 'd-none', 'hide'])]
+
+                        def is_skeleton_card(vc):
+                            classes = [c.lower() for c in (vc.get('class') or [])]
+                            if any(k in classes for k in ['template', 'clone', 'd-none', 'hide', 'skeleton', 'placeholder']):
+                                return True
+                            if vc.select('[class*="skeleton"], [data-testid*="skeleton"], [class*="shimmer"]'):
+                                return True
+                            txt = vc.get_text(strip=True)
+                            vin = vc.get('data-vin') or vc.get('data-vehicle-id')
+                            has_links = bool(vc.find('a', href=lambda h: h and any(k in h for k in ['/vehicle/', '/inventory/', '/used/', '/new/'])))
+                            if not vin and not txt and not has_links:
+                                return True
+                            return False
+
+                        real_cards = [vc for vc in vehicle_cards if not is_skeleton_card(vc)]
                         if real_cards:
                             return str(len(real_cards))
                 except Exception:
