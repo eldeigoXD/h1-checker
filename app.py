@@ -554,6 +554,8 @@ BUG_REGISTRY = {
     'seo_coverage_low_mobile': {'platform': 'M',   'type': 'Critical',  'category': 'Content'},
     'img_no_title':            {'platform': 'D',   'type': 'Failed',    'category': 'Styling'},
     'img_no_w100':             {'platform': 'D',   'type': 'Failed',    'category': 'Styling'},
+    'img_no_alt':              {'platform': 'D/M', 'type': 'Failed',    'category': 'Content'},
+    'img_alt_invalid':         {'platform': 'D/M', 'type': 'Failed',    'category': 'Content'},
     'link_absolute':           {'platform': 'D',   'type': 'Failed',    'category': 'Link'},
     'inventory_mismatch':      {'platform': 'D',   'type': 'Failed',    'category': 'Config'},
     'inventory_manual_review': {'platform': 'D',   'type': 'Failed',    'category': 'Config'},
@@ -3271,7 +3273,7 @@ def run_page_audit(url: str, soup, response, response_time_ms: float) -> dict:
     }
 
 
-def verify_custom_rules(custom_rules_text: str, soup, inventory_info: dict) -> list:
+def verify_custom_rules(custom_rules_text: str, soup, inventory_info: dict, sitemap_info: dict = None) -> list:
     """
     Evaluates layout and inventory configuration rules provided in the Custom Rules field.
     Returns a list of evaluation dicts: {'original': text, 'status': 'success'|'error'|'manual_review', 'found_text': optional detail}
@@ -3296,8 +3298,37 @@ def verify_custom_rules(custom_rules_text: str, soup, inventory_info: dict) -> l
         rule_lower = rule.lower()
         res = {'original': rule, 'status': 'error', 'found_text': ''}
         
+        # 0. Sitemap / Schema
+        if 'sitemap' in rule_lower:
+            if sitemap_info and (sitemap_info.get('xml_found') is not None or sitemap_info.get('html_found') is not None):
+                xml_ok = bool(sitemap_info.get('xml_found'))
+                html_ok = bool(sitemap_info.get('html_found'))
+                if 'xml' in rule_lower:
+                    res['status'] = 'success' if xml_ok else 'error'
+                    res['found_text'] = 'Page URL found in live XML Sitemap (/sitemap.xml).' if xml_ok else 'Page URL is missing from live XML Sitemap (/sitemap.xml).'
+                elif 'html' in rule_lower:
+                    res['status'] = 'success' if html_ok else 'error'
+                    res['found_text'] = 'Page URL found in live HTML Sitemap (/sitemap.htm).' if html_ok else 'Page URL is missing from live HTML Sitemap (/sitemap.htm).'
+                else:
+                    both_ok = xml_ok and html_ok
+                    res['status'] = 'success' if both_ok else 'error'
+                    res['found_text'] = 'Page URL found in both live XML and HTML Sitemaps.' if both_ok else f"Live Sitemap status: XML={'Found' if xml_ok else 'Missing'}, HTML={'Found' if html_ok else 'Missing'}."
+            else:
+                res['status'] = 'manual_review'
+                res['found_text'] = 'Verify page presence in live XML/HTML Sitemap.'
+
+        elif 'schema' in rule_lower:
+            has_ld_json = bool(soup.find('script', type=lambda x: x and 'ld+json' in x.lower())) if soup else False
+            has_microdata = bool(soup.find(attrs={'itemtype': True}) or soup.find(attrs={'itemscope': True})) if soup else False
+            if has_ld_json or has_microdata:
+                res['status'] = 'success'
+                res['found_text'] = 'Schema markup (JSON-LD / Microdata) detected in DOM.'
+            else:
+                res['status'] = 'error'
+                res['found_text'] = 'No Schema markup (JSON-LD / Microdata) found on page.'
+
         # 1. Breadcrumbs
-        if 'breadcrumb' in rule_lower:
+        elif 'breadcrumb' in rule_lower:
             if has_breadcrumbs_in_page(soup):
                 res['status'] = 'success'
                 res['found_text'] = 'Breadcrumbs component found on page.'
@@ -3397,9 +3428,10 @@ def verify_custom_rules(custom_rules_text: str, soup, inventory_info: dict) -> l
                 'add', 'same', 'button', 'buttons', 'link', 'links', 'cta', 'ctas', 'call', 'calls',
                 'action', 'actions', 'the', 'to', 'some', 'of', 'and', 'with', 'for', 'in', 'on', 'a',
                 'an', 'page', 'site', 'include', 'create', 'insert', 'put', 'have', 'make', 'all',
-                'please', 'more', 'new', 'used'
+                'please', 'more', 'new', 'used', 'internal', 'external', 'relevant', 'appropriate', 'proper'
             }
-            words = [w for w in rule_lower.replace("'", "").replace('"', '').split() if w not in CTA_STOP_WORDS]
+            rule_norm = rule_lower.replace('_', ' ').replace('-', ' ').replace("'", "").replace('"', '')
+            words = [w for w in rule_norm.split() if w not in CTA_STOP_WORDS]
             if words:
                 matching_links = [
                     a for a in links 
@@ -3527,6 +3559,144 @@ def is_inside_inventory_featured(tag):
         curr = curr.parent
         depth += 1
     return False
+
+def _is_system_or_oem_image(src_val, tag=None):
+    if not src_val:
+        return False
+    s_low = str(src_val).lower()
+    
+    # 1. AdChoices, compliance, privacy, evidon and opt-out logos
+    if any(k in s_low for k in [
+        'adchoice', 'ad-choice', 'ad_choice', 'adchoices', 'ad-choices',
+        'opt-out', 'optout', 'evidon', 'truste', 'privacy-choice', 'youradchoices'
+    ]):
+        return True
+        
+    # 2. Dealer.com system graphics, stock assets & OEM shared graphics
+    if any(k in s_low for k in [
+        'dealer.com/graphics/', 'images.dealer.com/graphics/',
+        'dealer.com/ddc/', 'static.dealer.com',
+        'dealer.com/global/', 'images.dealer.com/global/', 'pictures.dealer.com/global/',
+        '/global/finance-center/', '/global/service/', '/global/oem/', '/global/',
+        'dbcreative', 'automotive brands', 'automotive%20brands',
+        '/oem/', 'shared/oem', 'global/oem', '/adchoice/',
+        '/d/demo',
+        'dealer.com/autodata/', 'images.dealer.com/autodata/', 'stockphoto', 'large_stockphoto'
+    ]):
+        return True
+
+    # 3. OEM Syndicated Demo / Campaign Accounts (e.g. demogm, demoford, demochrysler, etc.)
+    if re.search(r'pictures\.dealer\.com/[a-z]/demo[a-z0-9_-]*/', s_low):
+        return True
+        
+    # 4. Tag attributes (alt, class, parent a href)
+    if tag and hasattr(tag, 'get'):
+        alt_text = (tag.get('alt') or '').lower()
+        if any(k in alt_text for k in ['adchoice', 'ad-choice', 'adchoices', 'opt-out']):
+            return True
+        classes = ' '.join(tag.get('class') or []).lower()
+        if any(k in classes for k in ['adchoice', 'ad-choice', 'adchoices', 'ad-choices']):
+            return True
+        p = tag.parent
+        steps = 0
+        while p and steps < 4:
+            p_href = (p.get('href') or '').lower() if hasattr(p, 'get') else ''
+            p_class = ' '.join(p.get('class') or []).lower() if hasattr(p, 'get') else ''
+            if any(k in p_href or k in p_class for k in ['adchoice', 'ad-choice', 'adchoices', 'ad-choices', 'opt-out']):
+                return True
+            if getattr(p, 'name', '') == 'a':
+                break
+            p = getattr(p, 'parent', None)
+            steps += 1
+            
+    return False
+
+SKIP_IMAGE_WIDGET_KWS = [
+    'content-w-image', 'content-with-image', 'content-w/-image', 'content-image',
+    'content-background-image', 'content-background', 'background-image',
+    'content-wrapper', 'content-50-50', 'content-split', 'content-column',
+    'page-title-ctas', 'page-title-and-ctas', 'page-title', 'title-ctas',
+    'offset-vehicle-hero', 'vehicle-hero', 'js-hero-content', 'hero',
+    'inventory-featured', 'inventory-featured-default', 'ws-inventory-featured',
+    'campaign', 'special', 'coupon', 'promo', 'incentive',
+    'banner', 'header', 'footer', 'logo', 'badge', 'card'
+]
+
+def is_background_or_exempt_image(tag) -> tuple:
+    """
+    Identifies if an <img> element is a background image, part of a composite section
+    (Content w/ Image Right / Left, Hero headers), inside header/nav/footer, or system graphic.
+    """
+    if not tag or getattr(tag, 'name', '') != 'img':
+        return True, "Not an HTML <img> tag (CSS background)"
+
+    # Check direct img attributes
+    if tag.get('role') in ['presentation', 'none']:
+        return True, "role=presentation/none"
+    if str(tag.get('aria-hidden', '')).lower() == 'true':
+        return True, "aria-hidden=true"
+
+    img_classes = [str(c).lower() for c in (tag.get('class') or [])]
+    if any(k in img_classes for k in ['ddc-loader', 'hide', 'd-none', 'hidden']):
+        return True, "Hidden or loader image"
+    if any(k in c for c in img_classes for k in ['bg', 'background', 'bg-img', 'bg-image', 'hero-bg', 'cover-bg', 'banner-bg']):
+        return True, "Background image class"
+
+    style = (tag.get('style') or '').lower()
+    if 'z-index: -1' in style or ('position: absolute' in style and ('width: 100%' in style or 'height: 100%' in style or 'object-fit: cover' in style)):
+        return True, "CSS positioned as background layer"
+
+    w_attr = str(tag.get('width') or '')
+    h_attr = str(tag.get('height') or '')
+    if w_attr.isdigit() and h_attr.isdigit():
+        w_val, h_val = int(w_attr), int(h_attr)
+        if (w_val <= 1 and h_val <= 1) or (w_val <= 24 and h_val <= 24):
+            return True, "Small icon or tracking pixel"
+
+    raw_src = (tag.get('src') or tag.get('data-src') or '').lower()
+    if is_placeholder_url(raw_src):
+        return True, "Placeholder/spacer image"
+    if _is_system_or_oem_image(raw_src, tag):
+        return True, "System/compliance/tracking image"
+
+    if is_inside_inventory_featured(tag):
+        return True, "Inside inventory featured widget"
+
+    # Check ancestors up to 12 levels
+    curr = getattr(tag, 'parent', None)
+    depth = 0
+    while curr and getattr(curr, 'name', '') != '[document]' and depth < 12:
+        c_tag = (getattr(curr, 'name', '') or '').lower()
+        if c_tag in ['header', 'nav']:
+            return True, f"Inside header/navigation (<{c_tag}>)"
+        if c_tag in ['footer']:
+            return True, "Inside footer"
+
+        c_role = (curr.get('role') or '').lower() if hasattr(curr, 'get') else ''
+        if c_role in ['banner', 'navigation', 'contentinfo']:
+            return True, f"Inside {c_role} landmark"
+
+        w_name = (curr.get('data-widget-name') or curr.get('data-name') or '').lower() if hasattr(curr, 'get') else ''
+        el_id = (curr.get('id') or '').lower() if hasattr(curr, 'get') else ''
+        p_classes = [str(c).lower() for c in (curr.get('class') or [])] if hasattr(curr, 'get') else []
+        combined = f"{w_name} {el_id} {' '.join(p_classes)}"
+
+        if any(skip in combined for skip in SKIP_IMAGE_WIDGET_KWS):
+            return True, f"Inside exempt/background widget ({w_name or el_id})"
+
+        p_style = (curr.get('style') or '').lower() if hasattr(curr, 'get') else ''
+        if 'background-image:' in p_style or 'background:' in p_style:
+            return True, "Inside container with CSS background-image"
+
+        curr = getattr(curr, 'parent', None)
+        depth += 1
+
+    return False, "Not exempt"
+
+def is_exempt_image_widget(element):
+    exempt, _ = is_background_or_exempt_image(element)
+    return exempt
+
 
 def get_ddc_site_id(url, html_raw=None, media_audit=None, inventory_info=None):
     """
@@ -5857,6 +6027,26 @@ def extract_h1():
             traceback.print_exc()
             inventory_info['status'] = 'error'
 
+        # -------- SITEMAP VALIDATION (Runs before Custom Rules so sitemap_info is available) --------
+        sitemap_info = {'xml_found': None, 'html_found': None, 'xml_url': None, 'html_url': None}
+        try:
+            # Strip preview query parameters (e.g. _ddcpreview) to search the clean canonical path in the live sitemap
+            clean_sitemap_url = get_clean_live_url(url)
+            # If the URL host is a staging/preview host (e.g. cms.dealer.com or dealercenter.coxautoinc.com),
+            # resolve the live domain from the page's <link rel="canonical"> if available
+            parsed_sm = urlparse(clean_sitemap_url)
+            if any(h in (parsed_sm.netloc or '').lower() for h in ['cms.dealer.com', 'dealercenter.coxautoinc.com']):
+                canon_tag = soup.find('link', rel=lambda x: x and 'canonical' in (x if isinstance(x, str) else ' '.join(x)).lower()) if soup else None
+                if canon_tag and canon_tag.get('href'):
+                    canon_parsed = urlparse(canon_tag['href'].strip())
+                    if canon_parsed.scheme and canon_parsed.netloc and not any(h in canon_parsed.netloc.lower() for h in ['cms.dealer.com', 'dealercenter.coxautoinc.com']):
+                        clean_sitemap_url = f"{canon_parsed.scheme}://{canon_parsed.netloc}{parsed_sm.path}"
+            sitemap_info = validate_sitemap(clean_sitemap_url)
+            if is_draft_url(url):
+                sitemap_info['is_draft'] = True
+        except Exception as e:
+            print(f"Early sitemap validation error: {e}")
+
         # -------- CUSTOM LAYOUT RULES VALIDATION --------
         # Only use custom_rules for layout instruction parsing
         combined_rules = custom_rules.strip()
@@ -5879,12 +6069,12 @@ def extract_h1():
                 f_count = sum(1 for c in temp_chunks if _norm_temp(c) in norm_p)
                 temp_seo_coverage = int((f_count / len(temp_chunks)) * 100)
 
-        inst_engine_result = instruction_engine.evaluate_instructions(combined_rules, soup, full_page_text, seo_coverage=temp_seo_coverage, inventory_info=inventory_info)
+        inst_engine_result = instruction_engine.evaluate_instructions(combined_rules, soup, full_page_text, seo_coverage=temp_seo_coverage, inventory_info=inventory_info, sitemap_info=sitemap_info)
 
         
         if inst_engine_result.get("fallback"):
             # Fallback to legacy regex engine if Ollama is down
-            custom_layout_evaluations = verify_custom_rules(combined_rules, soup, inventory_info)
+            custom_layout_evaluations = verify_custom_rules(combined_rules, soup, inventory_info, sitemap_info=sitemap_info)
             cr_lower = combined_rules.lower()
             inventory_info["requires_layout_ui"] = any(k in cr_lower for k in ['grid', 'list', 'layout'])
             inventory_info["requires_breadcrumb_ui"] = 'breadcrumb' in cr_lower
@@ -5894,6 +6084,10 @@ def extract_h1():
             inventory_info["requires_breadcrumb_ui"] = inst_engine_result.get("requires_breadcrumb_ui", False)
             
         for evaluation in custom_layout_evaluations:
+            orig_low = (evaluation.get('original') or '').lower()
+            if 'sitemap' in orig_low:
+                # Sitemap bugs are reported via the dedicated Sitemap Validation check below
+                continue
             if evaluation['status'] == 'error':
                 reason = evaluation.get('reason') or evaluation.get('found_text') or f"Could not verify '{evaluation['original']}'"
                 special_instructions_bugs.append(make_bug(
@@ -6053,11 +6247,12 @@ def extract_h1():
                 print(f"Mobile coverage error: {e}")
 
 
-        # -------- IMAGE WIDGET VALIDATION --------
+        # -------- IMAGE & ALT TEXT VALIDATION --------
+        # Audits HTML <img> tags and image widgets for descriptive alt text, titles, and w-100.
+        # Explicitly exempts background images, headers, footers, and composite layout widgets
+        # (Content w/ Image Right / Left, Hero headers, etc.) as requested.
         image_issues = []
-        # Find standalone image widgets
-        # Skip composite section widgets (Content w/ Image, Page Title + CTAs, Hero, Specials, etc.)
-        # where image styling (e.g. w-100) or title/alt cannot be edited in DDC Composer.
+        
         SKIP_WIDGET_KWS = [
             'content-w-image', 'content-with-image', 'content-w/-image', 'content-image',
             'content-background-image', 'content-background', 'background-image',
@@ -6068,86 +6263,242 @@ def extract_h1():
             'campaign', 'special', 'coupon', 'promo', 'incentive',
             'banner', 'header', 'footer', 'logo', 'badge', 'card'
         ]
-        
-        def is_exempt_image_widget(element):
+
+        GENERIC_ALT_PHRASES = {
+            'image', 'photo', 'picture', 'pic', 'img', 'banner', 'graphic', 'logo', 'icon',
+            'car', 'vehicle', 'truck', 'suv', 'sedan', 'coupe', 'van', 'automobile',
+            'placeholder', 'untitled', 'test', 'asset', 'thumbnail', 'thumb',
+            'new car', 'used car', 'new vehicle', 'used vehicle',
+            'car image', 'car photo', 'car picture', 'vehicle image', 'vehicle photo', 'vehicle picture',
+            'truck image', 'truck photo', 'suv image', 'suv photo',
+            'dealership image', 'dealership photo', 'dealership picture',
+            'stock image', 'stock photo', 'featured vehicle', 'inventory image', 'inventory photo',
+            'image of car', 'picture of car', 'photo of car', 'image of vehicle', 'photo of vehicle',
+            'interior', 'exterior', 'front view', 'side view', 'rear view',
+            'ford', 'chevy', 'chevrolet', 'honda', 'toyota', 'nissan', 'jeep', 'ram', 'dodge',
+            'hyundai', 'kia', 'subaru', 'gmc', 'cadillac', 'buick', 'chrysler', 'bmw', 'mercedes'
+        }
+
+        STOP_WORDS = {'the', 'and', 'for', 'with', 'from', 'that', 'this', 'our', 'your', 'are', 'in', 'of', 'to', 'a', 'an'}
+
+        def is_background_or_exempt_image(tag) -> tuple:
             """
-            Checks if a widget or img is part of a composite section widget
-            (e.g., Content w/ Image, Page Title + CTAs, Hero, etc.) where styling
-            and attributes cannot be modified in DDC Composer.
+            Identifies if an <img> element is a background image, part of a composite section
+            (Content w/ Image Right / Left, Hero headers), inside header/nav/footer, or system graphic.
             """
-            if is_inside_inventory_featured(element):
-                return True
-            curr = element
+            if not tag or tag.name != 'img':
+                return True, "Not an HTML <img> tag (CSS background)"
+
+            # Check direct img attributes
+            if tag.get('role') in ['presentation', 'none']:
+                return True, "role=presentation/none"
+            if str(tag.get('aria-hidden', '')).lower() == 'true':
+                return True, "aria-hidden=true"
+
+            img_classes = [str(c).lower() for c in (tag.get('class') or [])]
+            if any(k in img_classes for k in ['ddc-loader', 'hide', 'd-none', 'hidden']):
+                return True, "Hidden or loader image"
+            if any(k in c for c in img_classes for k in ['bg', 'background', 'bg-img', 'bg-image', 'hero-bg', 'cover-bg', 'banner-bg']):
+                return True, "Background image class"
+
+            style = (tag.get('style') or '').lower()
+            if 'z-index: -1' in style or ('position: absolute' in style and ('width: 100%' in style or 'height: 100%' in style or 'object-fit: cover' in style)):
+                return True, "CSS positioned as background layer"
+
+            w_attr = str(tag.get('width') or '')
+            h_attr = str(tag.get('height') or '')
+            if w_attr.isdigit() and h_attr.isdigit():
+                w_val, h_val = int(w_attr), int(h_attr)
+                if (w_val <= 1 and h_val <= 1) or (w_val <= 24 and h_val <= 24):
+                    return True, "Small icon or tracking pixel"
+
+            raw_src = (tag.get('src') or tag.get('data-src') or '').lower()
+            if is_placeholder_url(raw_src):
+                return True, "Placeholder/spacer image"
+            if _is_system_or_oem_image(raw_src, tag):
+                return True, "System/compliance/tracking image"
+
+            if is_inside_inventory_featured(tag):
+                return True, "Inside inventory featured widget"
+
+            # Check ancestors up to 12 levels
+            curr = tag.parent
             depth = 0
             while curr and curr.name != '[document]' and depth < 12:
-                # Check data-widget-name and data-name
-                w = (curr.get('data-widget-name') or curr.get('data-name') or '').lower()
-                if w and any(skip in w for skip in SKIP_WIDGET_KWS):
-                    return True
-                
-                # Check id attribute
-                el_id = (curr.get('id') or '').lower()
-                if el_id and any(skip in el_id for skip in SKIP_WIDGET_KWS):
-                    return True
+                c_tag = curr.name.lower()
+                if c_tag in ['header', 'nav']:
+                    return True, f"Inside header/navigation (<{c_tag}>)"
+                if c_tag in ['footer']:
+                    return True, "Inside footer"
 
-                # Check classes
-                classes = [str(c).lower() for c in (curr.get('class') or [])]
-                for c in classes:
-                    if any(skip in c for skip in SKIP_WIDGET_KWS):
-                        return True
+                c_role = (curr.get('role') or '').lower()
+                if c_role in ['banner', 'navigation', 'contentinfo']:
+                    return True, f"Inside {c_role} landmark"
+
+                w_name = (curr.get('data-widget-name') or curr.get('data-name') or '').lower()
+                el_id = (curr.get('id') or '').lower()
+                p_classes = [str(c).lower() for c in (curr.get('class') or [])]
+                combined = f"{w_name} {el_id} {' '.join(p_classes)}"
+
+                if any(skip in combined for skip in SKIP_WIDGET_KWS):
+                    return True, f"Inside exempt/background widget ({w_name or el_id})"
+
+                p_style = (curr.get('style') or '').lower()
+                if 'background-image:' in p_style or 'background:' in p_style:
+                    return True, "Inside container with CSS background-image"
 
                 curr = curr.parent
                 depth += 1
-            return False
 
-        # Search for elements that look like widgets
-        for widget in search_dom.find_all(lambda t: t.has_attr('data-widget-name') or t.has_attr('data-name')):
-            w_name = widget.get('data-widget-name', widget.get('data-name', '')).lower()
-            
-            # Skip if it or any ancestor is a known exempted composite widget type
-            if is_exempt_image_widget(widget):
+            return False, "Not exempt"
+
+        def is_exempt_image_widget(element):
+            exempt, _ = is_background_or_exempt_image(element)
+            return exempt
+
+        # Collect and evaluate all candidate HTML <img> elements on page
+        seen_evaluated_imgs = set()
+        for img in search_dom.find_all('img'):
+            is_exempt, exempt_reason = is_background_or_exempt_image(img)
+            if is_exempt:
                 continue
-            
-            # Only analyze widgets that are primarily standalone images
-            if 'image' not in w_name:
+
+            # Identify parent widget context
+            widget_parent = img.find_parent(lambda t: t.has_attr('data-widget-name') or t.has_attr('data-name'))
+            w_name = (widget_parent.get('data-widget-name') or widget_parent.get('data-name') or '').strip() if widget_parent else 'Content'
+            is_standalone_widget = bool(widget_parent and 'image' in w_name.lower())
+
+            raw_src = extract_real_img_src(img, url)
+            alt_val = (img.get('alt') or '').strip()
+            title_val = (img.get('title') or '').strip()
+            img_classes = [str(c).lower() for c in (img.get('class') or [])]
+
+            # Deduplication key by src & alt to prevent duplicate reports for the same image
+            dedup_key = (raw_src or str(img)[:80], alt_val)
+            if dedup_key in seen_evaluated_imgs:
                 continue
-                
-            for img in widget.find_all('img'):
-                # Also check img itself and its immediate parents
-                if is_exempt_image_widget(img):
-                    continue
+            seen_evaluated_imgs.add(dedup_key)
 
-                # Also skip specific img classes or dynamic/lazy images
-                img_classes = [str(c).lower() for c in (img.get('class') or [])]
-                if any(c in ['dynamic-resize', 'img-responsive', 'responsive-image', 'lazy-image', 'hide', 'd-none'] for c in img_classes):
-                    continue
+            problems = []
 
-                problems = []
-                title_val = img.get('title', '').strip()
-                alt_val = img.get('alt', '').strip()
-                
-                if not title_val and not alt_val:
-                    problems.append('missing title and alt attributes')
-                elif not title_val and len(alt_val) < 5:
-                    problems.append('missing title, and alt attribute is too short (should be descriptive like Make/Model)')
-                
-                if 'w-100' not in img_classes:
-                    problems.append('missing w-100 class')
-                
-                if problems:
-                    raw_src = extract_real_img_src(img, url)
-                    if not raw_src:
-                        import re as _re_widget
-                        urls = _re_widget.findall(r'https?://[^\s"\'<>]+\.(?:jpg|jpeg|png|webp|gif)', str(widget), _re_widget.I)
-                        for u in urls:
-                            if not is_placeholder_url(u):
-                                raw_src = u.replace(' ', '%20')
-                                break
-                    image_issues.append({
-                        'src': raw_src,
-                        'widget': w_name,
-                        'problems': problems
+            # 1. Missing Alt Text
+            if not alt_val:
+                problems.append({
+                    'bug_type': 'img_no_alt',
+                    'category': 'Content',
+                    'type': 'Failed',
+                    'platform': 'D/M',
+                    'message': f"Image is missing alt text: <img> in {w_name} requires descriptive alt text (e.g. 'interior of a 2026 Honda Accord')."
+                })
+            else:
+                # 2. Filename or URL as Alt Text
+                if re.search(r'\.(jpg|jpeg|png|webp|gif|svg|avif|bmp)$', alt_val, re.I):
+                    problems.append({
+                        'bug_type': 'img_alt_invalid',
+                        'category': 'Content',
+                        'type': 'Failed',
+                        'platform': 'D/M',
+                        'message': f"Image alt text contains a filename ('{alt_val}'). Please use descriptive, natural human-readable text (e.g. 'interior of a 2026 Honda Accord')."
                     })
+                elif alt_val.startswith(('http://', 'https://', '//', '/', 'www.')):
+                    problems.append({
+                        'bug_type': 'img_alt_invalid',
+                        'category': 'Content',
+                        'type': 'Failed',
+                        'platform': 'D/M',
+                        'message': f"Image alt text is a URL ('{alt_val}'). Please use descriptive, human-readable text."
+                    })
+                elif ('_' in alt_val and ' ' not in alt_val) or re.match(r'^(img|image|pic|photo|banner|asset)[-_0-9]+$', alt_val, re.I):
+                    problems.append({
+                        'bug_type': 'img_alt_invalid',
+                        'category': 'Content',
+                        'type': 'Failed',
+                        'platform': 'D/M',
+                        'message': f"Image alt text contains a raw file slug ('{alt_val}'). Please use descriptive text (e.g. 'interior of a 2026 Honda Accord')."
+                    })
+                # 3. Single Word Alt Text
+                elif len(alt_val.split()) <= 1:
+                    problems.append({
+                        'bug_type': 'img_alt_invalid',
+                        'category': 'Content',
+                        'type': 'Failed',
+                        'platform': 'D/M',
+                        'message': f"Image alt text is not descriptive: '{alt_val}' is only a single word. Alt text should clearly describe the image (e.g. 'interior of a 2026 Honda Accord')."
+                    })
+                # 4. Generic Descriptions
+                elif alt_val.lower().strip() in GENERIC_ALT_PHRASES:
+                    problems.append({
+                        'bug_type': 'img_alt_invalid',
+                        'category': 'Content',
+                        'type': 'Failed',
+                        'platform': 'D/M',
+                        'message': f"Image alt text is not descriptive: '{alt_val}' is a generic description. Alt text should clearly describe the image (e.g. 'interior of a 2026 Honda Accord')."
+                    })
+                else:
+                    # 5. Keyword Stuffing Detection
+                    tokens = re.findall(r'\b[a-zA-Z]{3,}\b', alt_val.lower())
+                    from collections import Counter as _Counter
+                    counts = _Counter(tokens)
+                    stuffed = [w for w, c in counts.items() if c >= 3 and w not in STOP_WORDS]
+                    
+                    comma_parts = [p.strip() for p in alt_val.split(',') if p.strip()]
+                    has_comma_stuffing = False
+                    if len(comma_parts) >= 4:
+                        part_tokens = [set(re.findall(r'\b[a-zA-Z]{3,}\b', p.lower())) - STOP_WORDS for p in comma_parts]
+                        overlap = sum(1 for i in range(len(part_tokens)-1) if part_tokens[i] & part_tokens[i+1])
+                        if overlap >= 2:
+                            has_comma_stuffing = True
+
+                    if stuffed:
+                        problems.append({
+                            'bug_type': 'img_alt_invalid',
+                            'category': 'Content',
+                            'type': 'Failed',
+                            'platform': 'D/M',
+                            'message': f"Image alt text appears to have keyword stuffing (word '{stuffed[0]}' repeated {counts[stuffed[0]]} times in '{alt_val}'). Descriptions should be natural, clear, and meaningful."
+                        })
+                    elif has_comma_stuffing:
+                        problems.append({
+                            'bug_type': 'img_alt_invalid',
+                            'category': 'Content',
+                            'type': 'Failed',
+                            'platform': 'D/M',
+                            'message': f"Image alt text appears to have keyword stuffing via comma-separated phrases ('{alt_val}'). Descriptions should be natural, clear, and meaningful."
+                        })
+                    elif len(alt_val) > 160:
+                        problems.append({
+                            'bug_type': 'img_alt_invalid',
+                            'category': 'Content',
+                            'type': 'Failed',
+                            'platform': 'D/M',
+                            'message': f"Image alt text is excessively long ({len(alt_val)} characters). Descriptions should be natural, concise, and meaningful (under 125 characters)."
+                        })
+
+            # Check standalone image widget requirements (Title & w-100)
+            if is_standalone_widget:
+                if not title_val:
+                    problems.append({
+                        'bug_type': 'img_no_title',
+                        'category': 'Styling',
+                        'type': 'Failed',
+                        'platform': 'D',
+                        'message': f"Image widget '{w_name}' is missing a title attribute (e.g. title=\"2026 Honda Accord\")."
+                    })
+                if 'w-100' not in img_classes:
+                    problems.append({
+                        'bug_type': 'img_no_w100',
+                        'category': 'Styling',
+                        'type': 'Failed',
+                        'platform': 'D',
+                        'message': f"Image widget '{w_name}' is missing the 'w-100' class."
+                    })
+
+            if problems:
+                image_issues.append({
+                    'src': raw_src,
+                    'widget': w_name,
+                    'problems': problems
+                })
 
 
 
@@ -6306,32 +6657,51 @@ def extract_h1():
                                 img_issue['src'] = a_src.replace(' ', '%20')
                                 break
 
-        # Image widget issues
+        # Image widget & HTML image issues
         for img_issue in image_issues:
-
-            w_name = img_issue['widget']
+            w_name = img_issue.get('widget') or 'Image'
             img_url = img_issue.get('src') or ''
             src_str = f" ({img_url})" if img_url else ""
             
-            for prob in img_issue['problems']:
-                cat = 'Content' if 'title' in prob else 'Styling'
-                btype = 'Failed' if 'title' in prob else 'Observed'
-                
-                if 'w-100' in prob:
-                    msg_body = f"Image is not properly configured: Please add the 'w-100' class to widget '{w_name}'."
-                elif 'short' in prob:
-                    msg_body = f"Image is not properly configured: Please add a descriptive title/alt attribute to widget '{w_name}'."
+            for prob in img_issue.get('problems', []):
+                if isinstance(prob, dict):
+                    b_type = prob.get('bug_type', 'img_alt_invalid')
+                    cat = prob.get('category', 'Content')
+                    p_type = prob.get('type', 'Failed')
+                    plat = prob.get('platform', 'D/M')
+                    msg = prob.get('message', '')
+                    bugs.append(make_bug(
+                        b_type,
+                        f"{msg}{src_str}",
+                        platform=plat,
+                        type=p_type,
+                        category=cat,
+                        screenshot_link=img_url,
+                        img=img_url
+                    ))
                 else:
-                    msg_body = f"Image is not properly configured: Please add title and alt attributes to widget '{w_name}'."
+                    cat = 'Content' if 'title' in prob or 'alt' in prob else 'Styling'
+                    btype = 'Failed' if 'title' in prob or 'alt' in prob else 'Observed'
+                    
+                    if 'w-100' in prob:
+                        msg_body = f"Image is not properly configured: Please add the 'w-100' class to widget '{w_name}'."
+                        b_type = 'img_no_w100'
+                    elif 'short' in prob or 'alt' in prob:
+                        msg_body = f"Image is not properly configured: Please add descriptive alt text to widget '{w_name}'."
+                        b_type = 'img_alt_invalid'
+                    else:
+                        msg_body = f"Image is not properly configured: Please add title and alt attributes to widget '{w_name}'."
+                        b_type = 'img_no_title'
 
-                bugs.append({
-                    'platform': 'D/M', 
-                    'type': btype, 
-                    'category': cat, 
-                    'message': f"{msg_body}{src_str}",
-                    'screenshot_link': img_url,
-                    'img': img_url
-                })
+                    bugs.append(make_bug(
+                        b_type,
+                        f"{msg_body}{src_str}",
+                        platform='D/M',
+                        type=btype,
+                        category=cat,
+                        screenshot_link=img_url,
+                        img=img_url
+                    ))
 
 
 
@@ -6352,13 +6722,12 @@ def extract_h1():
 
             
         # -------- SITEMAP VALIDATION --------
-        sitemap_info = {'xml_found': None, 'html_found': None, 'xml_url': None, 'html_url': None}
         try:
-            # Strip preview query parameters (e.g. _ddcpreview) to search the clean canonical path in the sitemap
-            clean_sitemap_url = get_clean_live_url(url)
-            sitemap_info = validate_sitemap(clean_sitemap_url)
-            if is_draft_url(url):
-                sitemap_info['is_draft'] = True
+            if sitemap_info.get('xml_found') is None and sitemap_info.get('html_found') is None:
+                clean_sitemap_url = get_clean_live_url(url)
+                sitemap_info = validate_sitemap(clean_sitemap_url)
+                if is_draft_url(url):
+                    sitemap_info['is_draft'] = True
 
             xml_missing = sitemap_info.get('xml_found') == False
             html_missing = sitemap_info.get('html_found') == False
@@ -6542,12 +6911,16 @@ def capture_bug_screenshots(bugs, url):
                 if match:
                     val = match.group(1).replace("'", "\\'")
                     selector = f"//a[contains(text(), '{val}')] | //a[contains(@href, '{val}')]"
-            elif btype in ['img_no_title', 'img_no_w100']:
-                match = re.search(r'\"(.+?)\"', msg)
-                if match:
-                    val = match.group(1).replace("'", "\\'")
-                    # Usually w_name tells us the widget containing it
-                    selector = f"//div[contains(@class, '{val}')]//img | //div[contains(@data-widget-name, '{val}')]//img | //img[contains(@src, '{val}')]"
+            elif btype in ['img_no_title', 'img_no_w100', 'img_no_alt', 'img_alt_invalid']:
+                img_src = (bug.get('img') or bug.get('screenshot_link') or '').strip()
+                if img_src:
+                    clean_file = img_src.split('?')[0].split('/')[-1]
+                    selector = f"//img[contains(@src, '{clean_file}')] | //img[contains(@data-src, '{clean_file}')]"
+                else:
+                    match = re.search(r'\"(.+?)\"', msg) or re.search(r'\'(.+?)\'', msg)
+                    if match:
+                        val = match.group(1).replace("'", "\\'")
+                        selector = f"//div[contains(@class, '{val}')]//img | //div[contains(@data-widget-name, '{val}')]//img | //img[contains(@src, '{val}')] | //img[contains(@alt, '{val}')]"
             elif btype == 'h1_multiple':
                 selector = "//h1[2]" # Example: screenshot the offending H1
 

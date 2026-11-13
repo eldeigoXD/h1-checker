@@ -131,10 +131,31 @@ def parse_instructions(instructions: str) -> tuple[List[Dict], Dict]:
         'used', 'new', 'cars', 'trucks', 'suvs', 'page', 'sale', 'dealership', 'vehicles', 
         'make', 'model', 'inventory', 'for', 'with', 'from', 'this', 'that', 'have', 'need', 
         'must', 'should', 'create', 'build', 'update', 'check', 'view', 'look', 'auto', 'dealer',
-        'near', 'harrisonburg', 'portsmouth', 'texas', 'florida', 'county', 'please'
+        'near', 'harrisonburg', 'portsmouth', 'texas', 'florida', 'county', 'please',
+        'include', 'including', 'added', 'adding', 'insert', 'ensure', 'sure', 'proper',
+        'properly', 'relevant', 'appropriate', 'into', 'onto', 'within', 'also', 'some', 'more'
     }
 
     TECH_SHORT_WORDS = {'cta', 'ctas', 'faq', 'faqs', 'map', 'nav', 'h1', 'seo', 'tab', 'top', 'url'}
+
+    SYNONYM_GROUPS = [
+        {'cta', 'ctas', 'button', 'buttons', 'link', 'links', 'call to action'},
+        {'faq', 'faqs', 'accordion', 'frequently asked', 'questions'},
+        {'photo', 'photos', 'image', 'images', 'imagery', 'picture', 'pictures'},
+        {'form', 'lead', 'contact'},
+        {'nav', 'navigation', 'menu', 'header'},
+    ]
+
+    def _matches_inst(word_or_phrase: str) -> bool:
+        w_clean = word_or_phrase.replace('_', ' ').replace('-', ' ').strip()
+        if not w_clean:
+            return False
+        if w_clean in inst_low:
+            return True
+        for grp in SYNONYM_GROUPS:
+            if any(g in w_clean for g in grp) and any(g in inst_low for g in grp):
+                return True
+        return False
 
     for r in raw_rules:
         rtype = r.get("type")
@@ -152,25 +173,27 @@ def parse_instructions(instructions: str) -> tuple[List[Dict], Dict]:
             valid_rules.append(r)
             continue
 
-        # 2. General rules validation: Ensure the element or non-trivial words actually come from user text
-        orig_words = [w for w in orig.split() if (len(w) > 3 or w in TECH_SHORT_WORDS) and w not in STOP_WORDS]
-        elem_words = [w for w in elem.split() if (len(w) > 3 or w in TECH_SHORT_WORDS) and w not in STOP_WORDS]
+        # 2. General rules validation: Ensure the element actually comes from user text (not hallucinated SEO checklist items)
+        orig_clean = orig.replace('_', ' ').replace('-', ' ')
+        elem_clean = elem.replace('_', ' ').replace('-', ' ')
+        orig_words = [w for w in orig_clean.split() if (len(w) > 3 or w in TECH_SHORT_WORDS) and w not in STOP_WORDS]
+        elem_words = [w for w in elem_clean.split() if (len(w) > 3 or w in TECH_SHORT_WORDS) and w not in STOP_WORDS]
 
-        if orig_words and any(w in inst_low for w in orig_words):
-            valid_rules.append(r)
-        elif elem_words and any(w in inst_low for w in elem_words):
-            valid_rules.append(r)
-        elif elem and any(k in elem for k in ['breadcrumb', 'hero', 'form', 'map', 'accordion', 'faq', 'cta', 'button', 'link', 'photo', 'image', 'layout', 'grid', 'list', 'filter', 'navigation', 'nav', 'section', 'sections', 'menu', 'header']):
-            if any(k in inst_low for k in [elem, elem.replace('_', ' '), elem.replace('-', ' '), 'cta', 'ctas', 'button', 'faq', 'faqs', 'accordion']):
+        # If elem specifies a concrete subject, require that subject (or its synonym group) to exist in instructions
+        if elem_words:
+            if any(_matches_inst(w) for w in elem_words) or _matches_inst(elem_clean):
                 valid_rules.append(r)
+        elif orig_words and any(_matches_inst(w) for w in orig_words):
+            valid_rules.append(r)
 
     return valid_rules, overrides
 
 
 
 
-def _check_presence_absence(rule: Dict, soup: BeautifulSoup, is_presence: bool, seo_coverage: int = None, inventory_info: dict = None) -> Dict:
+def _check_presence_absence(rule: Dict, soup: BeautifulSoup, is_presence: bool, seo_coverage: int = None, inventory_info: dict = None, sitemap_info: dict = None) -> Dict:
     """Deterministic DOM checks for common widgets based on the requested element."""
+    import re as _re_chk
     element = rule.get("element", "").lower()
     original_txt = rule.get("original_text", "").lower()
     found = False
@@ -313,8 +336,31 @@ def _check_presence_absence(rule: Dict, soup: BeautifulSoup, is_presence: bool, 
                 status = "error"
                 details = "No FAQ section or questions found on page."
         
-    elif "map" in element:
-        has_map = bool(soup.find(attrs={'data-widget-name': lambda x: x and 'map' in x.lower()})) if soup else False
+    elif "sitemap" in element or "sitemap" in original_txt:
+        if sitemap_info and (sitemap_info.get("xml_found") is not None or sitemap_info.get("html_found") is not None):
+            xml_ok = bool(sitemap_info.get("xml_found"))
+            html_ok = bool(sitemap_info.get("html_found"))
+            if "xml" in element or "xml" in original_txt:
+                found = xml_ok
+                details = "Page URL found in live XML Sitemap (/sitemap.xml)." if found else "Page URL is missing from live XML Sitemap (/sitemap.xml)."
+            elif "html" in element or "html" in original_txt:
+                found = html_ok
+                details = "Page URL found in live HTML Sitemap (/sitemap.htm)." if found else "Page URL is missing from live HTML Sitemap (/sitemap.htm)."
+            else:
+                found = xml_ok and html_ok
+                details = "Page URL found in both live XML and HTML Sitemaps." if found else f"Live Sitemap status: XML={'Found' if xml_ok else 'Missing'}, HTML={'Found' if html_ok else 'Missing'}."
+        else:
+            status = "manual_review"
+            details = "Verify page presence in live XML/HTML Sitemap."
+
+    elif "schema" in element or "schema" in original_txt:
+        has_ld_json = bool(soup.find('script', type=lambda x: x and 'ld+json' in x.lower())) if soup else False
+        has_microdata = bool(soup.find(attrs={'itemtype': True}) or soup.find(attrs={'itemscope': True})) if soup else False
+        found = has_ld_json or has_microdata
+        details = "Schema markup (JSON-LD / Microdata) detected in DOM." if found else "No Schema markup (JSON-LD / Microdata) found on page."
+
+    elif _re_chk.search(r'\bmaps?\b', element) or _re_chk.search(r'\bmaps?\b', original_txt):
+        has_map = bool(soup.find(attrs={'data-widget-name': lambda x: x and 'map' in x.lower() and 'sitemap' not in x.lower()})) if soup else False
         has_iframe = bool(soup.find('iframe', src=lambda x: x and 'maps' in x.lower())) if soup else False
         found = has_map or has_iframe
         details = "Map widget/iframe detected." if found else "No map element found."
@@ -360,11 +406,13 @@ def _check_presence_absence(rule: Dict, soup: BeautifulSoup, is_presence: bool, 
             'add', 'same', 'button', 'buttons', 'link', 'links', 'cta', 'ctas', 'call', 'calls',
             'action', 'actions', 'the', 'to', 'some', 'of', 'and', 'with', 'for', 'in', 'on', 'a',
             'an', 'page', 'site', 'include', 'create', 'insert', 'put', 'have', 'make', 'all',
-            'please', 'more', 'new', 'used'
+            'please', 'more', 'new', 'used', 'internal', 'external', 'relevant', 'appropriate', 'proper'
         }
-        words = [w for w in element.replace("'", "").replace('"', '').split() if w not in CTA_STOP_WORDS]
+        el_norm = element.replace('_', ' ').replace('-', ' ').replace("'", "").replace('"', '')
+        orig_norm = original_txt.replace('_', ' ').replace('-', ' ').replace("'", "").replace('"', '')
+        words = [w for w in el_norm.split() if w not in CTA_STOP_WORDS]
         if not words:
-            words = [w for w in original_txt.replace("'", "").replace('"', '').split() if w not in CTA_STOP_WORDS]
+            words = [w for w in orig_norm.split() if w not in CTA_STOP_WORDS]
 
         if words:
             matching_links = [
@@ -473,7 +521,7 @@ def _check_tone(rule: Dict, page_text: str) -> Dict:
     }
 
 
-def evaluate_instructions(instructions: str, soup: BeautifulSoup, page_text: str, seo_coverage: int = None, inventory_info: dict = None) -> dict:
+def evaluate_instructions(instructions: str, soup: BeautifulSoup, page_text: str, seo_coverage: int = None, inventory_info: dict = None, sitemap_info: dict = None) -> dict:
     """
     Main entry point. 
     Returns:
@@ -514,14 +562,14 @@ def evaluate_instructions(instructions: str, soup: BeautifulSoup, page_text: str
         # Check if we can verify rules deterministically
         is_verifiable = rtype in ("presence", "absence", "inventory_config")
         el_or_orig = (element + " " + original_text).lower()
-        verifiable_keywords = ['photo', 'image', 'content', 'faq', 'accordion', 'form', 'lead', 'contact', 'map', 'breadcrumb', 'hero', 'grid', 'list', 'inventory', 'under', 'below', 'price', 'vehicle', 'car', 'truck', '$']
+        verifiable_keywords = ['photo', 'image', 'content', 'faq', 'accordion', 'form', 'lead', 'contact', 'map', 'sitemap', 'schema', 'breadcrumb', 'hero', 'grid', 'list', 'inventory', 'under', 'below', 'price', 'vehicle', 'car', 'truck', '$']
         if any(vk in el_or_orig for vk in verifiable_keywords):
             is_verifiable = True
 
 
         if is_verifiable:
             is_presence = rtype != "absence"
-            evaluations.append(_check_presence_absence(rule, soup, is_presence=is_presence, seo_coverage=seo_coverage, inventory_info=inventory_info))
+            evaluations.append(_check_presence_absence(rule, soup, is_presence=is_presence, seo_coverage=seo_coverage, inventory_info=inventory_info, sitemap_info=sitemap_info))
 
         elif rtype == "tone":
             t_eval = _check_tone(rule, page_text)
