@@ -1,5 +1,34 @@
 let currentPlan = null;
 let selectedImageUrls = new Set();
+let pcCheckTimer = null;
+
+function stopPcCheck() {
+  if (pcCheckTimer) {
+    clearInterval(pcCheckTimer);
+    pcCheckTimer = null;
+  }
+}
+
+function startPcCheck(planId) {
+  stopPcCheck();
+  let ticks = 0;
+  pcCheckTimer = setInterval(async () => {
+    ticks++;
+    if (ticks > 60 || !currentPlan || currentPlan.id !== planId) {
+      stopPcCheck();
+      return;
+    }
+    try {
+      const resp = await fetch(`/api/plan/status?id=${encodeURIComponent(planId)}`, { cache: 'no-store' });
+      const data = await resp.json();
+      if (data.success && data.plan && data.plan.processor === 'home_pc_ollama') {
+        stopPcCheck();
+        renderPlan(data.plan);
+        showToast('🤖 ¡Refinado automáticamente con Ollama desde tu PC y listo para VDI!', true);
+      }
+    } catch (e) {}
+  }, 3000);
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,18 +62,25 @@ function renderPlan(plan) {
   $('analysis-results').classList.remove('hidden');
   $('btn-execute').disabled = false;
 
-  // Processor badge
+  // Processor badge + top PC refresh button
   const pBadge = $('processor-badge');
+  const topRefreshBtn = $('btn-refresh-pc-top');
   if (plan.processor === 'home_pc_ollama') {
     pBadge.textContent = '🤖 Procesado por Ollama (Tu PC)';
     pBadge.className = 'pill pill-success';
+    if (topRefreshBtn) topRefreshBtn.classList.add('hidden');
+    stopPcCheck();
   } else if (plan.pc_enrichment_status === 'waiting_pc') {
-    pBadge.textContent = '⚡ Procesado (esperando refinamiento PC)';
+    pBadge.textContent = '⏳ Esperando PC (corre el .bat)';
     pBadge.className = 'pill pill-warning';
+    if (topRefreshBtn) topRefreshBtn.classList.remove('hidden');
     $('btn-refresh-pc').classList.remove('hidden');
+    startPcCheck(plan.id);
   } else {
     pBadge.textContent = '⚡ Procesado en Vercel';
     pBadge.className = 'pill pill-info';
+    if (topRefreshBtn) topRefreshBtn.classList.add('hidden');
+    stopPcCheck();
   }
 
   // Fill suggested path if user left it empty
@@ -69,6 +105,7 @@ function renderPlan(plan) {
   $('crit-year').textContent = c.year || `Default (${c.media_library_year || '2026'})`;
   $('crit-make').textContent = c.make || '—';
   $('crit-model').textContent = c.model || '—';
+  if ($('crit-fuel')) $('crit-fuel').textContent = c.fuel_type || '—';
   $('crit-body').textContent = c.body_style || '—';
   $('crit-price').textContent = c.max_price ? `Under $${Number(c.max_price).toLocaleString('en-US')}` : '—';
 
@@ -279,6 +316,7 @@ $('preset-clear').addEventListener('click', () => {
 $('btn-process').addEventListener('click', processInfo);
 $('btn-execute').addEventListener('click', sendToVdi);
 $('btn-refresh-pc').addEventListener('click', checkPcRefinement);
+if ($('btn-refresh-pc-top')) $('btn-refresh-pc-top').addEventListener('click', checkPcRefinement);
 $('btn-copy-plan-json').addEventListener('click', async () => {
   if (!currentPlan) return;
   await navigator.clipboard.writeText(JSON.stringify(currentPlan, null, 2));

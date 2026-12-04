@@ -116,13 +116,14 @@ function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function searchImageBank({ make, model, year, condition, bodyStyle, limit = 12 }) {
+function searchImageBank({ make, model, year, condition, bodyStyle, fuelType, limit = 12 }) {
   if (!imageBank.length) return [];
   const mkLow = (make || '').toLowerCase();
   const mdLow = (model || '').toLowerCase();
   const yrStr = String(year || '');
   const condLow = (condition || '').toLowerCase();
   const bsLow = (bodyStyle || '').toLowerCase();
+  const fuelLow = (fuelType || '').toLowerCase();
 
   const scored = [];
   for (const item of imageBank) {
@@ -142,13 +143,22 @@ function searchImageBank({ make, model, year, condition, bodyStyle, limit = 12 }
       else if (iU.includes(mdLow.replace(/\s+/g, '')) || iU.includes(mdLow.replace(/\s+/g, '-'))) score += 35;
     }
 
+    if (fuelLow) {
+      if (fuelLow.includes('hybrid') && (iU.includes('hybrid') || iMd.includes('hybrid') || iMd.includes('prius') || iMd.includes('rav4') || iMd.includes('camry') || iMd.includes('sienna'))) {
+        score += 25;
+      } else if (fuelLow.includes('electric') && (iU.includes('ev') || iU.includes('electric') || iMd.includes('ev') || iMd.includes('bz4x') || iMd.includes('ioniq'))) {
+        score += 25;
+      }
+    }
+
     if (yrStr && iY === yrStr) score += 20;
     if (condLow && condLow !== 'general' && iC === condLow) score += 10;
     if (bsLow && iU.includes(bsLow)) score += 8;
 
-    // If neither make nor model specified, match body style or general high-use images
+    // If neither make nor model specified, match body style / fuel or general high-use images
     if (!mkLow && !mdLow) {
       if (bsLow && iU.includes(bsLow)) score += 30;
+      else if (fuelLow && iU.includes(fuelLow.split(' ')[0])) score += 30;
       else if (condLow && iC === condLow) score += 15;
       else score += 5;
     }
@@ -245,7 +255,26 @@ function analyzePageRequest(input = {}) {
   if (make) reasoning.push(`Marca (Make) identificada: ${make}.`);
   if (model) reasoning.push(`Modelo (Model) identificado: ${model}.`);
 
-  // 5. Body Style
+  // 5. Fuel / Powertrain (strictly separate Hybrid vs Plug-In Hybrid vs Electric/EV!)
+  let fuelType = null;
+  const hasPhev = /\bplug[-\s]?in\s*hybrid\b|\bphev\b/i.test(primaryLower);
+  const hasHybrid = /\bhybrids?\b/i.test(primaryLower);
+  const hasEv = /\bevs?\b|\belectric\b|\ball[-\s]?electric\b/i.test(primaryLower);
+  if (hasPhev) {
+    fuelType = 'Plug-In Hybrid';
+    reasoning.push('Tren motriz detectado: Plug-In Hybrid (PHEV).');
+  } else if (hasHybrid && hasEv) {
+    fuelType = 'Hybrid & EV';
+    reasoning.push('Tren motriz detectado: Hybrid y Electric (ambos mencionados en el título/path).');
+  } else if (hasHybrid) {
+    fuelType = 'Hybrid';
+    reasoning.push('Tren motriz detectado: Hybrid (solo híbridos, sin EVs).');
+  } else if (hasEv) {
+    fuelType = 'Electric';
+    reasoning.push('Tren motriz detectado: Electric / EV (solo eléctricos).');
+  }
+
+  // 5b. Body Style (strictly vehicle body type — NOT fuel/powertrain)
   let bodyStyle = null;
   if (/\bsuvs?\b|\bcrossovers?\b/i.test(primaryLower)) bodyStyle = 'SUV';
   else if (/\btrucks?\b|\bpickups?\b/i.test(primaryLower)) bodyStyle = 'Truck';
@@ -253,7 +282,6 @@ function analyzePageRequest(input = {}) {
   else if (/\bcoupes?\b/i.test(primaryLower)) bodyStyle = 'Coupe';
   else if (/\bminivans?\b|\bvans?\b/i.test(primaryLower)) bodyStyle = 'Van';
   else if (/\bhatchbacks?\b/i.test(primaryLower)) bodyStyle = 'Hatchback';
-  else if (/\bev\b|\belectric\b|\bhybrid\b/i.test(primaryLower)) bodyStyle = 'EV / Hybrid';
   else if (model && MODEL_BODY_HINTS[model.toLowerCase()]) {
     bodyStyle = MODEL_BODY_HINTS[model.toLowerCase()];
     reasoning.push(`Carrocería inferida por modelo (${model}): ${bodyStyle}.`);
@@ -271,12 +299,13 @@ function analyzePageRequest(input = {}) {
     reasoning.push(`Filtro de precio máximo detectado: $${maxPrice.toLocaleString('en-US')}.`);
   }
 
-  // 7. Build Tags array (exactly like Diego asked: ["New", "Chevrolet", "Equinox", ...])
+  // 7. Build Tags array (clean & exact: e.g. ["New", "Toyota", "Hybrid"] or ["New", "Chevrolet", "Equinox", "2026", "SUV"])
   const tags = [];
   if (condition && condition !== 'General') tags.push(condition);
   if (vehicleYear) tags.push(vehicleYear);
   if (make) tags.push(make);
   if (model) tags.push(model);
+  if (fuelType) tags.push(fuelType);
   if (bodyStyle) tags.push(bodyStyle);
   if (maxPrice) tags.push(`Under $${maxPrice.toLocaleString('en-US')}`);
 
@@ -289,16 +318,19 @@ function analyzePageRequest(input = {}) {
   const invParams = [];
   if (make) invParams.push(`make=${encodeURIComponent(make)}`);
   if (model) invParams.push(`model=${encodeURIComponent(model)}`);
-  if (!model && bodyStyle && bodyStyle !== 'EV / Hybrid') invParams.push(`normalBodyStyle=${encodeURIComponent(bodyStyle)}`);
+  if (fuelType === 'Hybrid') invParams.push('normalFuelType=Hybrid');
+  else if (fuelType === 'Plug-In Hybrid') invParams.push('normalFuelType=Plug-in+Hybrid');
+  else if (fuelType === 'Electric') invParams.push('normalFuelType=Electric');
+  if (!model && bodyStyle) invParams.push(`normalBodyStyle=${encodeURIComponent(bodyStyle)}`);
   if (maxPrice) invParams.push(`internetPrice=1-${maxPrice}`);
   const inventoryFilterUrl = invParams.length ? `${invBase}?${invParams.join('&')}` : invBase;
 
   // 9. Media Library Folder Path (per Diego's exact convention)
-  const folderTitle = title || [condition !== 'General' ? condition : '', vehicleYear || '', make || '', model || ''].filter(Boolean).join(' ') || 'Landing Page';
+  const folderTitle = title || [condition !== 'General' ? condition : '', vehicleYear || '', make || '', model || '', fuelType || ''].filter(Boolean).join(' ') || 'Landing Page';
   const mediaLibraryFolder = `Managed Services › ${mediaLibraryYear} › Landing Pages › ${folderTitle}`;
 
   // 10. Search matching images from Diego's Image Bank snapshot
-  const matchedImages = searchImageBank({ make, model, year: vehicleYear, condition, bodyStyle, limit: 12 });
+  const matchedImages = searchImageBank({ make, model, year: vehicleYear, condition, bodyStyle, fuelType, limit: 12 });
   if (matchedImages.length > 0) {
     reasoning.push(`Image Bank: ${matchedImages.length} imagen(es) coincidentes encontradas para ${[make, model].filter(Boolean).join(' ') || 'este criterio'}.`);
   } else {
@@ -347,6 +379,7 @@ function analyzePageRequest(input = {}) {
       media_library_year: mediaLibraryYear,
       make,
       model,
+      fuel_type: fuelType,
       body_style: bodyStyle,
       max_price: maxPrice,
       tags,

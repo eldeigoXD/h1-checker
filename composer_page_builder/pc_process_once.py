@@ -6,7 +6,7 @@ Run on demand when you want your local Ollama (qwen2.5:7b) + SQLite image_bank.d
 to enrich a Build Plan queued on your Vercel Builder Portal.
 
 Usage:
-    python pc_process_once.py https://your-builder-portal.vercel.app
+    python pc_process_once.py https://composer-builder.vercel.app
 """
 
 import os
@@ -24,30 +24,50 @@ IMAGE_BANK_DB = ROOT_DIR / "image_bank.db"
 
 
 def ask_ollama_extract(raw_input: dict) -> dict:
+    system_prompt = (
+        "You are an expert automotive dealership web architect. "
+        "Extract exact structured vehicle/inventory attributes from the page request. "
+        "CRITICAL RULES:\n"
+        "1. Page Title, Destination Path, and Instructions are the PRIMARY source of truth for condition, make, model, fuel_type, and body_style.\n"
+        "2. Do NOT let a copy-paste brand typo in SEO Content override the make/condition from Title and Path. If SEO Content mentions a conflicting make, add a warning in 'warnings'.\n"
+        "3. Strictly distinguish fuel_type:\n"
+        "   - Use 'Hybrid' when ONLY Hybrid is requested (NEVER 'EV / Hybrid').\n"
+        "   - Use 'Plug-In Hybrid' when PHEV / Plug-In Hybrid is requested.\n"
+        "   - Use 'Electric' ONLY when EV / Electric is requested.\n"
+        "   - Use 'Hybrid & EV' ONLY if BOTH Hybrid AND Electric/EV are explicitly requested in Title/Path.\n"
+        "   - Use null if no special fuel/powertrain is requested.\n"
+        "4. body_style is ONLY for physical vehicle type ('SUV', 'Truck', 'Sedan', 'Coupe', 'Van', 'Hatchback', or null). NEVER put 'Hybrid' or 'EV' inside body_style.\n"
+        "5. Return ONLY valid JSON with real extracted values (NEVER literal words like 'Condition' or 'Make')."
+    )
+
     prompt = f"""
-Analyze this automotive dealership landing page request and return ONLY valid JSON:
+Example 1:
+Title: New 2026 Chevrolet Equinox For Sale
+Path: /new-inventory/chevrolet-equinox.htm
+Output:
+{{"condition": "New", "year": "2026", "make": "Chevrolet", "model": "Equinox", "fuel_type": null, "body_style": "SUV", "max_price": null, "reasoning": ["Vehículo nuevo marca Chevrolet modelo Equinox (SUV) año 2026."], "warnings": []}}
+
+Example 2:
+Title: New Toyota Hybrid Inventory in Corpus Christi, TX
+Path: /new-inventory/new-toyota-hybrid.htm
+Output:
+{{"condition": "New", "year": null, "make": "Toyota", "model": null, "fuel_type": "Hybrid", "body_style": null, "max_price": null, "reasoning": ["Inventario de vehículos nuevos Toyota exclusivamente Hybrid (sin EVs)."], "warnings": []}}
+
+Now analyze this request:
 Title: {raw_input.get('title', '')}
 Path: {raw_input.get('path', '')}
 Instructions: {raw_input.get('instructions', '')}
-SEO snippet: {(raw_input.get('seo_content', '') or '')[:500]}
+SEO Content snippet (secondary reference only, check for brand conflicts):
+{(raw_input.get('seo_content', '') or '')[:600]}
 
-Return JSON with keys:
-{{
-  "condition": "New" | "Used" | "Certified" | "General",
-  "year": "2026" | "2027" | null,
-  "make": "string or null",
-  "model": "string or null",
-  "body_style": "SUV" | "Truck" | "Sedan" | "Coupe" | "Van" | "EV / Hybrid" | null,
-  "max_price": number or null,
-  "tags": ["Condition", "Make", "Model", ...],
-  "reasoning": ["short Spanish explanation 1", "short Spanish explanation 2"]
-}}
+Respond ONLY with valid JSON matching the schema above.
 """
     try:
         resp = requests.post(
             f"{OLLAMA_URL}/api/generate",
             json={
                 "model": OLLAMA_MODEL,
+                "system": system_prompt,
                 "prompt": prompt,
                 "format": "json",
                 "stream": False,
@@ -63,7 +83,7 @@ Return JSON with keys:
         return {}
 
 
-def query_local_image_bank(make: str, model: str, year: str, condition: str, limit: int = 12) -> list:
+def query_local_image_bank(make: str, model: str, year: str, condition: str, fuel_type: str = None, limit: int = 12) -> list:
     if not IMAGE_BANK_DB.exists():
         print(f"[WARN] No se encontro {IMAGE_BANK_DB}")
         return []
@@ -80,6 +100,7 @@ def query_local_image_bank(make: str, model: str, year: str, condition: str, lim
     md_low = (model or "").lower()
     yr_str = str(year or "")
     cond_low = (condition or "").lower()
+    fuel_low = (fuel_type or "").lower()
 
     scored = []
     for r in rows:
@@ -101,6 +122,11 @@ def query_local_image_bank(make: str, model: str, year: str, condition: str, lim
                 score += 40
             elif md_low.replace(" ", "") in r_u or md_low.replace(" ", "-") in r_u:
                 score += 35
+        if fuel_low:
+            if "hybrid" in fuel_low and any(k in r_u or k in r_md for k in ["hybrid", "prius", "rav4", "camry", "sienna", "highlander", "corolla", "crown"]):
+                score += 25
+            elif "electric" in fuel_low and any(k in r_u or k in r_md for k in ["ev", "electric", "bz4x", "ioniq", "mach-e", "lightning", "lyriq"]):
+                score += 25
         if yr_str and r_yr == yr_str:
             score += 20
         if cond_low and cond_low != "general" and r_c == cond_low:
@@ -121,8 +147,14 @@ def query_local_image_bank(make: str, model: str, year: str, condition: str, lim
     return scored[:limit]
 
 
+def clean_val(v):
+    if v in (None, "", "null", "None", "N/A", "Condition", "Make", "Model", "Body Style"):
+        return None
+    return v
+
+
 def main():
-    vercel_url = (sys.argv[1] if len(sys.argv) > 1 else os.getenv("BUILDER_VERCEL_URL", "")).strip().rstrip("/")
+    vercel_url = (sys.argv[1] if len(sys.argv) > 1 else os.getenv("BUILDER_VERCEL_URL", "https://composer-builder.vercel.app")).strip().rstrip("/")
     if not vercel_url:
         vercel_url = input("Ingresa la URL de tu Vercel Builder Portal (ej. https://composer-builder.vercel.app): ").strip().rstrip("/")
     if not vercel_url:
@@ -149,27 +181,75 @@ def main():
     criteria = plan.get("criteria", {})
 
     if ai:
-        for k in ["condition", "year", "make", "model", "body_style", "max_price"]:
-            if ai.get(k) not in (None, "", "null"):
-                criteria[k] = ai[k]
-        if isinstance(ai.get("tags"), list) and ai["tags"]:
-            criteria["tags"] = ai["tags"]
-        if isinstance(ai.get("reasoning"), list) and ai["reasoning"]:
-            criteria["reasoning"] = ai["reasoning"] + ["Refinado con Ollama local en tu PC."]
+        cond = clean_val(ai.get("condition"))
+        if cond in ("New", "Used", "Certified", "General"):
+            criteria["condition"] = cond
+        yr = clean_val(ai.get("year"))
+        criteria["year"] = str(yr) if yr else None
+        mk = clean_val(ai.get("make"))
+        if mk:
+            criteria["make"] = mk
+        criteria["model"] = clean_val(ai.get("model"))
+        criteria["fuel_type"] = clean_val(ai.get("fuel_type"))
+        bs = clean_val(ai.get("body_style"))
+        # Never allow Hybrid/EV inside body_style
+        if bs and any(k in str(bs).lower() for k in ["hybrid", "ev", "electric"]):
+            if not criteria.get("fuel_type"):
+                criteria["fuel_type"] = "Hybrid" if "hybrid" in str(bs).lower() else "Electric"
+            bs = None
+        criteria["body_style"] = bs
+        criteria["max_price"] = clean_val(ai.get("max_price"))
 
-    # Update Media Library folder & Inventory Filter URL with Ollama's refined criteria
+        reasons = []
+        if isinstance(ai.get("reasoning"), list):
+            reasons.extend([str(x) for x in ai["reasoning"] if x])
+        if isinstance(ai.get("warnings"), list):
+            reasons.extend([f"⚠️ {w}" for w in ai["warnings"] if w])
+        reasons.append(f"Refinado con Ollama ({OLLAMA_MODEL}) en tu PC.")
+        criteria["reasoning"] = reasons
+
+    # Deterministically build clean tags from the real extracted values (never placeholders!)
+    tags = []
+    if criteria.get("condition") and criteria["condition"] != "General":
+        tags.append(criteria["condition"])
+    if criteria.get("year"):
+        tags.append(str(criteria["year"]))
+    if criteria.get("make"):
+        tags.append(criteria["make"])
+    if criteria.get("model"):
+        tags.append(criteria["model"])
+    if criteria.get("fuel_type"):
+        tags.append(criteria["fuel_type"])
+    if criteria.get("body_style"):
+        tags.append(criteria["body_style"])
+    if criteria.get("max_price"):
+        tags.append(f"Under ${int(criteria['max_price']):,}")
+    criteria["tags"] = tags
+
+    # Update Media Library folder & Inventory Filter URL with refined criteria
     media_year = "2027" if str(criteria.get("year") or "") == "2027" else "2026"
     criteria["media_library_year"] = media_year
     folder_title = plan.get("page", {}).get("title") or "Landing Page"
     criteria["media_library_folder"] = f"Managed Services › {media_year} › Landing Pages › {folder_title}"
 
     cond = criteria.get("condition", "General")
-    inv_base = "/new-inventory/index.htm" if cond == "New" else ("/used-inventory/index.htm" if cond == "Used" else ("/certified-inventory/index.htm" if cond == "Certified" else "/all-inventory/index.htm"))
+    inv_base = (
+        "/new-inventory/index.htm" if cond == "New"
+        else "/used-inventory/index.htm" if cond == "Used"
+        else "/certified-inventory/index.htm" if cond == "Certified"
+        else "/all-inventory/index.htm"
+    )
     params = []
     if criteria.get("make"):
         params.append(f"make={requests.utils.quote(str(criteria['make']))}")
     if criteria.get("model"):
         params.append(f"model={requests.utils.quote(str(criteria['model']))}")
+    if criteria.get("fuel_type") == "Hybrid":
+        params.append("normalFuelType=Hybrid")
+    elif criteria.get("fuel_type") == "Plug-In Hybrid":
+        params.append("normalFuelType=Plug-in+Hybrid")
+    elif criteria.get("fuel_type") == "Electric":
+        params.append("normalFuelType=Electric")
     if not criteria.get("model") and criteria.get("body_style"):
         params.append(f"normalBodyStyle={requests.utils.quote(str(criteria['body_style']))}")
     if criteria.get("max_price"):
@@ -177,9 +257,18 @@ def main():
     criteria["inventory_filter_url"] = f"{inv_base}?{'&'.join(params)}" if params else inv_base
     plan["criteria"] = criteria
 
+    print(f"[OK] Etiquetas Ollama: {criteria['tags']}")
+    print(f"[OK] Inventario filtrado: {criteria['inventory_filter_url']}")
+
     # Query local SQLite image_bank.db
-    print(f"[*] Buscando imagenes en image_bank.db para {criteria.get('make')} {criteria.get('model')}...")
-    imgs = query_local_image_bank(criteria.get("make"), criteria.get("model"), criteria.get("year"), cond)
+    print(f"[*] Buscando imagenes en image_bank.db para {criteria.get('make')} {criteria.get('model') or ''} {criteria.get('fuel_type') or ''}...")
+    imgs = query_local_image_bank(
+        criteria.get("make"),
+        criteria.get("model"),
+        criteria.get("year"),
+        cond,
+        criteria.get("fuel_type")
+    )
     if imgs:
         plan["matched_images"] = imgs
         plan["selected_images"] = [i["url"] for i in imgs[:3]]

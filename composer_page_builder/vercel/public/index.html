@@ -94,7 +94,10 @@
       <section class="card analysis-card">
         <div class="card-header">
           <h2>2. Criterios Detectados &amp; Plan de Construcción</h2>
-          <span id="processor-badge" class="pill pill-muted">Esperando procesamiento</span>
+          <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+            <span id="processor-badge" class="pill pill-muted">Esperando procesamiento</span>
+            <button id="btn-refresh-pc-top" class="chip-btn hidden" title="Traer resultado refinado por Ollama desde tu PC">🔄 Actualizar desde PC</button>
+          </div>
         </div>
 
         <div id="empty-state" class="empty-state">
@@ -127,6 +130,10 @@
             <div class="crit-box">
               <span class="crit-k">Model</span>
               <strong id="crit-model">—</strong>
+            </div>
+            <div class="crit-box">
+              <span class="crit-k">Fuel / Powertrain</span>
+              <strong id="crit-fuel">—</strong>
             </div>
             <div class="crit-box">
               <span class="crit-k">Body Style</span>
