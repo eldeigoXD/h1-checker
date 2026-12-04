@@ -21,10 +21,10 @@ function startPcCheck(planId) {
     try {
       const resp = await fetch(`/api/plan/status?id=${encodeURIComponent(planId)}`, { cache: 'no-store' });
       const data = await resp.json();
-      if (data.success && data.plan && data.plan.processor === 'home_pc_ollama') {
+      if (data.success && data.plan && (data.plan.processor === 'home_pc_ollama' || data.plan.processor === 'home_pc_qa_ollama')) {
         stopPcCheck();
         renderPlan(data.plan);
-        showToast('🤖 ¡Refinado automáticamente con Ollama desde tu PC y listo para VDI!', true);
+        showToast('🤖 ¡Refinado automáticamente con tu QA Engine + Ollama en PC!', true);
       }
     } catch (e) {}
   }, 3000);
@@ -65,8 +65,8 @@ function renderPlan(plan) {
   // Processor badge + top PC refresh button
   const pBadge = $('processor-badge');
   const topRefreshBtn = $('btn-refresh-pc-top');
-  if (plan.processor === 'home_pc_ollama') {
-    pBadge.textContent = '🤖 Procesado por Ollama (Tu PC)';
+  if (plan.processor === 'home_pc_ollama' || plan.processor === 'home_pc_qa_ollama') {
+    pBadge.textContent = '🤖 QA Engine + Ollama (Tu PC)';
     pBadge.className = 'pill pill-success';
     if (topRefreshBtn) topRefreshBtn.classList.add('hidden');
     stopPcCheck();
@@ -77,7 +77,7 @@ function renderPlan(plan) {
     $('btn-refresh-pc').classList.remove('hidden');
     startPcCheck(plan.id);
   } else {
-    pBadge.textContent = '⚡ Procesado en Vercel';
+    pBadge.textContent = '⚡ QA Knowledge Engine (425 modelos)';
     pBadge.className = 'pill pill-info';
     if (topRefreshBtn) topRefreshBtn.classList.add('hidden');
     stopPcCheck();

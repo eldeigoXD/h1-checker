@@ -175,37 +175,44 @@ def main():
 
     raw_input = pending.get("raw_input", {})
     plan = pending.get("base_plan", {})
-    print(f"[*] Procesando con Ollama ({OLLAMA_MODEL}): {raw_input.get('title', 'Sin titulo')}...")
+    criteria = plan.get("criteria", {})
+    print(f"[*] Base QA Knowledge ya detecto: {criteria.get('tags', [])}")
+    print(f"[*] Consultando Ollama ({OLLAMA_MODEL}) solo para complementar huecos y detectar alertas...")
 
     ai = ask_ollama_extract(raw_input)
-    criteria = plan.get("criteria", {})
 
     if ai:
-        cond = clean_val(ai.get("condition"))
-        if cond in ("New", "Used", "Certified", "General"):
-            criteria["condition"] = cond
-        yr = clean_val(ai.get("year"))
-        criteria["year"] = str(yr) if yr else None
-        mk = clean_val(ai.get("make"))
-        if mk:
-            criteria["make"] = mk
-        criteria["model"] = clean_val(ai.get("model"))
-        criteria["fuel_type"] = clean_val(ai.get("fuel_type"))
-        bs = clean_val(ai.get("body_style"))
-        # Never allow Hybrid/EV inside body_style
-        if bs and any(k in str(bs).lower() for k in ["hybrid", "ev", "electric"]):
-            if not criteria.get("fuel_type"):
-                criteria["fuel_type"] = "Hybrid" if "hybrid" in str(bs).lower() else "Electric"
-            bs = None
-        criteria["body_style"] = bs
-        criteria["max_price"] = clean_val(ai.get("max_price"))
+        # QA Tool dictionaries (LOCAL_MAKES, LOCAL_MODELS, LOCAL_FUEL_TYPES, LOCAL_BODY_STYLES) are trusted FIRST.
+        # Ollama ONLY fills missing fields (None) or adds warnings/reasoning — ZERO training needed!
+        if not criteria.get("condition") or criteria.get("condition") == "General":
+            cond = clean_val(ai.get("condition"))
+            if cond in ("New", "Used", "Certified"):
+                criteria["condition"] = cond
+        if not criteria.get("year"):
+            yr = clean_val(ai.get("year"))
+            if yr:
+                criteria["year"] = str(yr)
+        if not criteria.get("make"):
+            mk = clean_val(ai.get("make"))
+            if mk:
+                criteria["make"] = mk
+        if not criteria.get("model"):
+            criteria["model"] = clean_val(ai.get("model"))
+        if not criteria.get("fuel_type"):
+            criteria["fuel_type"] = clean_val(ai.get("fuel_type"))
+        if not criteria.get("body_style"):
+            bs = clean_val(ai.get("body_style"))
+            if bs and not any(k in str(bs).lower() for k in ["hybrid", "ev", "electric"]):
+                criteria["body_style"] = bs
+        if not criteria.get("max_price"):
+            criteria["max_price"] = clean_val(ai.get("max_price"))
 
-        reasons = []
-        if isinstance(ai.get("reasoning"), list):
-            reasons.extend([str(x) for x in ai["reasoning"] if x])
+        reasons = list(criteria.get("reasoning") or [])
         if isinstance(ai.get("warnings"), list):
-            reasons.extend([f"⚠️ {w}" for w in ai["warnings"] if w])
-        reasons.append(f"Refinado con Ollama ({OLLAMA_MODEL}) en tu PC.")
+            for w in ai["warnings"]:
+                if w and not any(w.lower() in r.lower() for r in reasons):
+                    reasons.append(f"⚠️ Ollama QA: {w}")
+        reasons.append(f"Verificado en tu PC con QA Engine + Ollama ({OLLAMA_MODEL}).")
         criteria["reasoning"] = reasons
 
     # Deterministically build clean tags from the real extracted values (never placeholders!)

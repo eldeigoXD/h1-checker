@@ -1,0 +1,2001 @@
+{
+  "source": "QA Tool (app.py + inventory_patterns.json)",
+  "makes": {
+    "chevrolet": {
+      "label": "Chevrolet",
+      "param": "Chevrolet"
+    },
+    "chevy": {
+      "label": "Chevrolet",
+      "param": "Chevrolet"
+    },
+    "ford": {
+      "label": "Ford",
+      "param": "Ford"
+    },
+    "lincoln": {
+      "label": "Lincoln",
+      "param": "Lincoln"
+    },
+    "jeep": {
+      "label": "Jeep",
+      "param": "Jeep"
+    },
+    "dodge": {
+      "label": "Dodge",
+      "param": "Dodge"
+    },
+    "ram": {
+      "label": "Ram",
+      "param": "Ram"
+    },
+    "chrysler": {
+      "label": "Chrysler",
+      "param": "Chrysler"
+    },
+    "toyota": {
+      "label": "Toyota",
+      "param": "Toyota"
+    },
+    "lexus": {
+      "label": "Lexus",
+      "param": "Lexus"
+    },
+    "honda": {
+      "label": "Honda",
+      "param": "Honda"
+    },
+    "acura": {
+      "label": "Acura",
+      "param": "Acura"
+    },
+    "hyundai": {
+      "label": "Hyundai",
+      "param": "Hyundai"
+    },
+    "genesis": {
+      "label": "Genesis",
+      "param": "Genesis"
+    },
+    "kia": {
+      "label": "Kia",
+      "param": "Kia"
+    },
+    "nissan": {
+      "label": "Nissan",
+      "param": "Nissan"
+    },
+    "infiniti": {
+      "label": "Infiniti",
+      "param": "Infiniti"
+    },
+    "subaru": {
+      "label": "Subaru",
+      "param": "Subaru"
+    },
+    "mazda": {
+      "label": "Mazda",
+      "param": "Mazda"
+    },
+    "gmc": {
+      "label": "GMC",
+      "param": "GMC"
+    },
+    "buick": {
+      "label": "Buick",
+      "param": "Buick"
+    },
+    "cadillac": {
+      "label": "Cadillac",
+      "param": "Cadillac"
+    },
+    "volkswagen": {
+      "label": "Volkswagen",
+      "param": "Volkswagen"
+    },
+    "vw": {
+      "label": "Volkswagen",
+      "param": "Volkswagen"
+    },
+    "audi": {
+      "label": "Audi",
+      "param": "Audi"
+    },
+    "bmw": {
+      "label": "BMW",
+      "param": "BMW"
+    },
+    "mini": {
+      "label": "MINI",
+      "param": "MINI"
+    },
+    "mercedes": {
+      "label": "Mercedes-Benz",
+      "param": "Mercedes-Benz"
+    },
+    "rollsroyce": {
+      "label": "Rolls-Royce",
+      "param": "Rolls-Royce"
+    },
+    "rolls-royce": {
+      "label": "Rolls-Royce",
+      "param": "Rolls-Royce"
+    },
+    "volvo": {
+      "label": "Volvo",
+      "param": "Volvo"
+    },
+    "jaguar": {
+      "label": "Jaguar",
+      "param": "Jaguar"
+    },
+    "landrover": {
+      "label": "Land Rover",
+      "param": "Land%20Rover"
+    },
+    "mitsubishi": {
+      "label": "Mitsubishi",
+      "param": "Mitsubishi"
+    },
+    "alfa romeo": {
+      "label": "Alfa Romeo",
+      "param": "Alfa%20Romeo"
+    },
+    "alfa": {
+      "label": "Alfa Romeo",
+      "param": "Alfa%20Romeo"
+    }
+  },
+  "models": {
+    "mustang mach-e": {
+      "label": "Mustang Mach-E",
+      "param": "Mustang%20Mach-E"
+    },
+    "mustang": {
+      "label": "Mustang",
+      "param": "Mustang"
+    },
+    "f-150": {
+      "label": "F-150",
+      "param": "F-150"
+    },
+    "f150": {
+      "label": "F-150",
+      "param": "F-150"
+    },
+    "f-250sd": {
+      "label": "F-250SD",
+      "param": "F-250SD"
+    },
+    "f-250 sd": {
+      "label": "F-250SD",
+      "param": "F-250SD"
+    },
+    "f-250": {
+      "label": "F-250SD",
+      "param": "F-250SD"
+    },
+    "f250sd": {
+      "label": "F-250SD",
+      "param": "F-250SD"
+    },
+    "f250": {
+      "label": "F-250SD",
+      "param": "F-250SD"
+    },
+    "super duty": {
+      "label": "F-250SD",
+      "param": "F-250SD"
+    },
+    "f-350sd": {
+      "label": "F-350SD",
+      "param": "F-350SD"
+    },
+    "f-350 sd": {
+      "label": "F-350SD",
+      "param": "F-350SD"
+    },
+    "f-350": {
+      "label": "F-350SD",
+      "param": "F-350SD"
+    },
+    "f350sd": {
+      "label": "F-350SD",
+      "param": "F-350SD"
+    },
+    "f350": {
+      "label": "F-350SD",
+      "param": "F-350SD"
+    },
+    "f-450sd": {
+      "label": "F-450SD",
+      "param": "F-450SD"
+    },
+    "f-450 sd": {
+      "label": "F-450SD",
+      "param": "F-450SD"
+    },
+    "f-450": {
+      "label": "F-450SD",
+      "param": "F-450SD"
+    },
+    "f450sd": {
+      "label": "F-450SD",
+      "param": "F-450SD"
+    },
+    "f450": {
+      "label": "F-450SD",
+      "param": "F-450SD"
+    },
+    "f-550sd": {
+      "label": "F-550SD",
+      "param": "F-550SD"
+    },
+    "f-550": {
+      "label": "F-550SD",
+      "param": "F-550SD"
+    },
+    "f550": {
+      "label": "F-550SD",
+      "param": "F-550SD"
+    },
+    "f-600sd": {
+      "label": "F-600SD",
+      "param": "F-600SD"
+    },
+    "f-650sd": {
+      "label": "F-650SD",
+      "param": "F-650SD"
+    },
+    "e-450sd": {
+      "label": "E-450SD",
+      "param": "E-450SD"
+    },
+    "bronco sport": {
+      "label": "Bronco Sport",
+      "param": "Bronco%20Sport"
+    },
+    "bronco": {
+      "label": "Bronco",
+      "param": "Bronco"
+    },
+    "expedition max": {
+      "label": "Expedition Max",
+      "param": "Expedition%20Max"
+    },
+    "expedition": {
+      "label": "Expedition",
+      "param": "Expedition"
+    },
+    "escape hybrid": {
+      "label": "Escape Hybrid",
+      "param": "Escape%20Hybrid"
+    },
+    "escape plug-in hybrid": {
+      "label": "Escape Plug-In Hybrid",
+      "param": "Escape%20Plug-In%20Hybrid"
+    },
+    "escape": {
+      "label": "Escape",
+      "param": "Escape"
+    },
+    "explorer": {
+      "label": "Explorer",
+      "param": "Explorer"
+    },
+    "edge": {
+      "label": "Edge",
+      "param": "Edge"
+    },
+    "ranger": {
+      "label": "Ranger",
+      "param": "Ranger"
+    },
+    "maverick": {
+      "label": "Maverick",
+      "param": "Maverick"
+    },
+    "transit-150": {
+      "label": "Transit-150",
+      "param": "Transit-150"
+    },
+    "transit-250": {
+      "label": "Transit-250",
+      "param": "Transit-250"
+    },
+    "transit-350": {
+      "label": "Transit-350",
+      "param": "Transit-350"
+    },
+    "transit 150": {
+      "label": "Transit-150",
+      "param": "Transit-150"
+    },
+    "transit 250": {
+      "label": "Transit-250",
+      "param": "Transit-250"
+    },
+    "transit 350": {
+      "label": "Transit-350",
+      "param": "Transit-350"
+    },
+    "transit150": {
+      "label": "Transit-150",
+      "param": "Transit-150"
+    },
+    "transit250": {
+      "label": "Transit-250",
+      "param": "Transit-250"
+    },
+    "transit350": {
+      "label": "Transit-350",
+      "param": "Transit-350"
+    },
+    "silverado 1500": {
+      "label": "Silverado 1500",
+      "param": "Silverado%201500"
+    },
+    "silverado 2500 hd": {
+      "label": "Silverado 2500 HD",
+      "param": "Silverado%202500%20HD"
+    },
+    "silverado 2500": {
+      "label": "Silverado 2500 HD",
+      "param": "Silverado%202500%20HD"
+    },
+    "silverado 3500 hd chassis cab": {
+      "label": "Silverado 3500 HD Chassis Cab",
+      "param": "Silverado%203500%20HD%20Chassis%20Cab"
+    },
+    "silverado 3500 hd": {
+      "label": "Silverado 3500 HD",
+      "param": "Silverado%203500%20HD"
+    },
+    "silverado 3500": {
+      "label": "Silverado 3500 HD",
+      "param": "Silverado%203500%20HD"
+    },
+    "silverado 5500 hd": {
+      "label": "Silverado 5500 HD",
+      "param": "Silverado%205500%20HD"
+    },
+    "silverado ev": {
+      "label": "Silverado EV",
+      "param": "Silverado%20EV"
+    },
+    "silverado": {
+      "label": "Silverado",
+      "param": "Silverado"
+    },
+    "tahoe special service vehicle": {
+      "label": "Tahoe Special Service Vehicle",
+      "param": "Tahoe%20Special%20Service%20Vehicle"
+    },
+    "tahoe": {
+      "label": "Tahoe",
+      "param": "Tahoe"
+    },
+    "suburban": {
+      "label": "Suburban",
+      "param": "Suburban"
+    },
+    "equinox ev": {
+      "label": "Equinox EV",
+      "param": "Equinox%20EV"
+    },
+    "equinox": {
+      "label": "Equinox",
+      "param": "Equinox"
+    },
+    "blazer ev": {
+      "label": "Blazer EV",
+      "param": "Blazer%20EV"
+    },
+    "blazer": {
+      "label": "Blazer",
+      "param": "Blazer"
+    },
+    "traverse": {
+      "label": "Traverse",
+      "param": "Traverse"
+    },
+    "trailblazer": {
+      "label": "Trailblazer",
+      "param": "Trailblazer"
+    },
+    "trax": {
+      "label": "Trax",
+      "param": "Trax"
+    },
+    "colorado": {
+      "label": "Colorado",
+      "param": "Colorado"
+    },
+    "corvette stingray": {
+      "label": "Corvette Stingray",
+      "param": "Corvette%20Stingray"
+    },
+    "corvette z06": {
+      "label": "Corvette Z06",
+      "param": "Corvette%20Z06"
+    },
+    "bolt": {
+      "label": "Bolt",
+      "param": "Bolt"
+    },
+    "malibu": {
+      "label": "Malibu",
+      "param": "Malibu"
+    },
+    "express passenger": {
+      "label": "Express Passenger",
+      "param": "Express%20Passenger"
+    },
+    "express cargo": {
+      "label": "Express Cargo",
+      "param": "Express%20Cargo"
+    },
+    "express cutaway 3500": {
+      "label": "Express Cutaway 3500",
+      "param": "Express%20Cutaway%203500"
+    },
+    "express cutaway 4500": {
+      "label": "Express Cutaway 4500",
+      "param": "Express%20Cutaway%204500"
+    },
+    "sierra 1500": {
+      "label": "Sierra 1500",
+      "param": "Sierra%201500"
+    },
+    "sierra 2500 hd": {
+      "label": "Sierra 2500 HD",
+      "param": "Sierra%202500%20HD"
+    },
+    "sierra 2500": {
+      "label": "Sierra 2500 HD",
+      "param": "Sierra%202500%20HD"
+    },
+    "sierra 3500 hd chassis cab": {
+      "label": "Sierra 3500 HD Chassis Cab",
+      "param": "Sierra%203500%20HD%20Chassis%20Cab"
+    },
+    "sierra 3500 hd": {
+      "label": "Sierra 3500 HD",
+      "param": "Sierra%203500%20HD"
+    },
+    "sierra 3500": {
+      "label": "Sierra 3500 HD",
+      "param": "Sierra%203500%20HD"
+    },
+    "sierra": {
+      "label": "Sierra",
+      "param": "Sierra"
+    },
+    "yukon xl": {
+      "label": "Yukon XL",
+      "param": "Yukon%20XL"
+    },
+    "yukon": {
+      "label": "Yukon",
+      "param": "Yukon"
+    },
+    "acadia": {
+      "label": "Acadia",
+      "param": "Acadia"
+    },
+    "canyon": {
+      "label": "Canyon",
+      "param": "Canyon"
+    },
+    "terrain": {
+      "label": "Terrain",
+      "param": "Terrain"
+    },
+    "hummer ev pickup": {
+      "label": "HUMMER EV Pickup",
+      "param": "HUMMER%20EV%20Pickup"
+    },
+    "hummer ev suv": {
+      "label": "HUMMER EV SUV",
+      "param": "HUMMER%20EV%20SUV"
+    },
+    "savana cargo": {
+      "label": "Savana Cargo",
+      "param": "Savana%20Cargo"
+    },
+    "enclave": {
+      "label": "Enclave",
+      "param": "Enclave"
+    },
+    "encore gx": {
+      "label": "Encore GX",
+      "param": "Encore%20GX"
+    },
+    "envision": {
+      "label": "Envision",
+      "param": "Envision"
+    },
+    "envista": {
+      "label": "Envista",
+      "param": "Envista"
+    },
+    "grand wagoneer": {
+      "label": "Grand Wagoneer",
+      "param": "Grand%20Wagoneer"
+    },
+    "grand-wagoneer": {
+      "label": "Grand Wagoneer",
+      "param": "Grand%20Wagoneer"
+    },
+    "wagoneer": {
+      "label": "Wagoneer",
+      "param": "Wagoneer"
+    },
+    "ct4-v": {
+      "label": "CT4-V",
+      "param": "CT4-V"
+    },
+    "ct4": {
+      "label": "CT4",
+      "param": "CT4"
+    },
+    "ct5-v": {
+      "label": "CT5-V",
+      "param": "CT5-V"
+    },
+    "ct5": {
+      "label": "CT5",
+      "param": "CT5"
+    },
+    "escalade esv": {
+      "label": "Escalade ESV",
+      "param": "Escalade%20ESV"
+    },
+    "escalade": {
+      "label": "Escalade",
+      "param": "Escalade"
+    },
+    "lyriq": {
+      "label": "LYRIQ",
+      "param": "LYRIQ"
+    },
+    "optiq": {
+      "label": "OPTIQ",
+      "param": "OPTIQ"
+    },
+    "vistiq": {
+      "label": "VISTIQ",
+      "param": "VISTIQ"
+    },
+    "xt4": {
+      "label": "XT4",
+      "param": "XT4"
+    },
+    "xt5": {
+      "label": "XT5",
+      "param": "XT5"
+    },
+    "xt6": {
+      "label": "XT6",
+      "param": "XT6"
+    },
+    "grand cherokee": {
+      "label": "Grand Cherokee",
+      "param": "Grand%20Cherokee"
+    },
+    "cherokee": {
+      "label": "Cherokee",
+      "param": "Cherokee"
+    },
+    "wrangler": {
+      "label": "Wrangler",
+      "param": "Wrangler"
+    },
+    "gladiator": {
+      "label": "Gladiator",
+      "param": "Gladiator"
+    },
+    "grand-cherokee": {
+      "label": "Grand Cherokee",
+      "param": "Grand%20Cherokee"
+    },
+    "compass": {
+      "label": "Compass",
+      "param": "Compass"
+    },
+    "renegade": {
+      "label": "Renegade",
+      "param": "Renegade"
+    },
+    "ram 1500 classic": {
+      "label": "1500 Classic",
+      "param": "1500%20Classic"
+    },
+    "ram-1500-classic": {
+      "label": "1500 Classic",
+      "param": "1500%20Classic"
+    },
+    "ram 1500": {
+      "label": "1500",
+      "param": "1500"
+    },
+    "ram-1500": {
+      "label": "1500",
+      "param": "1500"
+    },
+    "ram 2500": {
+      "label": "2500",
+      "param": "2500"
+    },
+    "ram-2500": {
+      "label": "2500",
+      "param": "2500"
+    },
+    "ram 3500 chassis": {
+      "label": "3500 Chassis",
+      "param": "3500%20Chassis"
+    },
+    "ram-3500-chassis": {
+      "label": "3500 Chassis",
+      "param": "3500%20Chassis"
+    },
+    "ram 3500": {
+      "label": "3500",
+      "param": "3500"
+    },
+    "ram-3500": {
+      "label": "3500",
+      "param": "3500"
+    },
+    "ram 4500": {
+      "label": "4500",
+      "param": "4500"
+    },
+    "ram 5500": {
+      "label": "5500",
+      "param": "5500"
+    },
+    "promaster city": {
+      "label": "ProMaster City",
+      "param": "ProMaster%20City"
+    },
+    "promaster": {
+      "label": "ProMaster",
+      "param": "ProMaster"
+    },
+    "charger": {
+      "label": "Charger",
+      "param": "Charger"
+    },
+    "challenger": {
+      "label": "Challenger",
+      "param": "Challenger"
+    },
+    "durango": {
+      "label": "Durango",
+      "param": "Durango"
+    },
+    "pacifica": {
+      "label": "Pacifica",
+      "param": "Pacifica"
+    },
+    "voyager": {
+      "label": "Voyager",
+      "param": "Voyager"
+    },
+    "300": {
+      "label": "300",
+      "param": "300"
+    },
+    "4runner i-force max": {
+      "label": "4Runner i-FORCE MAX",
+      "param": "4Runner%20i-FORCE%20MAX"
+    },
+    "4runner": {
+      "label": "4Runner",
+      "param": "4Runner"
+    },
+    "bz4x": {
+      "label": "bZ4X",
+      "param": "bZ4X"
+    },
+    "bz woodland": {
+      "label": "bZ Woodland",
+      "param": "bZ%20Woodland"
+    },
+    "c-hr": {
+      "label": "C-HR",
+      "param": "C-HR"
+    },
+    "camry": {
+      "label": "Camry",
+      "param": "Camry"
+    },
+    "corolla cross hybrid": {
+      "label": "Corolla Cross Hybrid",
+      "param": "Corolla%20Cross%20Hybrid"
+    },
+    "corolla cross": {
+      "label": "Corolla Cross",
+      "param": "Corolla%20Cross"
+    },
+    "corolla hatchback": {
+      "label": "Corolla Hatchback",
+      "param": "Corolla%20Hatchback"
+    },
+    "corolla hybrid": {
+      "label": "Corolla Hybrid",
+      "param": "Corolla%20Hybrid"
+    },
+    "corolla": {
+      "label": "Corolla",
+      "param": "Corolla"
+    },
+    "crown signia": {
+      "label": "Crown Signia",
+      "param": "Crown%20Signia"
+    },
+    "gr supra": {
+      "label": "GR Supra",
+      "param": "GR%20Supra"
+    },
+    "gr86": {
+      "label": "GR86",
+      "param": "GR86"
+    },
+    "grand highlander hybrid": {
+      "label": "Grand Highlander Hybrid",
+      "param": "Grand%20Highlander%20Hybrid"
+    },
+    "grand highlander": {
+      "label": "Grand Highlander",
+      "param": "Grand%20Highlander"
+    },
+    "highlander hybrid": {
+      "label": "Highlander Hybrid",
+      "param": "Highlander%20Hybrid"
+    },
+    "highlander": {
+      "label": "Highlander",
+      "param": "Highlander"
+    },
+    "land cruiser": {
+      "label": "Land Cruiser",
+      "param": "Land%20Cruiser"
+    },
+    "prius plug-in hybrid": {
+      "label": "Prius Plug-in Hybrid",
+      "param": "Prius%20Plug-in%20Hybrid"
+    },
+    "prius": {
+      "label": "Prius",
+      "param": "Prius"
+    },
+    "rav4 plug-in hybrid": {
+      "label": "RAV4 Plug-in Hybrid",
+      "param": "RAV4%20Plug-in%20Hybrid"
+    },
+    "rav4 hybrid": {
+      "label": "RAV4 Plug-in Hybrid",
+      "param": "RAV4%20Plug-in%20Hybrid"
+    },
+    "rav4": {
+      "label": "RAV4",
+      "param": "RAV4"
+    },
+    "sequoia": {
+      "label": "Sequoia",
+      "param": "Sequoia"
+    },
+    "sienna": {
+      "label": "Sienna",
+      "param": "Sienna"
+    },
+    "tacoma i-force max": {
+      "label": "Tacoma i-FORCE MAX",
+      "param": "Tacoma%20i-FORCE%20MAX"
+    },
+    "tacoma": {
+      "label": "Tacoma",
+      "param": "Tacoma"
+    },
+    "tundra i-force max": {
+      "label": "Tundra i-FORCE MAX",
+      "param": "Tundra%20i-FORCE%20MAX"
+    },
+    "tundra": {
+      "label": "Tundra",
+      "param": "Tundra"
+    },
+    "venza": {
+      "label": "Venza",
+      "param": "Venza"
+    },
+    "accord hybrid": {
+      "label": "Accord Hybrid",
+      "param": "Accord%20Hybrid"
+    },
+    "accord": {
+      "label": "Accord",
+      "param": "Accord"
+    },
+    "civic hybrid": {
+      "label": "Civic Hybrid",
+      "param": "Civic%20Hybrid"
+    },
+    "civic si": {
+      "label": "Civic Si",
+      "param": "Civic%20Si"
+    },
+    "civic": {
+      "label": "Civic",
+      "param": "Civic"
+    },
+    "cr-v hybrid": {
+      "label": "CR-V Hybrid",
+      "param": "CR-V%20Hybrid"
+    },
+    "cr-v": {
+      "label": "CR-V",
+      "param": "CR-V"
+    },
+    "crv hybrid": {
+      "label": "CR-V Hybrid",
+      "param": "CR-V%20Hybrid"
+    },
+    "crv": {
+      "label": "CR-V",
+      "param": "CR-V"
+    },
+    "hr-v": {
+      "label": "HR-V",
+      "param": "HR-V"
+    },
+    "hrv": {
+      "label": "HR-V",
+      "param": "HR-V"
+    },
+    "odyssey": {
+      "label": "Odyssey",
+      "param": "Odyssey"
+    },
+    "ridgeline": {
+      "label": "Ridgeline",
+      "param": "Ridgeline"
+    },
+    "passport": {
+      "label": "Passport",
+      "param": "Passport"
+    },
+    "pilot": {
+      "label": "Pilot",
+      "param": "Pilot"
+    },
+    "prologue": {
+      "label": "Prologue",
+      "param": "Prologue"
+    },
+    "tucson plug-in hybrid": {
+      "label": "Tucson Plug-in Hybrid",
+      "param": "Tucson%20Plug-in%20Hybrid"
+    },
+    "tucson phev": {
+      "label": "Tucson Plug-in Hybrid",
+      "param": "Tucson%20Plug-in%20Hybrid"
+    },
+    "tucson hybrid": {
+      "label": "Tucson Hybrid",
+      "param": "Tucson%20Hybrid"
+    },
+    "tucson n": {
+      "label": "Tucson N",
+      "param": "Tucson%20N"
+    },
+    "tucson": {
+      "label": "Tucson",
+      "param": "Tucson"
+    },
+    "santa fe plug-in hybrid": {
+      "label": "Santa Fe Plug-in Hybrid",
+      "param": "Santa%20Fe%20Plug-in%20Hybrid"
+    },
+    "santa fe phev": {
+      "label": "Santa Fe Plug-in Hybrid",
+      "param": "Santa%20Fe%20Plug-in%20Hybrid"
+    },
+    "santa fe hybrid": {
+      "label": "Santa Fe Hybrid",
+      "param": "Santa%20Fe%20Hybrid"
+    },
+    "santa fe": {
+      "label": "Santa Fe",
+      "param": "Santa%20Fe"
+    },
+    "elantra hybrid": {
+      "label": "Elantra Hybrid",
+      "param": "Elantra%20Hybrid"
+    },
+    "elantra n": {
+      "label": "Elantra N",
+      "param": "Elantra%20N"
+    },
+    "elantra": {
+      "label": "Elantra",
+      "param": "Elantra"
+    },
+    "sonata hybrid": {
+      "label": "Sonata Hybrid",
+      "param": "Sonata%20Hybrid"
+    },
+    "sonata": {
+      "label": "Sonata",
+      "param": "Sonata"
+    },
+    "kona electric": {
+      "label": "Kona Electric",
+      "param": "Kona%20Electric"
+    },
+    "kona ev": {
+      "label": "Kona Electric",
+      "param": "Kona%20Electric"
+    },
+    "kona": {
+      "label": "Kona",
+      "param": "Kona"
+    },
+    "ioniq 9": {
+      "label": "IONIQ 9",
+      "param": "IONIQ%209"
+    },
+    "ioniq 6": {
+      "label": "IONIQ 6",
+      "param": "IONIQ%206"
+    },
+    "ioniq 5 n": {
+      "label": "IONIQ 5 N",
+      "param": "IONIQ%205%20N"
+    },
+    "ioniq 5": {
+      "label": "IONIQ 5",
+      "param": "IONIQ%205"
+    },
+    "ioniq": {
+      "label": "IONIQ",
+      "param": "IONIQ"
+    },
+    "palisade": {
+      "label": "Palisade",
+      "param": "Palisade"
+    },
+    "nexo": {
+      "label": "NEXO",
+      "param": "NEXO"
+    },
+    "venue": {
+      "label": "Venue",
+      "param": "Venue"
+    },
+    "accent": {
+      "label": "Accent",
+      "param": "Accent"
+    },
+    "carnival hybrid": {
+      "label": "Carnival Hybrid",
+      "param": "Carnival%20Hybrid"
+    },
+    "carnival": {
+      "label": "Carnival",
+      "param": "Carnival"
+    },
+    "ev9": {
+      "label": "EV9",
+      "param": "EV9"
+    },
+    "k4": {
+      "label": "K4",
+      "param": "K4"
+    },
+    "k5": {
+      "label": "K5",
+      "param": "K5"
+    },
+    "niro ev": {
+      "label": "Niro EV",
+      "param": "Niro%20EV"
+    },
+    "niro": {
+      "label": "Niro",
+      "param": "Niro"
+    },
+    "seltos": {
+      "label": "Seltos",
+      "param": "Seltos"
+    },
+    "sorento plug-in hybrid": {
+      "label": "Sorento Plug-In Hybrid",
+      "param": "Sorento%20Plug-In%20Hybrid"
+    },
+    "sorento phev": {
+      "label": "Sorento Plug-In Hybrid",
+      "param": "Sorento%20Plug-In%20Hybrid"
+    },
+    "sorento hybrid": {
+      "label": "Sorento Hybrid",
+      "param": "Sorento%20Hybrid"
+    },
+    "sorento": {
+      "label": "Sorento",
+      "param": "Sorento"
+    },
+    "sportage plug-in hybrid": {
+      "label": "Sportage Plug-In Hybrid",
+      "param": "Sportage%20Plug-In%20Hybrid"
+    },
+    "sportage phev": {
+      "label": "Sportage Plug-In Hybrid",
+      "param": "Sportage%20Plug-In%20Hybrid"
+    },
+    "sportage hybrid": {
+      "label": "Sportage Hybrid",
+      "param": "Sportage%20Hybrid"
+    },
+    "sportage": {
+      "label": "Sportage",
+      "param": "Sportage"
+    },
+    "telluride hybrid": {
+      "label": "Telluride Hybrid",
+      "param": "Telluride%20Hybrid"
+    },
+    "telluride": {
+      "label": "Telluride",
+      "param": "Telluride"
+    },
+    "ev6": {
+      "label": "EV6",
+      "param": "EV6"
+    },
+    "forte": {
+      "label": "Forte",
+      "param": "Forte"
+    },
+    "soul": {
+      "label": "Soul",
+      "param": "Soul"
+    },
+    "stinger": {
+      "label": "Stinger",
+      "param": "Stinger"
+    },
+    "altima": {
+      "label": "Altima",
+      "param": "Altima"
+    },
+    "rogue": {
+      "label": "Rogue",
+      "param": "Rogue"
+    },
+    "frontier": {
+      "label": "Frontier",
+      "param": "Frontier"
+    },
+    "pathfinder": {
+      "label": "Pathfinder",
+      "param": "Pathfinder"
+    },
+    "sentra": {
+      "label": "Sentra",
+      "param": "Sentra"
+    },
+    "maxima": {
+      "label": "Maxima",
+      "param": "Maxima"
+    },
+    "armada": {
+      "label": "Armada",
+      "param": "Armada"
+    },
+    "murano": {
+      "label": "Murano",
+      "param": "Murano"
+    },
+    "outback": {
+      "label": "Outback",
+      "param": "Outback"
+    },
+    "forester": {
+      "label": "Forester",
+      "param": "Forester"
+    },
+    "impreza": {
+      "label": "Impreza",
+      "param": "Impreza"
+    },
+    "crosstrek": {
+      "label": "Crosstrek",
+      "param": "Crosstrek"
+    },
+    "ascent": {
+      "label": "Ascent",
+      "param": "Ascent"
+    },
+    "legacy": {
+      "label": "Legacy",
+      "param": "Legacy"
+    },
+    "wrx": {
+      "label": "WRX",
+      "param": "WRX"
+    },
+    "brz": {
+      "label": "BRZ",
+      "param": "BRZ"
+    },
+    "solterra": {
+      "label": "Solterra",
+      "param": "Solterra"
+    },
+    "trailseeker": {
+      "label": "Trailseeker",
+      "param": "Trailseeker"
+    },
+    "uncharted": {
+      "label": "Uncharted",
+      "param": "Uncharted"
+    },
+    "adx": {
+      "label": "ADX",
+      "param": "ADX"
+    },
+    "integra": {
+      "label": "Integra",
+      "param": "Integra"
+    },
+    "mdx": {
+      "label": "MDX",
+      "param": "MDX"
+    },
+    "rdx": {
+      "label": "RDX",
+      "param": "RDX"
+    },
+    "tlx": {
+      "label": "TLX",
+      "param": "TLX"
+    },
+    "zdx": {
+      "label": "ZDX",
+      "param": "ZDX"
+    },
+    "nautilus": {
+      "label": "Nautilus",
+      "param": "Nautilus"
+    },
+    "corsair": {
+      "label": "Corsair",
+      "param": "Corsair"
+    },
+    "aviator": {
+      "label": "Aviator",
+      "param": "Aviator"
+    },
+    "navigator": {
+      "label": "Navigator",
+      "param": "Navigator"
+    },
+    "mkc": {
+      "label": "MKC",
+      "param": "MKC"
+    },
+    "mkx": {
+      "label": "MKX",
+      "param": "MKX"
+    },
+    "mkz": {
+      "label": "MKZ",
+      "param": "MKZ"
+    },
+    "es 350e": {
+      "label": "ES 350e",
+      "param": "ES%20350e"
+    },
+    "es": {
+      "label": "ES",
+      "param": "ES"
+    },
+    "gx 550": {
+      "label": "GX 550",
+      "param": "GX%20550"
+    },
+    "gx": {
+      "label": "GX",
+      "param": "GX"
+    },
+    "is 350": {
+      "label": "IS 350",
+      "param": "IS%20350"
+    },
+    "is": {
+      "label": "IS",
+      "param": "IS"
+    },
+    "nx 450h plus": {
+      "label": "NX 450h Plus",
+      "param": "NX%20450h%20Plus"
+    },
+    "nx 350h": {
+      "label": "NX 350h",
+      "param": "NX%20350h"
+    },
+    "nx 350": {
+      "label": "NX 350",
+      "param": "NX%20350"
+    },
+    "nx": {
+      "label": "NX",
+      "param": "NX"
+    },
+    "rx 450h plus": {
+      "label": "RX 450h Plus",
+      "param": "RX%20450h%20Plus"
+    },
+    "rx 500h": {
+      "label": "RX 500h",
+      "param": "RX%20500h"
+    },
+    "rx 350h": {
+      "label": "RX 350h",
+      "param": "RX%20350h"
+    },
+    "rx 350": {
+      "label": "RX 350",
+      "param": "RX%20350"
+    },
+    "rx": {
+      "label": "RX",
+      "param": "RX"
+    },
+    "rz 350e": {
+      "label": "RZ 350e",
+      "param": "RZ%20350e"
+    },
+    "rz": {
+      "label": "RZ",
+      "param": "RZ"
+    },
+    "tx 500h": {
+      "label": "TX 500h",
+      "param": "TX%20500h"
+    },
+    "tx 350": {
+      "label": "TX 350",
+      "param": "TX%20350"
+    },
+    "tx": {
+      "label": "TX",
+      "param": "TX"
+    },
+    "ux 300h": {
+      "label": "UX 300h",
+      "param": "UX%20300h"
+    },
+    "ux": {
+      "label": "UX",
+      "param": "UX"
+    },
+    "spectre": {
+      "label": "Spectre",
+      "param": "Spectre"
+    },
+    "phantom": {
+      "label": "Phantom",
+      "param": "Phantom"
+    },
+    "ghost": {
+      "label": "Ghost",
+      "param": "Ghost"
+    },
+    "cullinan": {
+      "label": "Cullinan",
+      "param": "Cullinan"
+    },
+    "cx-70 plug-in hybrid": {
+      "label": "CX-70 Plug-In Hybrid",
+      "param": "CX-70%20Plug-In%20Hybrid"
+    },
+    "cx-70 phev": {
+      "label": "CX-70 Plug-In Hybrid",
+      "param": "CX-70%20Plug-In%20Hybrid"
+    },
+    "cx70 phev": {
+      "label": "CX-70 Plug-In Hybrid",
+      "param": "CX-70%20Plug-In%20Hybrid"
+    },
+    "cx70 plug-in hybrid": {
+      "label": "CX-70 Plug-In Hybrid",
+      "param": "CX-70%20Plug-In%20Hybrid"
+    },
+    "cx-70 hybrid": {
+      "label": "CX-70 Plug-In Hybrid",
+      "param": "CX-70%20Plug-In%20Hybrid"
+    },
+    "cx-70": {
+      "label": "CX-70",
+      "param": "CX-70"
+    },
+    "cx70": {
+      "label": "CX-70",
+      "param": "CX-70"
+    },
+    "cx-90 plug-in hybrid": {
+      "label": "CX-90 Plug-In Hybrid",
+      "param": "CX-90%20Plug-In%20Hybrid"
+    },
+    "cx-90 phev": {
+      "label": "CX-90 Plug-In Hybrid",
+      "param": "CX-90%20Plug-In%20Hybrid"
+    },
+    "cx90 phev": {
+      "label": "CX-90 Plug-In Hybrid",
+      "param": "CX-90%20Plug-In%20Hybrid"
+    },
+    "cx90 plug-in hybrid": {
+      "label": "CX-90 Plug-In Hybrid",
+      "param": "CX-90%20Plug-In%20Hybrid"
+    },
+    "cx-90 hybrid": {
+      "label": "CX-90 Plug-In Hybrid",
+      "param": "CX-90%20Plug-In%20Hybrid"
+    },
+    "cx-90": {
+      "label": "CX-90",
+      "param": "CX-90"
+    },
+    "cx90": {
+      "label": "CX-90",
+      "param": "CX-90"
+    },
+    "cx-50 hybrid": {
+      "label": "CX-50 Hybrid",
+      "param": "CX-50%20Hybrid"
+    },
+    "cx50 hybrid": {
+      "label": "CX-50 Hybrid",
+      "param": "CX-50%20Hybrid"
+    },
+    "cx-50": {
+      "label": "CX-50",
+      "param": "CX-50"
+    },
+    "cx50": {
+      "label": "CX-50",
+      "param": "CX-50"
+    },
+    "cx-5": {
+      "label": "CX-5",
+      "param": "CX-5"
+    },
+    "cx5": {
+      "label": "CX-5",
+      "param": "CX-5"
+    },
+    "cx-30": {
+      "label": "CX-30",
+      "param": "CX-30"
+    },
+    "cx30": {
+      "label": "CX-30",
+      "param": "CX-30"
+    },
+    "mazda3 hatchback": {
+      "label": "Mazda3 Hatchback",
+      "param": "Mazda3%20Hatchback"
+    },
+    "mazda3 hatch": {
+      "label": "Mazda3 Hatchback",
+      "param": "Mazda3%20Hatchback"
+    },
+    "mazda3 sedan": {
+      "label": "Mazda3 Sedan",
+      "param": "Mazda3%20Sedan"
+    },
+    "mazda3": {
+      "label": "Mazda3",
+      "param": "Mazda3"
+    },
+    "mx-5 miata rf": {
+      "label": "MX-5 Miata RF",
+      "param": "MX-5%20Miata%20RF"
+    },
+    "mx-5 miata": {
+      "label": "MX-5 Miata",
+      "param": "MX-5%20Miata"
+    },
+    "mx5 miata": {
+      "label": "MX-5 Miata",
+      "param": "MX-5%20Miata"
+    },
+    "mx-5": {
+      "label": "MX-5 Miata",
+      "param": "MX-5%20Miata"
+    },
+    "mazda6": {
+      "label": "Mazda6",
+      "param": "Mazda6"
+    },
+    "g70": {
+      "label": "G70",
+      "param": "G70"
+    },
+    "g80": {
+      "label": "G80",
+      "param": "G80"
+    },
+    "g90": {
+      "label": "G90",
+      "param": "G90"
+    },
+    "gv60": {
+      "label": "GV60",
+      "param": "GV60"
+    },
+    "gv70": {
+      "label": "GV70",
+      "param": "GV70"
+    },
+    "gv80": {
+      "label": "GV80",
+      "param": "GV80"
+    },
+    "gv80 coupe": {
+      "label": "GV80 Coupe",
+      "param": "GV80%20Coupe"
+    },
+    "atlas cross sport": {
+      "label": "Atlas Cross Sport",
+      "param": "Atlas%20Cross%20Sport"
+    },
+    "atlas": {
+      "label": "Atlas",
+      "param": "Atlas"
+    },
+    "golf gti": {
+      "label": "Golf GTI",
+      "param": "Golf%20GTI"
+    },
+    "golf r": {
+      "label": "Golf R",
+      "param": "Golf%20R"
+    },
+    "id. buzz": {
+      "label": "ID. Buzz",
+      "param": "ID.%20Buzz"
+    },
+    "id buzz": {
+      "label": "ID. Buzz",
+      "param": "ID.%20Buzz"
+    },
+    "jetta": {
+      "label": "Jetta",
+      "param": "Jetta"
+    },
+    "taos": {
+      "label": "Taos",
+      "param": "Taos"
+    },
+    "tiguan": {
+      "label": "Tiguan",
+      "param": "Tiguan"
+    },
+    "ex30 cross country": {
+      "label": "EX30 Cross Country",
+      "param": "EX30%20Cross%20Country"
+    },
+    "ex30": {
+      "label": "EX30",
+      "param": "EX30"
+    },
+    "ex40": {
+      "label": "EX40",
+      "param": "EX40"
+    },
+    "ex90": {
+      "label": "EX90",
+      "param": "EX90"
+    },
+    "v60 cross country": {
+      "label": "V60 Cross Country",
+      "param": "V60%20Cross%20Country"
+    },
+    "xc60 plug-in hybrid": {
+      "label": "XC60 plug-in hybrid",
+      "param": "XC60%20plug-in%20hybrid"
+    },
+    "xc60": {
+      "label": "XC60",
+      "param": "XC60"
+    },
+    "xc90 plug-in hybrid": {
+      "label": "XC90 plug-in hybrid",
+      "param": "XC90%20plug-in%20hybrid"
+    },
+    "xc90": {
+      "label": "XC90",
+      "param": "XC90"
+    },
+    "xc40": {
+      "label": "XC40",
+      "param": "XC40"
+    },
+    "q3": {
+      "label": "Q3",
+      "param": "Q3"
+    },
+    "q5": {
+      "label": "Q5",
+      "param": "Q5"
+    },
+    "q5 sportback": {
+      "label": "Q5 Sportback",
+      "param": "Q5%20Sportback"
+    },
+    "q7": {
+      "label": "Q7",
+      "param": "Q7"
+    },
+    "q8 e-tron": {
+      "label": "Q8 e-tron",
+      "param": "Q8%20e-tron"
+    },
+    "q8": {
+      "label": "Q8",
+      "param": "Q8"
+    },
+    "sq5 sportback": {
+      "label": "SQ5 Sportback",
+      "param": "SQ5%20Sportback"
+    },
+    "sq5": {
+      "label": "SQ5",
+      "param": "SQ5"
+    },
+    "sq7": {
+      "label": "SQ7",
+      "param": "SQ7"
+    },
+    "sq8": {
+      "label": "SQ8",
+      "param": "SQ8"
+    },
+    "rs 3": {
+      "label": "RS 3",
+      "param": "RS%203"
+    },
+    "rs 5": {
+      "label": "RS 5",
+      "param": "RS%205"
+    },
+    "rs 6": {
+      "label": "RS 6",
+      "param": "RS%206"
+    },
+    "rs 7": {
+      "label": "RS 7",
+      "param": "RS%207"
+    },
+    "rs q8": {
+      "label": "RS Q8",
+      "param": "RS%20Q8"
+    },
+    "s e-tron gt": {
+      "label": "S e-tron GT",
+      "param": "S%20e-tron%20GT"
+    },
+    "a3": {
+      "label": "A3",
+      "param": "A3"
+    },
+    "a5": {
+      "label": "A5",
+      "param": "A5"
+    },
+    "a6": {
+      "label": "A6",
+      "param": "A6"
+    },
+    "a8": {
+      "label": "A8",
+      "param": "A8"
+    },
+    "s3": {
+      "label": "S3",
+      "param": "S3"
+    },
+    "s8": {
+      "label": "S8",
+      "param": "S8"
+    },
+    "amg e 53 e": {
+      "label": "AMG E 53 E",
+      "param": "AMG%20E%2053%20E"
+    },
+    "amg e 53": {
+      "label": "AMG E 53 E",
+      "param": "AMG%20E%2053%20E"
+    },
+    "amg cle 53": {
+      "label": "AMG CLE 53",
+      "param": "AMG%20CLE%2053"
+    },
+    "amg c 43": {
+      "label": "AMG C 43",
+      "param": "AMG%20C%2043"
+    },
+    "amg g 63": {
+      "label": "AMG G 63",
+      "param": "AMG%20G%2063"
+    },
+    "amg gla 35": {
+      "label": "AMG GLA 35",
+      "param": "AMG%20GLA%2035"
+    },
+    "amg glb 35": {
+      "label": "AMG GLB 35",
+      "param": "AMG%20GLB%2035"
+    },
+    "amg glc 43": {
+      "label": "AMG GLC 43",
+      "param": "AMG%20GLC%2043"
+    },
+    "amg gle 53": {
+      "label": "AMG GLE 53",
+      "param": "AMG%20GLE%2053"
+    },
+    "amg gle 63": {
+      "label": "AMG GLE 63",
+      "param": "AMG%20GLE%2063"
+    },
+    "amg gls 63": {
+      "label": "AMG GLS 63",
+      "param": "AMG%20GLS%2063"
+    },
+    "amg gt 43 4-door": {
+      "label": "AMG GT 43 4-Door",
+      "param": "AMG%20GT%2043%204-Door"
+    },
+    "amg gt 53 4-door": {
+      "label": "AMG GT 53 4-Door",
+      "param": "AMG%20GT%2053%204-Door"
+    },
+    "amg gt 63 4-door": {
+      "label": "AMG GT 63 4-Door",
+      "param": "AMG%20GT%2063%204-Door"
+    },
+    "amg gt 43": {
+      "label": "AMG GT 43",
+      "param": "AMG%20GT%2043"
+    },
+    "amg gt 55": {
+      "label": "AMG GT 55",
+      "param": "AMG%20GT%2055"
+    },
+    "amg sl 43": {
+      "label": "AMG SL 43",
+      "param": "AMG%20SL%2043"
+    },
+    "cla 250+ sedan": {
+      "label": "CLA 250+ Sedan",
+      "param": "CLA%20250+%20Sedan"
+    },
+    "cla 250": {
+      "label": "CLA 250",
+      "param": "CLA%20250"
+    },
+    "cla 350 sedan": {
+      "label": "CLA 350 Sedan",
+      "param": "CLA%20350%20Sedan"
+    },
+    "cle 300": {
+      "label": "CLE 300",
+      "param": "CLE%20300"
+    },
+    "cle 450": {
+      "label": "CLE 450",
+      "param": "CLE%20450"
+    },
+    "eqe 320+": {
+      "label": "EQE 320+",
+      "param": "EQE%20320+"
+    },
+    "eqs 400 suv": {
+      "label": "EQS 400 SUV",
+      "param": "EQS%20400%20SUV"
+    },
+    "eqs 450+ sedan": {
+      "label": "EQS 450+ Sedan",
+      "param": "EQS%20450+%20Sedan"
+    },
+    "eqs 450 sedan": {
+      "label": "EQS 450 Sedan",
+      "param": "EQS%20450%20Sedan"
+    },
+    "eqs 550": {
+      "label": "EQS 550",
+      "param": "EQS%20550"
+    },
+    "eqs 580": {
+      "label": "EQS 580",
+      "param": "EQS%20580"
+    },
+    "gla 250": {
+      "label": "GLA 250",
+      "param": "GLA%20250"
+    },
+    "glb 250": {
+      "label": "GLB 250",
+      "param": "GLB%20250"
+    },
+    "glc 300": {
+      "label": "GLC 300",
+      "param": "GLC%20300"
+    },
+    "glc 350e": {
+      "label": "GLC 350e",
+      "param": "GLC%20350e"
+    },
+    "gle 350": {
+      "label": "GLE 350",
+      "param": "GLE%20350"
+    },
+    "gle 450": {
+      "label": "GLE 450",
+      "param": "GLE%20450"
+    },
+    "gle 580": {
+      "label": "GLE 580",
+      "param": "GLE%20580"
+    },
+    "gls 450": {
+      "label": "GLS 450",
+      "param": "GLS%20450"
+    },
+    "gls 580": {
+      "label": "GLS 580",
+      "param": "GLS%20580"
+    },
+    "maybach gls 600": {
+      "label": "Maybach GLS 600",
+      "param": "Maybach%20GLS%20600"
+    },
+    "maybach s 580": {
+      "label": "Maybach S 580",
+      "param": "Maybach%20S%20580"
+    },
+    "c-class": {
+      "label": "C-Class",
+      "param": "C-Class"
+    },
+    "e-class": {
+      "label": "E-Class",
+      "param": "E-Class"
+    },
+    "g-class": {
+      "label": "G-Class",
+      "param": "G-Class"
+    },
+    "s-class": {
+      "label": "S-Class",
+      "param": "S-Class"
+    },
+    "giulia": {
+      "label": "Giulia",
+      "param": "Giulia"
+    },
+    "stelvio": {
+      "label": "Stelvio",
+      "param": "Stelvio"
+    },
+    "tonale": {
+      "label": "Tonale",
+      "param": "Tonale"
+    },
+    "eclipse cross": {
+      "label": "Eclipse Cross",
+      "param": "Eclipse%20Cross"
+    },
+    "outlander sport": {
+      "label": "Outlander Sport",
+      "param": "Outlander%20Sport"
+    },
+    "outlander": {
+      "label": "Outlander",
+      "param": "Outlander"
+    },
+    "1500": {
+      "label": "1500",
+      "param": "1500"
+    },
+    "5500 chassis cab": {
+      "label": "5500 Chassis Cab",
+      "param": "5500%20Chassis%20Cab"
+    },
+    "5500": {
+      "label": "5500",
+      "param": "5500"
+    },
+    "2500": {
+      "label": "2500",
+      "param": "2500"
+    },
+    "3500": {
+      "label": "3500",
+      "param": "3500"
+    },
+    "3500 chassis": {
+      "label": "3500 Chassis",
+      "param": "3500%20Chassis"
+    },
+    "silverado 1500 ltd": {
+      "label": "Silverado 1500 LTD",
+      "param": "Silverado%201500%20LTD"
+    },
+    "silverado 3500hd": {
+      "label": "Silverado 3500HD",
+      "param": "Silverado%203500HD"
+    },
+    "silverado 3500hd cc": {
+      "label": "Silverado 3500HD CC",
+      "param": "Silverado%203500HD%20CC"
+    }
+  },
+  "body_styles": {
+    "truck": {
+      "label": "Truck",
+      "param": "Truck"
+    },
+    "trucks": {
+      "label": "Truck",
+      "param": "Truck"
+    },
+    "pickup": {
+      "label": "Truck",
+      "param": "Truck"
+    },
+    "suv": {
+      "label": "SUV",
+      "param": "SUV"
+    },
+    "suvs": {
+      "label": "SUV",
+      "param": "SUV"
+    },
+    "crossover": {
+      "label": "SUV",
+      "param": "SUV"
+    },
+    "sedan": {
+      "label": "Sedan",
+      "param": "Sedan"
+    },
+    "sedans": {
+      "label": "Sedan",
+      "param": "Sedan"
+    },
+    "coupe": {
+      "label": "Coupe",
+      "param": "Coupe"
+    },
+    "coupes": {
+      "label": "Coupe",
+      "param": "Coupe"
+    },
+    "van": {
+      "label": "Van",
+      "param": "Van"
+    },
+    "minivan": {
+      "label": "Minivan",
+      "param": "Minivan"
+    },
+    "vans": {
+      "label": "Van",
+      "param": "Van"
+    },
+    "cargo van": {
+      "label": "Cargo Van",
+      "param": "Cargo%20Van"
+    },
+    "cargo-van": {
+      "label": "Cargo Van",
+      "param": "Cargo%20Van"
+    },
+    "passenger van": {
+      "label": "Passenger Van",
+      "param": "Passenger%20Van"
+    },
+    "passenger-van": {
+      "label": "Passenger Van",
+      "param": "Passenger%20Van"
+    },
+    "convertible": {
+      "label": "Convertible",
+      "param": "Convertible"
+    },
+    "hatchback": {
+      "label": "Hatchback",
+      "param": "Hatchback"
+    },
+    "wagon": {
+      "label": "Wagon",
+      "param": "Wagon"
+    }
+  },
+  "trims": {
+    "black label": {
+      "label": "Black Label",
+      "param": "Black%20Label"
+    },
+    "premiere": {
+      "label": "Premiere",
+      "param": "Premiere"
+    },
+    "reserve": {
+      "label": "Reserve",
+      "param": "Reserve"
+    },
+    "luxury": {
+      "label": "Luxury",
+      "param": "Luxury"
+    },
+    "platinum sport": {
+      "label": "Platinum Sport",
+      "param": "Platinum%20Sport"
+    },
+    "platinum": {
+      "label": "Platinum",
+      "param": "Platinum"
+    },
+    "premium luxury": {
+      "label": "Premium Luxury",
+      "param": "Premium%20Luxury"
+    },
+    "sport": {
+      "label": "Sport",
+      "param": "Sport"
+    },
+    "v-series premium": {
+      "label": "V-Series Premium",
+      "param": "V-Series%20Premium"
+    },
+    "v-series": {
+      "label": "V-Series",
+      "param": "V-Series"
+    },
+    "rs": {
+      "label": "RS",
+      "param": "RS"
+    }
+  },
+  "fuel_types": {
+    "electric": {
+      "label": "Electric",
+      "param": "Electric"
+    },
+    "ev": {
+      "label": "Electric",
+      "param": "Electric"
+    },
+    "hybrid": {
+      "label": "Hybrid",
+      "param": "Hybrid"
+    },
+    "phev": {
+      "label": "Hybrid",
+      "param": "Hybrid"
+    },
+    "diesel": {
+      "label": "Diesel",
+      "param": "Diesel"
+    }
+  }
+}
