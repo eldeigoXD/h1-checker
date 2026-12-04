@@ -23,10 +23,26 @@ let pendingPcRequest = null;
 
 // Pre-defined Page Layouts (future Phase: auto-detect layout from an example DDC URL!)
 const LAYOUT_PRESETS = {
+  srp_standard_with_images: {
+    id: 'srp_standard_with_images',
+    name: 'SRP Standard w/ Images',
+    description: 'SRP dinámico con imágenes: Inventory → Content Centered (Intro) → N bloques intercalados Content w/ Image Left & Right según el SEO → Content Centered (Cierre) → Lead Form → Contact and Map.',
+    dynamic_seo_blocks: true,
+    sections: [
+      'Inventory Search Results',
+      'Content Centered',
+      'Content w/ Image Left',
+      'Content w/ Image Right',
+      'Content Centered',
+      'Lead Form',
+      'Contact and Map'
+    ]
+  },
   srp_basic_1_no_images: {
     id: 'srp_basic_1_no_images',
     name: 'SRP Basic 1/No images',
     description: 'SRP estándar sin imágenes: todo el contenido SEO en un bloque HTML junto dentro de Content Centered.',
+    dynamic_seo_blocks: false,
     sections: [
       'Inventory Search Results',
       'Content Centered',
@@ -38,6 +54,7 @@ const LAYOUT_PRESETS = {
     id: 'content_centered_only',
     name: 'Solo Content Centered',
     description: 'Landing básica de 1 sola sección (Content Centered con el bloque SEO HTML).',
+    dynamic_seo_blocks: false,
     sections: [
       'Content Centered'
     ]
@@ -90,10 +107,19 @@ function matchWord(text, phrase) {
   return rx.test(text);
 }
 
+function normalizeModelCompare(md) {
+  return String(md || '')
+    .toLowerCase()
+    .replace(/\b(f-\d{3})sd\b/g, '$1 super duty')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = [], limit = 12 }) {
   if (!imageBank.length) return [];
   const mkLow = (make || '').toLowerCase();
-  const mdLow = (model || '').toLowerCase();
+  const mdLow = normalizeModelCompare(model);
+  const mdBase = mdLow.replace(/\s*super duty$/, '').trim();
   const yrStr = String(year || '');
   const condLow = (condition || '').toLowerCase();
   const bsLow = (bodyStyle || '').toLowerCase();
@@ -103,7 +129,7 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
   for (const item of imageBank) {
     let score = 0;
     const iMk = (item.mk || '').toLowerCase();
-    const iMd = (item.md || '').toLowerCase();
+    const iMd = normalizeModelCompare(item.md);
     const iY = String(item.y || '');
     const iC = (item.c || '').toLowerCase();
     const iU = (item.u || '').toLowerCase();
@@ -112,9 +138,10 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
     else if (mkLow && iMk !== mkLow) continue;
 
     if (mdLow) {
-      if (iMd === mdLow) score += 60;
-      else if (iMd && (iMd.includes(mdLow) || mdLow.includes(iMd))) score += 40;
-      else if (iU.includes(mdLow.replace(/\s+/g, '')) || iU.includes(mdLow.replace(/\s+/g, '-'))) score += 35;
+      if (iMd === mdLow || (mdBase && iMd === mdBase)) score += 60;
+      else if (iMd && (iMd.includes(mdLow) || mdLow.includes(iMd))) score += 45;
+      else if (isSiblingModelFamily(mdLow, iMd)) score += 32;
+      else if (mdBase && (iU.includes(mdBase.replace(/\s+/g, '')) || iU.includes(mdBase.replace(/\s+/g, '-')))) score += 35;
     }
 
     if (fuelsLow.includes('hybrid') && (iU.includes('hybrid') || iMd.includes('hybrid') || iMd.includes('prius') || iMd.includes('rav4') || iMd.includes('camry') || iMd.includes('sienna'))) {
@@ -153,6 +180,454 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
 
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit);
+}
+
+// ---------------------------------------------------------------------------
+// SEO MULTI-BLOCK SPLITTER + 3-TAG SEMANTIC ANALYZER + IMAGE MATCHER
+// ---------------------------------------------------------------------------
+const BLOCK_CONCEPT_RULES = [
+  { tag: 'performance', rx: /\b(performance|performing|horsepower|torque|engine|powertrain|acceleration|handling|dynamic|power)\b/gi },
+  { tag: 'capability', rx: /\b(capability|capabilities|capable|demanding\s+jobs|heavy[-\s]?duty|workhorse|towing\s+capacity|38,000|payload|hauling|tough\s+jobs|strength)\b/gi },
+  { tag: 'towing', rx: /\b(pro\s+trailer|trailer|trailering|towing\s+features|hitch\s+assist|backup\s+assist|reverse\s+guidance|tow\s+heavy|gooseneck|fifth[-\s]?wheel)\b/gi },
+  { tag: 'interior', rx: /\b(interior|cabin|comfortable\s+seating|high[-\s]?quality\s+materials|upholstery|legroom|headroom|cockpit|inside\s+the\s+cabin)\b/gi },
+  { tag: 'bed', rx: /\b(spacious\s+bed|bed|box\s+lights|tailgate|loading\s+ramps|short[-\s]?box|long[-\s]?box|cargo\s+box|pickup\s+bed)\b/gi },
+  { tag: 'cargo', rx: /\b(cargo|loading|stowable|storage|versatile|versatility|fold[-\s]?flat|liftgate)\b/gi },
+  { tag: 'technology', rx: /\b(technology|tech|state[-\s]?of[-\s]?the[-\s]?art|connected|productive|digital|innovation|smart)\b/gi },
+  { tag: 'infotainment', rx: /\b(infotainment|sync|uconnect|touchscreen|wireless\s+device\s+charging|wireless\s+charging|wi[-\s]?fi|hotspot|voice\s+commands|apple\s+carplay|android\s+auto|favorite\s+apps|audio)\b/gi },
+  { tag: 'updates', rx: /\b(what's\s+new|new\s+for\s+202\d|notable\s+updates|updates|updated|redesigned|launches\s+for\s+202\d|brought\s+back|all[-\s]?new)\b/gi },
+  { tag: 'trims', rx: /\b(lariat|tremor|premium\s+package|package|packages|configuration|configurations|trim|trims|xlt|platinum|king\s+ranch|denali|at4|rst|ltz)\b/gi },
+  { tag: 'off-road', rx: /\b(off[-\s]?road|four[-\s]?wheel\s+drive|4x4|4wd|all[-\s]?terrain|adventurous|skid\s+plates|trail)\b/gi },
+  { tag: 'safety', rx: /\b(safety|safer|co[-\s]?pilot360|safety\s+sense|eyesight|blind[-\s]?spot|lane[-\s]?keep|collision|automatic\s+braking|driver[-\s]?assist|camera)\b/gi },
+  { tag: 'exterior', rx: /\b(exterior|styling|grille|alloy\s+wheels|wheels|headlights|taillights|crew\s+cab|super\s+cab|appearance|design)\b/gi },
+  { tag: 'efficiency', rx: /\b(fuel\s+economy|mpg|hybrid|plug[-\s]?in|electric|ev\s+range|efficient|efficiency)\b/gi },
+  { tag: 'seating', rx: /\b(seating|seats|leather\s+seats|heated\s+seats|ventilated|third[-\s]?row|captain's\s+chairs)\b/gi }
+];
+
+const TAG_SYNONYMS = {
+  performance: ['capability', 'towing', 'v8', 'diesel', 'off-road'],
+  capability: ['performance', 'towing', 'truck', 'super duty', '4x4'],
+  towing: ['capability', 'performance', 'safety'],
+  bed: ['cargo', 'exterior', 'truck', 'capability'],
+  cargo: ['interior', 'bed', 'seating', 'lifestyle'],
+  interior: ['seating', 'cargo', 'comfort', 'technology'],
+  seating: ['interior', 'cargo'],
+  technology: ['infotainment', 'interior', 'safety'],
+  infotainment: ['technology', 'interior'],
+  updates: ['trims', 'exterior', 'performance', 'lifestyle'],
+  trims: ['exterior', 'performance', 'off-road', 'interior'],
+  'off-road': ['performance', 'capability', 'trims', 'lifestyle'],
+  safety: ['technology', 'towing'],
+  exterior: ['trims', 'lifestyle', 'performance'],
+  efficiency: ['performance', 'technology', 'lifestyle']
+};
+
+function stripHtmlTags(html) {
+  return String(html || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#39;|&rsquo;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitSeoIntoRawChunks(seoHtml) {
+  const clean = String(seoHtml || '').replace(/\r\n/g, '\n').trim();
+  if (!clean) return [];
+
+  const headingRx = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
+  const matches = [];
+  let m;
+  while ((m = headingRx.exec(clean)) !== null) {
+    matches.push({
+      index: m.index,
+      headingText: stripHtmlTags(m[2])
+    });
+  }
+
+  if (matches.length >= 2) {
+    const chunks = [];
+    const leading = clean.slice(0, matches[0].index).trim();
+    for (let i = 0; i < matches.length; i++) {
+      const start = matches[i].index;
+      const end = i + 1 < matches.length ? matches[i + 1].index : clean.length;
+      let blockHtml = clean.slice(start, end).trim();
+      if (i === 0 && leading) {
+        blockHtml = `${leading}\n\n${blockHtml}`;
+      }
+      chunks.push({
+        heading: matches[i].headingText,
+        html: blockHtml
+      });
+    }
+    return chunks;
+  }
+
+  // Fallback when there are 0 or 1 headings: split by <p>...</p> blocks
+  const pMatches = clean.match(/<(?:h[1-6]|p|ul|ol|div)\b[^>]*>[\s\S]*?<\/(?:h[1-6]|p|ul|ol|div)>/gi);
+  if (pMatches && pMatches.length >= 2) {
+    const chunks = [];
+    let idx = 0;
+    // If first element is a heading, merge it with the first paragraph so Intro stays together!
+    if (/^<h[1-6]\b/i.test(pMatches[0]) && pMatches.length >= 2) {
+      chunks.push({
+        heading: stripHtmlTags(pMatches[0]),
+        html: `${pMatches[0].trim()}\n\n${pMatches[1].trim()}`
+      });
+      idx = 2;
+    }
+    while (idx < pMatches.length) {
+      const frag = pMatches[idx].trim();
+      chunks.push({
+        heading: stripHtmlTags(frag).split(/[.!?]/)[0].slice(0, 55),
+        html: frag
+      });
+      idx++;
+    }
+    return chunks;
+  }
+
+  return [{
+    heading: matches[0] ? matches[0].headingText : 'SEO Content',
+    html: clean
+  }];
+}
+
+function getConciseVehicleTag(criteria = {}) {
+  if (criteria.model) {
+    const md = criteria.model.trim();
+    // Shorten "F-350 Super Duty" or "F-350SD" -> "F-350" for crisp 3-tag representation
+    const fMatch = md.match(/^(F-\d{3})(?:\s*Super\s*Duty|SD)$/i);
+    if (fMatch) return fMatch[1].toUpperCase();
+    return md;
+  }
+  if (criteria.make && criteria.fuel_type) return `${criteria.make} ${criteria.fuel_type}`;
+  if (criteria.make && criteria.body_style) return `${criteria.make} ${criteria.body_style}`;
+  if (criteria.make) return criteria.make;
+  if (criteria.body_style) return criteria.body_style;
+  return criteria.condition || 'Vehicle';
+}
+
+function extractThreeBlockTags(heading, blockHtml, criteria = {}) {
+  // Remove inline CTA anchor text (e.g. "schedule a service appointment", "used inventory", "financing application")
+  // so boilerplate dealership links at the end of a paragraph never skew the paragraph's true topic!
+  const htmlWithoutLinks = String(blockHtml || '').replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, ' ');
+  const bodyOnlyHtml = htmlWithoutLinks.replace(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi, ' ');
+  const headingText = String(heading || '').toLowerCase();
+  const bodyText = stripHtmlTags(bodyOnlyHtml).toLowerCase();
+
+  const conceptScores = [];
+  for (const rule of BLOCK_CONCEPT_RULES) {
+    const hHits = (headingText.match(rule.rx) || []).length;
+    const bHits = (bodyText.match(rule.rx) || []).length;
+    const score = hHits * 5 + bHits * 1.5;
+    if (score > 0) {
+      conceptScores.push({ tag: rule.tag, score, hHits });
+    }
+  }
+  conceptScores.sort((a, b) => b.score - a.score);
+
+  const vehicleTag = getConciseVehicleTag(criteria);
+  const primaryConcept = conceptScores[0] ? conceptScores[0].tag : 'exterior';
+  let secondaryConcept = conceptScores[1] ? conceptScores[1].tag : null;
+  if (!secondaryConcept) {
+    const fallbacks = TAG_SYNONYMS[primaryConcept] || ['capability', 'design'];
+    secondaryConcept = fallbacks.find(t => t !== primaryConcept && t.toLowerCase() !== vehicleTag.toLowerCase()) || 'design';
+  }
+
+  return [primaryConcept, vehicleTag, secondaryConcept];
+}
+
+function isSiblingModelFamily(targetModelLow, itemModelLow) {
+  if (!targetModelLow || !itemModelLow) return false;
+  if (targetModelLow === itemModelLow) return true;
+  // Ford Super Duty family (F-250 / F-350 / F-450 / Super Duty share exact body, interior, bed & SYNC tech)
+  if ((/f-[234]50|super duty/.test(targetModelLow)) && (/f-[234]50|super duty/.test(itemModelLow))) return true;
+  // Chevy Silverado HD / 1500 family
+  if (targetModelLow.includes('silverado') && itemModelLow.includes('silverado')) return true;
+  // GMC Sierra HD / 1500 family
+  if (targetModelLow.includes('sierra') && itemModelLow.includes('sierra')) return true;
+  // Ram 1500 / 2500 / 3500 family
+  if ((/\bram\s*[123]500|^[123]500$/.test(targetModelLow)) && (/\bram\s*[123]500|^[123]500$/.test(itemModelLow))) return true;
+  // Base model + Hybrid / Prime / L / XL / Max / ESV variants (e.g. RAV4 <-> RAV4 Hybrid, Grand Cherokee <-> Grand Cherokee L)
+  const stripVariant = (s) => s.replace(/\b(hybrid|plug-in|prime|phev|ev|max|esv|xl|sport)\b/g, '').replace(/\s+/g, ' ').trim();
+  const b1 = stripVariant(targetModelLow);
+  const b2 = stripVariant(itemModelLow);
+  return Boolean(b1 && b2 && b1 === b2);
+}
+
+function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
+  if (!imageBank.length) return { selected: null, alternatives: [], matched_tags: [] };
+
+  const mkLow = (criteria.make || '').toLowerCase();
+  const mdLow = normalizeModelCompare(criteria.model);
+  const yrStr = String(criteria.year || '');
+  const [tag1, vehicleTag, tag3] = blockTags;
+  const tag1Low = (tag1 || '').toLowerCase();
+  const vehTagLow = (vehicleTag || '').toLowerCase();
+  const tag3Low = (tag3 || '').toLowerCase();
+  const wantsService = tag1Low === 'service' || tag3Low === 'service';
+
+  const candidates = [];
+
+  for (const item of imageBank) {
+    const iMk = (item.mk || '').toLowerCase();
+    if (mkLow && iMk !== mkLow) continue;
+
+    const iCat = (item.cat || 'general').toLowerCase();
+    // Never pick oil-change/mechanic service bay images for vehicle feature blocks!
+    if (iCat === 'service' && !wantsService) continue;
+
+    const iMd = normalizeModelCompare(item.md);
+    const iTags = Array.isArray(item.t) ? item.t.map(x => String(x).toLowerCase()) : [];
+    const tagPool = new Set([iCat, ...iTags]);
+    if (iMd) tagPool.add(iMd);
+
+    // Check which of the 3 block tags match this image
+    const matchedTags = [];
+    let score = 0;
+
+    // 1. Model / Vehicle Tag Evaluation
+    let modelTier = 'brand_general';
+    if (mdLow) {
+      if (iMd === mdLow || (vehTagLow && iTags.includes(vehTagLow))) {
+        score += 55;
+        modelTier = 'exact_model';
+        matchedTags.push(vehicleTag);
+      } else if (isSiblingModelFamily(mdLow, iMd)) {
+        score += 38;
+        modelTier = 'sibling_family';
+        matchedTags.push(vehicleTag);
+      } else if (!iMd) {
+        score += 10;
+        modelTier = 'brand_general';
+      } else if (
+        (/f-[234]50|super duty|truck/.test(mdLow) && (iMd === 'f-150' || tagPool.has('truck')))
+      ) {
+        score += 18;
+        modelTier = 'same_body_style';
+      } else {
+        // Different unrelated model of same make (e.g. Escape/Mustang when F-350 requested) -> skip!
+        continue;
+      }
+    } else if (mkLow && iMk === mkLow) {
+      score += 25;
+      if (vehTagLow && (vehTagLow.includes(mkLow) || Array.from(tagPool).some(t => vehTagLow.includes(t)))) {
+        matchedTags.push(vehicleTag);
+      }
+    }
+
+    // 2. Primary Theme Tag (tag1)
+    if (tag1Low) {
+      if (iCat === tag1Low || tagPool.has(tag1Low)) {
+        score += (iCat === tag1Low ? 50 : 42);
+        if (!matchedTags.includes(tag1)) matchedTags.push(tag1);
+      } else {
+        const syns = TAG_SYNONYMS[tag1Low] || [];
+        if (syns.some(s => tagPool.has(s))) {
+          score += 22;
+          if (!matchedTags.includes(tag1)) matchedTags.push(tag1);
+        }
+      }
+    }
+
+    // 3. Secondary Specific Concept Tag (tag3)
+    if (tag3Low) {
+      if (iCat === tag3Low || tagPool.has(tag3Low)) {
+        score += 32;
+        if (!matchedTags.includes(tag3)) matchedTags.push(tag3);
+      } else {
+        const syns = TAG_SYNONYMS[tag3Low] || [];
+        if (syns.some(s => tagPool.has(s))) {
+          score += 16;
+          if (!matchedTags.includes(tag3)) matchedTags.push(tag3);
+        }
+      }
+    }
+
+    // Minimum Selection Criterion: MUST match at least 1 of the 3 representative tags!
+    if (matchedTags.length === 0) continue;
+
+    // Bonus when BOTH a vehicle tag AND at least one semantic concept tag match!
+    const hasThemeMatch = matchedTags.includes(tag1) || matchedTags.includes(tag3);
+    if (hasThemeMatch) score += 20;
+
+    // Year bonus
+    const iY = String(item.y || '');
+    if (yrStr && iY === yrStr) score += 12;
+    else if (iY === '2026' || iY === '2027') score += 6;
+
+    // Strongly prefer images not yet used in another block on the same page
+    const alreadyUsed = usedUrls.has(item.u);
+    if (alreadyUsed) score -= 200;
+
+    candidates.push({
+      url: item.u,
+      year: item.y || '',
+      make: item.mk || '',
+      model: item.md || '',
+      category: item.cat || 'general',
+      section_title: item.st || '',
+      image_tags: iTags,
+      matched_tags: matchedTags,
+      model_tier: modelTier,
+      already_used: alreadyUsed,
+      score
+    });
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  const selected = candidates.find(c => !c.already_used) || candidates[0] || null;
+  if (selected && selected.url) {
+    usedUrls.add(selected.url);
+  }
+  const alternatives = candidates.filter(c => !c.already_used || (selected && c.url === selected.url)).slice(0, 6);
+
+  return {
+    selected,
+    matched_tags: selected ? selected.matched_tags : [],
+    alternatives
+  };
+}
+
+function buildSeoBlocksAndSections(seoHtml, layoutId, criteria = {}) {
+  const cleanHtml = String(seoHtml || '').trim();
+  if (!cleanHtml) {
+    return {
+      seoBlocks: [],
+      dynamicSections: null
+    };
+  }
+
+  // Non-image layouts keep all SEO HTML together in a single Content Centered widget
+  if (layoutId !== 'srp_standard_with_images') {
+    return {
+      seoBlocks: [
+        {
+          index: 0,
+          role: 'full',
+          role_label: 'Bloque Completo',
+          section: 'Content Centered',
+          heading: 'SEO Content Completo',
+          html: cleanHtml,
+          needs_image: false,
+          tags: [],
+          selected_image: null,
+          matched_tags: [],
+          alternatives: []
+        }
+      ],
+      dynamicSections: null
+    };
+  }
+
+  // Dynamic "SRP Standard w/ Images" layout!
+  const chunks = splitSeoIntoRawChunks(cleanHtml);
+  const usedUrls = new Set();
+  const seoBlocks = [];
+
+  if (chunks.length === 1) {
+    seoBlocks.push({
+      index: 0,
+      role: 'intro',
+      role_label: 'Intro (Único párrafo)',
+      section: 'Content Centered',
+      heading: chunks[0].heading,
+      html: chunks[0].html,
+      needs_image: false,
+      tags: extractThreeBlockTags(chunks[0].heading, chunks[0].html, criteria),
+      selected_image: null,
+      matched_tags: [],
+      alternatives: []
+    });
+  } else if (chunks.length === 2) {
+    seoBlocks.push({
+      index: 0,
+      role: 'intro',
+      role_label: 'Intro (1er Content Centered)',
+      section: 'Content Centered',
+      heading: chunks[0].heading,
+      html: chunks[0].html,
+      needs_image: false,
+      tags: extractThreeBlockTags(chunks[0].heading, chunks[0].html, criteria),
+      selected_image: null,
+      matched_tags: [],
+      alternatives: []
+    });
+    seoBlocks.push({
+      index: 1,
+      role: 'closing',
+      role_label: 'Cierre (Último Content Centered)',
+      section: 'Content Centered',
+      heading: chunks[1].heading,
+      html: chunks[1].html,
+      needs_image: false,
+      tags: extractThreeBlockTags(chunks[1].heading, chunks[1].html, criteria),
+      selected_image: null,
+      matched_tags: [],
+      alternatives: []
+    });
+  } else {
+    // 3+ chunks: [0] = Intro (Content Centered), [1..N-2] = Body alternating Left/Right, [N-1] = Closing (Content Centered)
+    seoBlocks.push({
+      index: 0,
+      role: 'intro',
+      role_label: 'Intro (1er Content Centered)',
+      section: 'Content Centered',
+      heading: chunks[0].heading,
+      html: chunks[0].html,
+      needs_image: false,
+      tags: extractThreeBlockTags(chunks[0].heading, chunks[0].html, criteria),
+      selected_image: null,
+      matched_tags: [],
+      alternatives: []
+    });
+
+    const bodyChunks = chunks.slice(1, chunks.length - 1);
+    bodyChunks.forEach((ch, bIdx) => {
+      const secName = bIdx % 2 === 0 ? 'Content w/ Image Left' : 'Content w/ Image Right';
+      const threeTags = extractThreeBlockTags(ch.heading, ch.html, criteria);
+      const imgMatch = matchImageForSeoBlock(threeTags, criteria, usedUrls);
+      seoBlocks.push({
+        index: bIdx + 1,
+        role: 'body',
+        role_label: `Cuerpo #${bIdx + 1} (${secName})`,
+        section: secName,
+        heading: ch.heading,
+        html: ch.html,
+        needs_image: true,
+        tags: threeTags,
+        selected_image: imgMatch.selected,
+        matched_tags: imgMatch.matched_tags,
+        alternatives: imgMatch.alternatives
+      });
+    });
+
+    const lastChunk = chunks[chunks.length - 1];
+    seoBlocks.push({
+      index: chunks.length - 1,
+      role: 'closing',
+      role_label: 'Cierre (Último Content Centered)',
+      section: 'Content Centered',
+      heading: lastChunk.heading,
+      html: lastChunk.html,
+      needs_image: false,
+      tags: extractThreeBlockTags(lastChunk.heading, lastChunk.html, criteria),
+      selected_image: null,
+      matched_tags: [],
+      alternatives: []
+    });
+  }
+
+  const dynamicSections = [
+    'Inventory Search Results',
+    ...seoBlocks.map(b => b.section),
+    'Lead Form',
+    'Contact and Map'
+  ];
+
+  return { seoBlocks, dynamicSections };
 }
 
 function analyzePageRequest(input = {}) {
@@ -423,27 +898,59 @@ function analyzePageRequest(input = {}) {
     finalPath = '/' + finalPath;
   }
 
-  // Resolve Layout Preset (default: "SRP Basic 1/No images")
+  // Resolve Layout Preset + Dynamic SEO Block Splitting (for "SRP Standard w/ Images")
   const layoutId = input.layout_id && LAYOUT_PRESETS[input.layout_id]
     ? input.layout_id
     : 'srp_basic_1_no_images';
+
+  const blockCriteria = {
+    condition,
+    year: vehicleYear,
+    make,
+    model,
+    trim,
+    fuel_type: fuelTypeDisplay,
+    body_style: bodyStyle
+  };
+  const { seoBlocks, dynamicSections } = buildSeoBlocksAndSections(seoContent, layoutId, blockCriteria);
+
   const layout = {
     ...LAYOUT_PRESETS[layoutId],
     sections: Array.isArray(input.layout_sections) && input.layout_sections.length
       ? input.layout_sections
-      : [...LAYOUT_PRESETS[layoutId].sections]
+      : (dynamicSections || [...LAYOUT_PRESETS[layoutId].sections])
   };
-  reasoning.push(`Layout seleccionado: "${layout.name}" (${layout.sections.length} sections en orden).`);
+
+  if (layoutId === 'srp_standard_with_images' && seoBlocks.length > 0) {
+    const bodyBlocks = seoBlocks.filter(b => b.role === 'body');
+    const matchedBodyCount = bodyBlocks.filter(b => b.selected_image).length;
+    reasoning.push(
+      `Layout dinámico "${layout.name}": SEO dividido en ${seoBlocks.length} bloques (1 Intro + ${bodyBlocks.length} bloques intercalados Left/Right + ${seoBlocks.some(b => b.role === 'closing') ? '1 Cierre' : '0 Cierre'}) → ${layout.sections.length} sections totales.`
+    );
+    reasoning.push(
+      `Selección de imágenes por bloque (3 tags): ${matchedBodyCount}/${bodyBlocks.length} bloques Content w/ Image emparejados con fotos únicas.`
+    );
+  } else {
+    reasoning.push(`Layout seleccionado: "${layout.name}" (${layout.sections.length} sections en orden).`);
+  }
 
   const executionSteps = [
     { step: 1, action: 'open_add_page', label: 'Abrir "Add Page" → "Create New Page"' },
     { step: 2, action: 'fill_page_info', label: `Llenar Title ("${title || folderTitle}") y Path ("${finalPath}") en todos los idiomas (EN/ES/FR)` },
     { step: 3, action: 'set_sitemaps', label: `Configurar Sitemaps (HTML: ${input.add_html_sitemap !== false ? 'Sí' : 'No'}, XML: ${input.add_xml_sitemap !== false ? 'Sí' : 'No'})` },
     { step: 4, action: 'create_page', label: 'Crear página en Composer y cargar canvas' },
-    { step: 5, action: 'apply_layout', label: `Aplicar Layout "${layout.name}": ${layout.sections.map((s, i) => `${i + 1}) ${s}`).join(' → ')}` }
+    { step: 5, action: 'apply_layout', label: `Aplicar Layout "${layout.name}" (${layout.sections.length} sections): ${layout.sections.map((s, i) => `${i + 1}) ${s}`).join(' → ')}` }
   ];
   if (seoContent) {
-    executionSteps.push({ step: 6, action: 'inject_html', label: 'Abrir ícono HTML de "Content Centered", inyectar bloque SEO completo y guardar (Save)' });
+    if (seoBlocks.length > 1) {
+      executionSteps.push({
+        step: 6,
+        action: 'inject_html_blocks',
+        label: `Inyectar ${seoBlocks.length} fragmentos de SEO HTML en orden (Intro en 1er Content Centered → ${seoBlocks.filter(b => b.role === 'body').length} Content w/ Image Left/Right → Cierre en último Content Centered) y guardar cada uno`
+      });
+    } else {
+      executionSteps.push({ step: 6, action: 'inject_html', label: 'Abrir ícono HTML de "Content Centered", inyectar bloque SEO completo y guardar (Save)' });
+    }
   }
   if (layout.sections.some(s => /inventory/i.test(s))) {
     executionSteps.push({
@@ -453,6 +960,13 @@ function analyzePageRequest(input = {}) {
     });
   }
 
+  const blockAssignedUrls = seoBlocks
+    .filter(b => b.selected_image && b.selected_image.url)
+    .map(b => b.selected_image.url);
+  const defaultSelectedImages = blockAssignedUrls.length > 0
+    ? blockAssignedUrls
+    : matchedImages.slice(0, 3).map(img => img.url);
+
   return {
     id: input.id || `PLAN-${Date.now()}`,
     case_id: caseId,
@@ -461,6 +975,7 @@ function analyzePageRequest(input = {}) {
     processor: 'qa_knowledge_engine',
     status: 'processed',
     layout,
+    seo_blocks: seoBlocks,
     inventory_config: inventoryConfig,
     page: {
       title: title || folderTitle,
@@ -487,7 +1002,7 @@ function analyzePageRequest(input = {}) {
       reasoning
     },
     matched_images: matchedImages,
-    selected_images: matchedImages.slice(0, 3).map(img => img.url),
+    selected_images: defaultSelectedImages,
     execution_steps: executionSteps
   };
 }

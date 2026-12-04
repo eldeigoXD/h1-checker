@@ -136,20 +136,25 @@ function renderPlan(plan) {
 
   // Layout & ordered sections
   const lay = plan.layout || { name: 'SRP Basic 1/No images', sections: ['Inventory Search Results', 'Content Centered', 'Lead Form', 'Contact and Map'] };
-  if ($('crit-layout-name')) $('crit-layout-name').textContent = lay.name;
+  if ($('crit-layout-name')) $('crit-layout-name').textContent = `${lay.name} (${(lay.sections || []).length} sections)`;
+  if ($('in-layout') && lay.id) $('in-layout').value = lay.id;
   const layWrap = $('layout-sections-wrap');
   if (layWrap) {
     layWrap.innerHTML = '';
     (lay.sections || []).forEach((sec, idx) => {
       const chip = document.createElement('span');
       chip.className = 'tag-chip';
-      chip.style.background = 'rgba(16, 185, 129, 0.16)';
-      chip.style.borderColor = 'rgba(16, 185, 129, 0.48)';
-      chip.style.color = '#d1fae5';
+      const isImgSec = /Image Left|Image Right/i.test(sec);
+      chip.style.background = isImgSec ? 'rgba(59, 130, 246, 0.2)' : 'rgba(16, 185, 129, 0.16)';
+      chip.style.borderColor = isImgSec ? 'rgba(96, 165, 250, 0.55)' : 'rgba(16, 185, 129, 0.48)';
+      chip.style.color = isImgSec ? '#dbeafe' : '#d1fae5';
       chip.textContent = `${idx + 1}. ${sec}`;
       layWrap.appendChild(chip);
     });
   }
+
+  // Per-Block SEO & 3-Tag Image Matcher Panel
+  renderSeoBlocks(plan.seo_blocks || []);
 
   // Reasoning
   const rList = $('reasoning-list');
@@ -181,6 +186,106 @@ function renderPlan(plan) {
   } else {
     $('ready-banner').classList.add('hidden');
   }
+}
+
+function stripHtmlPreview(html) {
+  return String(html || '')
+    .replace(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderSeoBlocks(blocks) {
+  const panel = $('seo-blocks-panel');
+  const list = $('seo-blocks-list');
+  if (!panel || !list) return;
+
+  if (!Array.isArray(blocks) || blocks.length <= 1) {
+    panel.classList.add('hidden');
+    list.innerHTML = '';
+    return;
+  }
+
+  panel.classList.remove('hidden');
+  list.innerHTML = '';
+
+  blocks.forEach((blk, bIdx) => {
+    const card = document.createElement('div');
+    const roleCls = blk.role === 'body' ? 'is-body' : (blk.role === 'closing' ? 'is-closing' : 'is-intro');
+    card.className = `seo-block-card ${roleCls}`;
+
+    const snippet = stripHtmlPreview(blk.html).slice(0, 145);
+    const matchedSet = new Set((blk.matched_tags || []).map(t => String(t).toLowerCase()));
+    const tagsHtml = (blk.tags || []).map(t => {
+      const isMatch = blk.needs_image && matchedSet.has(String(t).toLowerCase());
+      return `<span class="tag-mini ${isMatch ? 'matched' : ''}" title="${isMatch ? 'Coincide con la imagen elegida' : 'Etiqueta representativa del bloque'}">${isMatch ? '✓ ' : '#'}${escapeHtml(t)}</span>`;
+    }).join('');
+
+    const leftDiv = document.createElement('div');
+    leftDiv.innerHTML = `
+      <div class="seo-block-sec">Bloque ${bIdx + 1}/${blocks.length} · ${escapeHtml(blk.role_label || blk.section)}</div>
+      <div class="seo-block-heading">${escapeHtml(blk.heading || blk.section)}</div>
+      <div class="seo-block-snippet">${escapeHtml(snippet)}${snippet.length >= 145 ? '…' : ''}</div>
+      <div class="seo-block-tags">${tagsHtml}</div>
+    `;
+    card.appendChild(leftDiv);
+
+    if (blk.needs_image) {
+      const imgBox = document.createElement('div');
+      imgBox.className = 'seo-block-img-box';
+      const sel = blk.selected_image;
+      const alts = Array.isArray(blk.alternatives) ? blk.alternatives : [];
+
+      if (sel && sel.url) {
+        const curAltIdx = Math.max(0, alts.findIndex(a => a.url === sel.url));
+        const label = [sel.year, sel.make, sel.model || sel.category].filter(Boolean).join(' ');
+        imgBox.innerHTML = `
+          <img src="${escapeHtml(sel.url)}" alt="${escapeHtml(label)}" loading="lazy" title="${escapeHtml(sel.section_title || label)} • Tags imagen: ${escapeHtml((sel.image_tags || []).join(', '))}" />
+          <div class="seo-block-img-caption" title="${escapeHtml(label)} (${escapeHtml(sel.category || '')})">${escapeHtml(label)}</div>
+        `;
+        if (alts.length > 1) {
+          const swapBtn = document.createElement('button');
+          swapBtn.type = 'button';
+          swapBtn.className = 'swap-img-btn';
+          swapBtn.textContent = `🔄 Otra foto (${curAltIdx + 1}/${alts.length})`;
+          swapBtn.addEventListener('click', () => {
+            const nextImg = alts[(curAltIdx + 1) % alts.length];
+            if (blk.selected_image && blk.selected_image.url) {
+              selectedImageUrls.delete(blk.selected_image.url);
+            }
+            blk.selected_image = nextImg;
+            blk.matched_tags = nextImg.matched_tags || blk.matched_tags;
+            selectedImageUrls.add(nextImg.url);
+            if (currentPlan) {
+              currentPlan.selected_images = Array.from(selectedImageUrls);
+            }
+            renderSeoBlocks(blocks);
+            renderImagesGrid(currentPlan ? (currentPlan.matched_images || []) : []);
+          });
+          imgBox.appendChild(swapBtn);
+        }
+      } else {
+        imgBox.innerHTML = `<div style="padding:1rem 0.4rem; font-size:0.7rem; color:#94a3b8;">Sin imagen coincidente en banco</div>`;
+      }
+      card.appendChild(imgBox);
+    } else {
+      const badgeOnly = document.createElement('div');
+      badgeOnly.style.cssText = 'font-size:0.72rem; color:#6ee7b7; background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.3); padding:0.35rem 0.6rem; border-radius:6px; white-space:nowrap;';
+      badgeOnly.textContent = '📝 Solo Texto Centrado';
+      card.appendChild(badgeOnly);
+    }
+
+    list.appendChild(card);
+  });
 }
 
 function renderImagesGrid(imgs) {
@@ -325,6 +430,50 @@ async function checkPcRefinement() {
 }
 
 // Demo Presets
+const F350_DEMO_SEO = `<h2>New 2026 Ford F-350 Super Duty Trucks for Sale in Renton, WA</h2>
+
+<p>If you're looking for a powerful and capable heavy-duty truck in the Renton area, your search ends happily with the new 2026 Ford F-350 Super Duty. Sound Ford in Renton, WA has an extensive selection of these impressive trucks in our <a href="/new-inventory/index.htm?reset=InventoryListing&make=Ford">new Ford inventory</a>. When you need a reliable workhorse for tough jobs in Kent, WA, the F-350 Super Duty delivers the performance, features, and versatility you want.</p>
+
+<h3>What's New for 2026?</h3>
+
+<p>For 2026, the Ford F-350 Super Duty gains some notable updates. On Lariat Crew Cab four-wheel drive models equipped with the mighty 7.3-liter V8 engine, a new Premium package is now available. It includes useful towing features like Pro Trailer Hitch Assist, Pro Trailer Backup Assist, and Trailer Reverse Guidance to make it easier and safer to tow heavy loads in Bellevue. Ford has also brought back the practical Super Cab Short-Box configuration. For adventurous F-350 SD owners who want to go off-road, a diesel-powered Tremor option launches for 2026.</p>
+
+<h3>Unrivaled Performance</h3>
+
+<p>The Ford F-350 Super Duty is engineered for tackling the most demanding jobs around Maple Valley. It has highest-in-class towing capacity, able to handle up to an incredible 38,000 pounds when properly equipped. To help make sure your F-350 SD keeps performing well, be sure to <a href="/service-appointment.htm">schedule a service appointment</a> with our service center in Renton.</p>
+
+<h3>Versatile Bed and Premium Interior</h3>
+
+<p>The F-350 Super Duty's spacious bed is packed with convenient features to make loading, hauling, and accessing cargo easier, like LED box lights, remote tailgate release, and stowable loading ramps. Inside the cabin, high-quality materials and comfortable seating make even the longest drives enjoyable. If a brand-new F-350 SD doesn't fit your budget, we have a wide selection of used Ford Super Duty trucks for sale near Mercer Island in our <a href="/used-inventory/index.htm">used inventory</a>.</p>
+
+<h3>Advanced Technology</h3>
+
+<p>Stay connected and productive on the job site with the F-350 SD's array of state-of-the-art tech. The intuitive SYNC®4 infotainment system with voice commands and an available 12.0-inch touchscreen gives you easy access to your favorite apps. You can also add wireless device charging to keep your smartphone powered up and a Wi-Fi hotspot to get work done around Issaquah. If you've found the right F-350 Super Duty, get pre-approved for financing quickly and securely with our simple online <a href="/financing/application-renton-wa.htm">financing application</a>.</p>
+
+<h3>Test Drive a New 2026 F-350 Super Duty in Renton, WA</h3>
+
+<p>Come experience the immense capability and refined interior of the new 2026 Ford F-350 Super Duty at our Renton, WA dealership, just minutes from Seattle. We've been the #1 Ford dealership in Washington for the last 50 years, so we offer resources and heavy-duty truck experience that other dealers can't match. Contact us today or stop by our showroom to schedule a test drive of your ideal F-350 Super Duty truck.</p>`;
+
+if ($('preset-f350-images')) {
+  $('preset-f350-images').addEventListener('click', () => {
+    $('in-case-id').value = 'D-DEMO-F350';
+    $('in-title').value = 'New 2026 Ford F-350 Super Duty Trucks for Sale in Renton, WA';
+    $('in-path').value = '/new-inventory/ford-f-350-super-duty-renton-wa.htm';
+    if ($('in-layout')) $('in-layout').value = 'srp_standard_with_images';
+    $('in-instructions').value = 'Create SRP Standard w/ Images page for New 2026 Ford F-350 Super Duty Trucks. Split SEO into Intro, alternating Content w/ Image Left/Right, and Closing.';
+    $('in-seo').value = F350_DEMO_SEO;
+    processInfo();
+  });
+}
+
+if ($('in-layout')) {
+  $('in-layout').addEventListener('change', () => {
+    if ($('in-title').value.trim() || $('in-path').value.trim()) {
+      processInfo();
+    }
+  });
+}
+
 $('preset-equinox').addEventListener('click', () => {
   $('in-case-id').value = 'D-DEMO-01';
   $('in-title').value = 'New 2026 Chevrolet Equinox For Sale';

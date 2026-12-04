@@ -9,9 +9,25 @@ let timerInterval = null;
 const TOTAL_STEPS = 7;
 const stepStates = {};
 let activeCustomLayout = null;
+let activeSeoBlocks = null;
+let activePlanSeoRaw = '';
 let extraInvFilters = { trim: '', year: '', max_price: '' };
 
 const LAYOUT_PRESETS = {
+    srp_standard_with_images: {
+        id: 'srp_standard_with_images',
+        name: 'SRP Standard w/ Images',
+        dynamic: true,
+        sections: [
+            'Inventory Search Results',
+            'Content Centered',
+            'Content w/ Image Left',
+            'Content w/ Image Right',
+            'Content Centered',
+            'Lead Form',
+            'Contact and Map'
+        ]
+    },
     srp_basic_1_no_images: {
         id: 'srp_basic_1_no_images',
         name: 'SRP Basic 1/No images',
@@ -28,6 +44,82 @@ const LAYOUT_PRESETS = {
         sections: []
     }
 };
+
+// Local splitter so "SRP Standard w/ Images" works even if SEO HTML is pasted directly in Side Panel without Vercel!
+function buildLocalDynamicSeoPlan(seoHtml, layoutKey) {
+    const clean = String(seoHtml || '').replace(/\r\n/g, '\n').trim();
+    if (!clean) {
+        return {
+            sections: [...(LAYOUT_PRESETS[layoutKey]?.sections || [])],
+            seoBlocks: []
+        };
+    }
+    if (layoutKey !== 'srp_standard_with_images') {
+        return {
+            sections: [...(LAYOUT_PRESETS[layoutKey]?.sections || [])],
+            seoBlocks: [{ index: 0, role: 'full', section: 'Content Centered', heading: 'SEO Completo', html: clean }]
+        };
+    }
+
+    const strip = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const headingRx = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
+    const matches = [];
+    let m;
+    while ((m = headingRx.exec(clean)) !== null) {
+        matches.push({ index: m.index, headingText: strip(m[2]) });
+    }
+
+    let chunks = [];
+    if (matches.length >= 2) {
+        const leading = clean.slice(0, matches[0].index).trim();
+        for (let i = 0; i < matches.length; i++) {
+            const start = matches[i].index;
+            const end = i + 1 < matches.length ? matches[i + 1].index : clean.length;
+            let blockHtml = clean.slice(start, end).trim();
+            if (i === 0 && leading) blockHtml = `${leading}\n\n${blockHtml}`;
+            chunks.push({ heading: matches[i].headingText, html: blockHtml });
+        }
+    } else {
+        const pMatches = clean.match(/<(?:h[1-6]|p|ul|ol|div)\b[^>]*>[\s\S]*?<\/(?:h[1-6]|p|ul|ol|div)>/gi);
+        if (pMatches && pMatches.length >= 2) {
+            let idx = 0;
+            if (/^<h[1-6]\b/i.test(pMatches[0])) {
+                chunks.push({ heading: strip(pMatches[0]), html: `${pMatches[0].trim()}\n\n${pMatches[1].trim()}` });
+                idx = 2;
+            }
+            while (idx < pMatches.length) {
+                chunks.push({ heading: strip(pMatches[idx]).slice(0, 50), html: pMatches[idx].trim() });
+                idx++;
+            }
+        } else {
+            chunks.push({ heading: matches[0] ? matches[0].headingText : 'Intro', html: clean });
+        }
+    }
+
+    const seoBlocks = [];
+    if (chunks.length === 1) {
+        seoBlocks.push({ index: 0, role: 'intro', section: 'Content Centered', heading: chunks[0].heading, html: chunks[0].html });
+    } else if (chunks.length === 2) {
+        seoBlocks.push({ index: 0, role: 'intro', section: 'Content Centered', heading: chunks[0].heading, html: chunks[0].html });
+        seoBlocks.push({ index: 1, role: 'closing', section: 'Content Centered', heading: chunks[1].heading, html: chunks[1].html });
+    } else {
+        seoBlocks.push({ index: 0, role: 'intro', section: 'Content Centered', heading: chunks[0].heading, html: chunks[0].html });
+        chunks.slice(1, chunks.length - 1).forEach((ch, bIdx) => {
+            const sec = bIdx % 2 === 0 ? 'Content w/ Image Left' : 'Content w/ Image Right';
+            seoBlocks.push({ index: bIdx + 1, role: 'body', section: sec, heading: ch.heading, html: ch.html });
+        });
+        const last = chunks[chunks.length - 1];
+        seoBlocks.push({ index: chunks.length - 1, role: 'closing', section: 'Content Centered', heading: last.heading, html: last.html });
+    }
+
+    const sections = [
+        'Inventory Search Results',
+        ...seoBlocks.map(b => b.section),
+        'Lead Form',
+        'Contact and Map'
+    ];
+    return { sections, seoBlocks };
+}
 
 // Helper to log to UI console
 function addLog(text, level = 'info') {
@@ -301,6 +393,13 @@ function applyBuildPlan(plan) {
             sel.value = plan.layout.id;
         }
     }
+    if (Array.isArray(plan.seo_blocks) && plan.seo_blocks.length > 0) {
+        activeSeoBlocks = plan.seo_blocks;
+        activePlanSeoRaw = String(page.seo_content || '').trim();
+    } else {
+        activeSeoBlocks = null;
+        activePlanSeoRaw = '';
+    }
 
     const c = plan.criteria;
     const card = document.getElementById('criteria-card');
@@ -319,9 +418,21 @@ function applyBuildPlan(plan) {
             tagsRow.appendChild(pill);
         });
 
-        const lay = plan.layout || LAYOUT_PRESETS.srp_basic_1_no_images;
+        const lay = plan.layout || LAYOUT_PRESETS.srp_standard_with_images;
         const layEl = document.getElementById('ext-layout-name');
-        if (layEl) layEl.textContent = `${lay.name} (${(lay.sections || []).join(' → ')})`;
+        if (layEl) layEl.textContent = `${lay.name} (${(lay.sections || []).length} sections)`;
+
+        const blkRow = document.getElementById('ext-blocks-summary-row');
+        const blkEl = document.getElementById('ext-blocks-summary');
+        if (blkRow && blkEl) {
+            if (Array.isArray(plan.seo_blocks) && plan.seo_blocks.length > 1) {
+                const bodyCnt = plan.seo_blocks.filter(b => b.role === 'body').length;
+                blkRow.style.display = 'block';
+                blkEl.textContent = `${plan.seo_blocks.length} bloques (1 Intro · ${bodyCnt} Image Left/Right · 1 Cierre)`;
+            } else {
+                blkRow.style.display = 'none';
+            }
+        }
         document.getElementById('ext-inv-url').textContent = c.inventory_filter_url || '—';
         document.getElementById('ext-media-folder').textContent = c.media_library_folder || '—';
 
@@ -627,17 +738,34 @@ async function buildPage() {
     const addHtmlSitemap = document.getElementById('cb-html-sitemap').checked;
     const addXmlSitemap = document.getElementById('cb-xml-sitemap').checked;
     const stepDelayMs = parseInt(document.getElementById('select-step-delay')?.value || '1500', 10);
-    const layoutKey = document.getElementById('select-layout')?.value || 'srp_basic_1_no_images';
-    const selectedLayout = (activeCustomLayout && activeCustomLayout.id === layoutKey)
-        ? activeCustomLayout
-        : (LAYOUT_PRESETS[layoutKey] || LAYOUT_PRESETS.srp_basic_1_no_images);
+    const layoutKey = document.getElementById('select-layout')?.value || 'srp_standard_with_images';
+    let finalSections = [];
+    let finalSeoBlocks = [];
+    const layoutName = LAYOUT_PRESETS[layoutKey]?.name || 'SRP Standard w/ Images';
+
+    const canReuseVercelBlocks = (
+        activeCustomLayout &&
+        activeCustomLayout.id === layoutKey &&
+        Array.isArray(activeSeoBlocks) &&
+        activeSeoBlocks.length > 0 &&
+        activePlanSeoRaw === seoContent
+    );
+
+    if (canReuseVercelBlocks) {
+        finalSections = activeCustomLayout.sections || [];
+        finalSeoBlocks = activeSeoBlocks;
+    } else {
+        const computed = buildLocalDynamicSeoPlan(seoContent, layoutKey);
+        finalSections = computed.sections;
+        finalSeoBlocks = computed.seoBlocks;
+    }
 
     const autoCreateInv = document.getElementById('cb-auto-create-inv')?.checked;
     const autoAssignInv = document.getElementById('cb-auto-assign-inv')?.checked;
     const rawCfgName = (document.getElementById('input-inv-config-name')?.value || '').trim().toLowerCase().replace(/^auto-/, '') ||
                        (document.getElementById('select-inv-source')?.value || 'new');
     const autoConfigId = `auto-${rawCfgName}`;
-    const hasInventorySection = (selectedLayout.sections || []).some(s => /inventory/i.test(s));
+    const hasInventorySection = finalSections.some(s => /inventory/i.test(s));
 
     if (!title) {
         alert('Ingresa un Page Title.');
@@ -674,17 +802,18 @@ async function buildPage() {
             await runInventoryConfigInCox(composerTab.id);
         }
 
-        // Phase B: Build Page + Layout + SEO HTML + Step 7 (listing.config.id = auto-...) in Composer
+        // Phase B: Build Page + Layout + Multi-Block SEO HTML + Step 7 (listing.config.id = auto-...) in Composer
         const buildConfig = {
             mode: 'full',
             title,
             path: path.startsWith('/') ? path : '/' + path,
             seoContent,
+            seoBlocks: finalSeoBlocks,
             addHtmlSitemap,
             addXmlSitemap,
             stepDelayMs,
-            layoutName: selectedLayout.name,
-            layoutSections: selectedLayout.sections || [],
+            layoutName,
+            layoutSections: finalSections,
             autoConfigId: (autoAssignInv && hasInventorySection) ? autoConfigId : '',
             assignInventoryInComposer: Boolean(autoAssignInv && hasInventorySection)
         };

@@ -78,28 +78,56 @@
 
     const setReactInputValue = async (input, value, labelDesc = 'field') => {
         if (!input) return false;
+        const text = String(value ?? '');
         input.scrollIntoView({ block: 'center' });
+        input.click();
         input.focus();
         highlight(input, '#3b82f6');
-        await sleep(100);
+        await sleep(120);
 
-        const prev = input.value;
         const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-        if (setter) {
-            setter.call(input, value);
-        } else {
-            input.value = value;
+        const applyVal = (nextVal, inputType = 'insertText', data = null) => {
+            const prev = input.value;
+            if (setter) setter.call(input, nextVal);
+            else input.value = nextVal;
+            if (input._valueTracker) {
+                input._valueTracker.setValue(prev === nextVal ? '__force__' : prev);
+            }
+            try {
+                input.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, inputType, data }));
+            } catch (e) {
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        };
+
+        // 1. Clear existing value like a human (Ctrl+A -> Backspace)
+        if (input.value) {
+            try { input.select(); } catch (e) {}
+            input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Backspace', code: 'Backspace', keyCode: 8 }));
+            applyVal('', 'deleteContentBackward', null);
+            input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, key: 'Backspace', code: 'Backspace', keyCode: 8 }));
+            await sleep(120);
         }
-        if (input._valueTracker) {
-            input._valueTracker.setValue(prev === value ? '__force__' : prev);
+
+        // 2. Type character-by-character like a real human (avoids paste glitches in Cox IDS / React)
+        let typed = '';
+        for (const ch of text) {
+            const code = /[a-zA-Z]/.test(ch) ? `Key${ch.toUpperCase()}` : (/[0-9]/.test(ch) ? `Digit${ch}` : 'Unidentified');
+            const charCode = ch.charCodeAt(0);
+            input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: ch, code, keyCode: charCode, which: charCode }));
+            input.dispatchEvent(new KeyboardEvent('keypress', { bubbles: true, cancelable: true, key: ch, code, charCode, keyCode: charCode, which: charCode }));
+            typed += ch;
+            applyVal(typed, 'insertText', ch);
+            input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, key: ch, code, keyCode: charCode, which: charCode }));
+            await sleep(35 + Math.floor(Math.random() * 25));
         }
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+
         input.dispatchEvent(new Event('change', { bubbles: true }));
-        await sleep(100);
+        await sleep(140);
         input.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
         input.blur();
         highlight(input, '#10b981');
-        sendLog(`${labelDesc} = "${value}"`);
+        sendLog(`${labelDesc} escrito letra por letra = "${text}"`);
         await sleep(180);
         return true;
     };

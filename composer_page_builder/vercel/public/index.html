@@ -12,7 +12,7 @@
       <div class="brand">
         <div class="brand-icon">🦎</div>
         <div>
-          <h1>DDC Composer Page Builder <span class="ver-pill">Portal v2.0</span></h1>
+          <h1>DDC Composer Page Builder <span class="ver-pill">Portal v2.3</span></h1>
           <p class="subtitle">Procesa el ticket → extrae etiquetas, inventario e imágenes → envía instrucciones listas a tu VDI</p>
         </div>
       </div>
@@ -25,6 +25,7 @@
     <!-- Quick Demo Presets -->
     <section class="preset-bar">
       <span class="preset-label">🧪 Probar Demo rápido:</span>
+      <button class="chip-btn" id="preset-f350-images" style="background:rgba(16,185,129,0.22); border-color:rgba(16,185,129,0.55); color:#a7f3d0;">🖼️ 2026 Ford F-350 (SRP w/ Images)</button>
       <button class="chip-btn" id="preset-equinox">New Chevrolet Equinox</button>
       <button class="chip-btn" id="preset-ford-suv">Used Ford SUVs Under $25,000</button>
       <button class="chip-btn" id="preset-rav4-2027">2027 Toyota RAV4</button>
@@ -63,7 +64,8 @@
         <div class="field">
           <label for="in-layout">📐 Layout (Secciones en Composer)</label>
           <select id="in-layout" style="width:100%; background:#060b16; border:1px solid var(--border); border-radius:7px; color:#fff; padding:0.55rem 0.72rem; font-size:0.84rem; outline:none;">
-            <option value="srp_basic_1_no_images" selected>SRP Basic 1/No images (Inventory → Content Centered → Lead Form → Contact and Map)</option>
+            <option value="srp_standard_with_images" selected>SRP Standard w/ Images (Inventory → Intro → N× Image Left/Right → Cierre → Lead Form → Map)</option>
+            <option value="srp_basic_1_no_images">SRP Basic 1/No images (Inventory → Content Centered → Lead Form → Contact and Map)</option>
             <option value="content_centered_only">Solo Content Centered (1 bloque HTML)</option>
           </select>
         </div>
@@ -160,8 +162,14 @@
 
           <!-- Layout & Ordered Sections -->
           <div class="result-block">
-            <div class="block-label">📐 Layout Asignado: <span id="crit-layout-name" style="color:#6ee7b7;">SRP Basic 1/No images</span></div>
+            <div class="block-label">📐 Layout Asignado: <span id="crit-layout-name" style="color:#6ee7b7;">SRP Standard w/ Images</span></div>
             <div id="layout-sections-wrap" class="tags-wrap"></div>
+          </div>
+
+          <!-- Per-Block SEO Breakdown + 3-Tag Semantic Analysis + Matched Image -->
+          <div class="result-block hidden" id="seo-blocks-panel">
+            <div class="block-label">🧩 Bloques SEO por Sección &amp; Selección de Imagen (Criterio 3 Etiquetas)</div>
+            <div id="seo-blocks-list" class="seo-blocks-list"></div>
           </div>
 
           <!-- Cox Inventory Config Card -->

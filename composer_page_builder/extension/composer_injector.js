@@ -842,23 +842,27 @@
             : (config.seoContent ? ['Inventory Search Results', 'Content Centered', 'Lead Form', 'Contact and Map'] : []);
         const layoutName = config.layoutName || 'SRP Basic 1/No images';
 
-        // Build exact & flexible regexes for a section name (e.g. "Contact and Map" matches "Contact & Map" too!)
+        // Build exact & flexible regexes for a section name (e.g. "Contact and Map" matches "Contact & Map", "Content w/ Image Left" matches exact!)
         const buildSectionMatchers = (rawName) => {
             const clean = rawName.trim();
             const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const flexPattern = esc(clean)
                 .replace(/\\s\+| /g, '\\s+')
-                .replace(/\b(?:and|&)\b/gi, '(?:and|&)');
+                .replace(/w\\?\//gi, '(?:w\\/|with)')
+                .replace(/\band\b|&/gi, '(?:and|&)');
             const exactRx = new RegExp(`^${flexPattern}$`, 'i');
             const looseRx = new RegExp(flexPattern, 'i');
-            // Search query variants for "Search All..." (in case Composer titles it "Contact & Map" instead of "Contact and Map")
+            // Search query variants for "Search All..."
             const queries = [clean];
             if (/\band\b/i.test(clean)) queries.push(clean.replace(/\band\b/gi, '&'));
             else if (/&/.test(clean)) queries.push(clean.replace(/&/g, 'and'));
-            // Short fallback query if full phrase returns nothing (e.g. "Contact" or "Lead Form")
+            if (/w\//i.test(clean)) queries.push(clean.replace(/w\//gi, 'with'));
+            // Short fallback query if full phrase returns nothing
             const firstTwo = clean.split(/\s+/).slice(0, 2).join(' ');
             if (firstTwo && !queries.includes(firstTwo)) queries.push(firstTwo);
-            return { exactRx, looseRx, queries };
+            // Sections that have similarly-named neighbors MUST only match exactRx so we never pick "Vehicle Lead Form" or "Content Centered Over Background"
+            const disallowLoose = /^(?:content\s*centered|lead\s*form|content\s*(?:w\/|with)\s*image\s*(?:left|right))$/i.test(clean);
+            return { exactRx, looseRx, queries, disallowLoose };
         };
 
         const findAddSectionBtn = () => {
@@ -913,7 +917,7 @@
                 // Make sure Section Library is still open (re-open if Composer closed it after previous Add)
                 await ensureSectionLibraryOpen();
 
-                const { exactRx, looseRx, queries } = buildSectionMatchers(secName);
+                const { exactRx, looseRx, queries, disallowLoose } = buildSectionMatchers(secName);
                 let addCardHit = null;
 
                 // Try each search query variant inside "Search All..."
@@ -921,17 +925,19 @@
                 for (let qIdx = 0; qIdx < queries.length; qIdx++) {
                     const qText = queries[qIdx];
                     if (searchHit) {
-                        sendMsg(`${stepTag} Buscando "${qText}" en Section Library...`, 'info');
-                        await humanType(searchHit.el, qText, `Buscador (${qText})`);
-                        await waitUntilIdle(Math.max(900, STEP_DELAY * 0.7));
+                        const currSearchVal = (searchHit.el.value || '').trim();
+                        if (currSearchVal.toLowerCase() !== qText.toLowerCase()) {
+                            sendMsg(`${stepTag} Buscando "${qText}" en Section Library...`, 'info');
+                            await humanType(searchHit.el, qText, `Buscador (${qText})`);
+                            await waitUntilIdle(Math.max(900, STEP_DELAY * 0.7));
+                        }
                     }
 
-                    // Strict exact match first (crucial so "Content Centered" NEVER matches "Content Centered Over Background")
+                    // Strict exact match first (crucial so "Content Centered" / "Lead Form" / "Content w/ Image Left" NEVER match wrong cards!)
                     addCardHit = findSectionAddButton(exactRx);
                     if (addCardHit) break;
 
-                    // Allow loose match ONLY when not "Content Centered" (which has similarly-prefixed cards)
-                    if (!/^content\s*centered$/i.test(secName)) {
+                    if (!disallowLoose) {
                         addCardHit = findSectionAddButton(looseRx);
                         if (addCardHit) break;
                     }
@@ -940,7 +946,7 @@
                 // Final waitForReady check
                 if (!addCardHit) {
                     addCardHit = await waitForReady(
-                        () => findSectionAddButton(exactRx) || (!/^content\s*centered$/i.test(secName) ? findSectionAddButton(looseRx) : null),
+                        () => findSectionAddButton(exactRx) || (!disallowLoose ? findSectionAddButton(looseRx) : null),
                         `botón "Add" de la sección "${secName}"`,
                         { timeout: 8000, stableMs: 450 }
                     );
@@ -972,14 +978,14 @@
             reportStep(5, 'done', `Layout "${layoutName}" aplicado (${addedNames.length}/${layoutSections.length}): ${addedNames.join(' → ')}`);
         }
 
-        // ── PASO 6: Inyectar SEO Content HTML en "Content Centered" y Guardar ──
-        if (!config.seoContent) {
+        // ── PASO 6: Inyectar SEO Content HTML (1 bloque o múltiples bloques en orden top-to-bottom) y Guardar ──
+        const seoBlocksToInject = (Array.isArray(config.seoBlocks) && config.seoBlocks.length > 0)
+            ? config.seoBlocks.filter(b => b && String(b.html || '').trim().length > 0)
+            : (config.seoContent ? [{ index: 0, role: 'full', section: 'Content Centered', heading: 'SEO Completo', html: config.seoContent }] : []);
+
+        if (!seoBlocksToInject.length) {
             reportStep(6, 'skipped', 'Omitido (no se ingresó SEO Content).');
         } else {
-
-            // PASO 6: Hover sobre el bloque "Content Centered" ([ Click to Edit ]), clic en ícono HTML, pegar SEO Content y Guardar
-            reportStep(6, 'running', 'Buscando bloque "Content Centered" ([ Click to Edit ]) en el cuerpo de la página...', 'Ubicar Content Centered');
-
             const isInHeaderOrFooter = (el) => {
                 if (!el) return false;
                 if (el.closest('header, footer, .ddc-header, .ddc-footer, #hd, #ft, .page-hd, .page-ft')) return true;
@@ -994,29 +1000,62 @@
                 return false;
             };
 
-            const findNewContentCenteredWidget = () => {
-                // Priority 1: Exact "[ Click to Edit ]" content widget in main body (NOT header/footer)
-                for (const doc of getAllDocs()) {
-                    const candidates = Array.from(doc.querySelectorAll('[data-widget-name*="content" i], .ddc-content, .ddc-wrapper, div, p, span')).filter(el => {
-                        if (!isVisible(el) || isInHeaderOrFooter(el)) return false;
-                        const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-                        return /^\[?\s*Click to Edit\s*\]?$/i.test(txt) || (txt.includes('Click to Edit') && txt.length < 60);
-                    });
-                    if (candidates.length > 0) {
-                        // Climb to the enclosing content widget container so hover triggers the full Composer widget toolbar
-                        const leaf = candidates[candidates.length - 1];
-                        const widget = leaf.closest('[data-widget-name], .ddc-content, .ddc-wrapper') || leaf;
-                        return { el: widget, leafEl: leaf, doc, matchedBy: '[ Click to Edit ]' };
-                    }
-                }
+            const filledWidgetKeys = new Set();
+            const getWidgetKey = (el) => {
+                if (!el) return null;
+                return el.getAttribute('data-widget-id') || el.id || null;
+            };
 
-                // Priority 2: First visible content-default widget in main body (explicitly excluding header & footer!)
+            // Both "Content Centered" AND "Content w/ Image Left/Right" render a single `content-default` widget in main body!
+            // Querying top-level `content-default` widgets in DOM order guarantees strict top-to-bottom filling (Intro -> Body 1..N -> Closing).
+            const findNextUnfilledContentWidget = (blockIdx) => {
                 for (const doc of getAllDocs()) {
-                    const widgets = Array.from(doc.querySelectorAll('[data-widget-name="content-default"], [data-widget-name*="content-default" i], .ddc-content.content-default')).filter(el => {
-                        return isVisible(el) && !isInHeaderOrFooter(el);
+                    // Priority 1: Top-to-bottom main-body `content-default` widgets not yet filled in this run
+                    const contentWidgets = Array.from(
+                        doc.querySelectorAll('[data-widget-name="content-default"], [data-widget-name*="content-default" i], .ddc-content.content-default')
+                    ).filter(el => {
+                        if (!isVisible(el) || isInHeaderOrFooter(el)) return false;
+                        // Avoid nested duplicate matches if an inner div also carries the class
+                        if (el.parentElement && el.parentElement.closest('[data-widget-name="content-default"], .ddc-content.content-default')) return false;
+                        return true;
                     });
-                    if (widgets.length > 0) {
-                        return { el: widgets[0], leafEl: widgets[0], doc, matchedBy: 'content-default (body)' };
+
+                    // First look for unfilled content-default that still shows "[ Click to Edit ]"
+                    for (const w of contentWidgets) {
+                        const key = getWidgetKey(w);
+                        if ((key && filledWidgetKeys.has(key)) || w.__ddcBuilderFilled) continue;
+                        const txt = (w.innerText || w.textContent || '').replace(/\s+/g, ' ').trim();
+                        if (/Click to Edit/i.test(txt)) {
+                            const leaf = Array.from(w.querySelectorAll('p, span, div')).reverse().find(ch => isVisible(ch) && /Click to Edit/i.test(ch.innerText || '')) || w;
+                            return { el: w, leafEl: leaf, doc, matchedBy: `content-default [Click to Edit] #${blockIdx + 1}` };
+                        }
+                    }
+
+                    // Fallback by ordinal index among main-body content-default widgets
+                    if (contentWidgets[blockIdx]) {
+                        const w = contentWidgets[blockIdx];
+                        const key = getWidgetKey(w);
+                        if (!(key && filledWidgetKeys.has(key)) && !w.__ddcBuilderFilled) {
+                            return { el: w, leafEl: w, doc, matchedBy: `content-default [${blockIdx + 1}/${contentWidgets.length}]` };
+                        }
+                    }
+
+                    // Fallback Priority 2: Any main-body "[ Click to Edit ]" inside a content widget (excluding alert-banner / non-content widgets)
+                    const fallbackLeaves = Array.from(doc.querySelectorAll('[data-widget-name*="content" i] p, [data-widget-name*="content" i] div, .ddc-content p, .ddc-content div')).filter(el => {
+                        if (!isVisible(el) || isInHeaderOrFooter(el)) return false;
+                        const w = el.closest('[data-widget-name], .ddc-content');
+                        if (!w || w.__ddcBuilderFilled) return false;
+                        const wName = (w.getAttribute('data-widget-name') || w.className || '').toLowerCase();
+                        if (wName.includes('disclaimer') || wName.includes('page-title')) return false;
+                        const key = getWidgetKey(w);
+                        if (key && filledWidgetKeys.has(key)) return false;
+                        const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                        return /^\[?\s*Click to Edit\s*\]?$/i.test(txt);
+                    });
+                    if (fallbackLeaves.length > 0) {
+                        const firstLeaf = fallbackLeaves[0];
+                        const w = firstLeaf.closest('[data-widget-name], .ddc-content') || firstLeaf;
+                        return { el: w, leafEl: firstLeaf, doc, matchedBy: 'primer [ Click to Edit ] disponible' };
                     }
                 }
                 return null;
@@ -1043,8 +1082,8 @@
                 }
             };
 
-            const findWidgetHtmlIcon = () => {
-                // Look for the floating top-right "HTML" icon in Composer's widget hover toolbar across all docs
+            // Pick the visible HTML toolbar icon closest to `targetWidgetEl` when multiple content widgets exist on the page!
+            const findWidgetHtmlIcon = (targetWidgetEl = null) => {
                 const htmlSelectors = [
                     '[title="Edit HTML"]',
                     '[title="HTML"]',
@@ -1061,13 +1100,31 @@
                     '[class*="widget-html" i]',
                     '.cke_button__source'
                 ];
-                for (const sel of htmlSelectors) {
-                    const hit = queryAcrossDocs(sel);
-                    if (hit && !hit.el.closest('#cmsc-page-editor-ct')) {
-                        return { ...hit, matchedBy: sel };
+
+                const allHits = [];
+                for (const doc of getAllDocs()) {
+                    for (const sel of htmlSelectors) {
+                        const els = Array.from(doc.querySelectorAll(sel)).filter(el => isVisible(el) && !el.closest('#cmsc-page-editor-ct'));
+                        for (const el of els) {
+                            allHits.push({ el, doc, matchedBy: sel });
+                        }
                     }
                 }
-                // Text match for small toolbar button literally saying "HTML" or "<>" or "</>"
+
+                if (allHits.length > 0) {
+                    if (targetWidgetEl && targetWidgetEl.ownerDocument === allHits[0].doc) {
+                        const wRect = targetWidgetEl.getBoundingClientRect();
+                        allHits.sort((a, b) => {
+                            const ra = a.el.getBoundingClientRect();
+                            const rb = b.el.getBoundingClientRect();
+                            const da = Math.hypot(ra.right - wRect.right, ra.top - wRect.top);
+                            const db = Math.hypot(rb.right - wRect.right, rb.top - wRect.top);
+                            return da - db;
+                        });
+                    }
+                    return allHits[0];
+                }
+
                 const txtHit = findClickableByText(/^(HTML|Edit HTML|<>|<\/>)$/i, 'button, a, [role="button"], span, div, li');
                 if (txtHit && !txtHit.el.closest('#cmsc-page-editor-ct')) {
                     return { ...txtHit, matchedBy: 'text("HTML")' };
@@ -1100,128 +1157,166 @@
                        queryAcrossDocs('[contenteditable="true"]');
             };
 
-            // 1. Locate & hover the newly added Content Centered widget ([ Click to Edit ])
-            if (!findRawHtmlTextarea() && !findCodeMirror() && !findRichEditor()) {
-                const widgetHit = await waitForReady(
-                    findNewContentCenteredWidget,
-                    'bloque "Content Centered" ([ Click to Edit ]) en el cuerpo de la página',
-                    { timeout: 10000, requireEnabled: false, stableMs: 400 }
-                );
+            const isAnyEditorOpen = () => Boolean(findRawHtmlTextarea() || findCodeMirror() || findRichEditor());
 
-                highlightEl(widgetHit.el, '#f59e0b');
-                sendMsg(`Bloque Content Centered ubicado (${widgetHit.matchedBy}). Posicionando cursor encima...`, 'info');
-                await hoverElement(widgetHit.el);
-                if (widgetHit.leafEl && widgetHit.leafEl !== widgetHit.el) {
-                    await hoverElement(widgetHit.leafEl);
+            const waitForEditorClosed = async (timeout = 10000) => {
+                const start = Date.now();
+                while (Date.now() - start < timeout) {
+                    if (!isAnyEditorOpen() && !isComposerBusy()) {
+                        await sleep(300);
+                        if (!isAnyEditorOpen()) return true;
+                    }
+                    await sleep(250);
                 }
-                await sleep(700);
+                return false;
+            };
 
-                // 2. Look for the top-right "HTML" icon on the hovered widget toolbar
-                reportStep(6, 'running', 'Buscando ícono "HTML" arriba a la derecha de Content Centered...', 'Clic ícono HTML');
-                let htmlIconHit = findWidgetHtmlIcon();
+            // Sequential loop across all SEO blocks (1 block for Basic layout, or Intro + N× Left/Right + Closing for SRP Standard w/ Images!)
+            for (let bIdx = 0; bIdx < seoBlocksToInject.length; bIdx++) {
+                const blk = seoBlocksToInject[bIdx];
+                const blkTag = seoBlocksToInject.length > 1 ? `[Bloque ${bIdx + 1}/${seoBlocksToInject.length}] ` : '';
+                const blkTitle = blk.heading || blk.section || `Bloque ${bIdx + 1}`;
 
-                // If hover alone didn't surface the toolbar (some Composer builds require a single click on the widget overlay first), click once and re-check
-                if (!htmlIconHit) {
-                    sendMsg('Ícono HTML no apareció solo con hover; activando el widget y rebuscando ícono HTML...', 'info');
-                    await humanClick(widgetHit.leafEl || widgetHit.el, 'Bloque Content Centered ([ Click to Edit ])');
-                    await sleep(800);
+                reportStep(6, 'running', `${blkTag}Ubicando sección "${blk.section || 'Content'}" para "${blkTitle}"...`, `${blkTag}${blk.section || 'HTML'}`);
+
+                let targetWidgetEl = null;
+                if (!isAnyEditorOpen()) {
+                    const widgetHit = await waitForReady(
+                        () => findNextUnfilledContentWidget(bIdx),
+                        `${blkTag}widget de contenido para "${blkTitle}"`,
+                        { timeout: 12000, requireEnabled: false, stableMs: 400 }
+                    );
+
+                    targetWidgetEl = widgetHit.el;
+                    highlightEl(widgetHit.el, '#f59e0b');
+                    sendMsg(`${blkTag}Widget ubicado (${widgetHit.matchedBy}). Posicionando cursor encima...`, 'info');
                     await hoverElement(widgetHit.el);
-                    await sleep(500);
-                    htmlIconHit = findWidgetHtmlIcon();
-                }
+                    if (widgetHit.leafEl && widgetHit.leafEl !== widgetHit.el) {
+                        await hoverElement(widgetHit.leafEl);
+                    }
+                    await sleep(700);
 
-                if (htmlIconHit) {
-                    sendMsg(`Ícono HTML encontrado (${htmlIconHit.matchedBy}). Abriendo editor HTML...`, 'success');
-                    await humanClick(htmlIconHit.el, 'Ícono "HTML" de Content Centered');
-                    await waitUntilIdle(STEP_DELAY);
-                } else {
-                    sendMsg('No se detectó el ícono "HTML" flotante; revisando si ya abrió el editor...', 'warn');
-                }
-            }
+                    // Click top-right HTML icon of this specific widget
+                    reportStep(6, 'running', `${blkTag}Abriendo ícono "HTML" para "${blkTitle}"...`, `${blkTag}Ícono HTML`);
+                    let htmlIconHit = findWidgetHtmlIcon(widgetHit.el);
 
-            // 3. Inject SEO HTML into CodeMirror / raw HTML <textarea> / #contentWrap
-            reportStep(6, 'running', 'Esperando ventana del editor HTML...', 'Ingresar código HTML');
-            const editorContainer = await waitForCondition(() => {
-                const cm = findCodeMirror();
-                if (cm) return { mode: 'codemirror', ...cm };
-                const ta = findRawHtmlTextarea();
-                if (ta) return { mode: 'textarea', ...ta };
-                const rich = findRichEditor();
-                if (rich) return { mode: 'rich', ...rich };
-                return null;
-            }, 'editor HTML de Content Centered (textarea / CodeMirror / #contentWrap)', { timeout: 12000, stableMs: 450 });
+                    if (!htmlIconHit) {
+                        sendMsg(`${blkTag}Ícono HTML no apareció solo con hover; activando el widget y rebuscando...`, 'info');
+                        await humanClick(widgetHit.leafEl || widgetHit.el, `${blkTag}Widget Content`);
+                        await sleep(800);
+                        await hoverElement(widgetHit.el);
+                        await sleep(500);
+                        htmlIconHit = findWidgetHtmlIcon(widgetHit.el);
+                    }
 
-            // If a CKEditor Source button is inside the opened editor, switch to Source mode before pasting
-            if (editorContainer.mode === 'rich') {
-                const ckeSource = queryAcrossDocs('a.cke_button__source, button.cke_button__source');
-                if (ckeSource) {
-                    await humanClick(ckeSource.el, 'Botón Source (HTML)');
-                    await sleep(600);
-                    const taAfter = findRawHtmlTextarea();
-                    if (taAfter) {
-                        editorContainer.mode = 'textarea';
-                        editorContainer.el = taAfter.el;
+                    if (htmlIconHit) {
+                        sendMsg(`${blkTag}Ícono HTML encontrado (${htmlIconHit.matchedBy}). Abriendo editor HTML...`, 'success');
+                        await humanClick(htmlIconHit.el, `${blkTag}Ícono "HTML"`);
+                        await waitUntilIdle(STEP_DELAY);
+                    } else {
+                        sendMsg(`${blkTag}No se detectó el ícono "HTML" flotante; verificando si ya abrió el editor...`, 'warn');
                     }
                 }
-            }
 
-            if (editorContainer.mode === 'codemirror') {
-                editorContainer.cm.setValue(config.seoContent);
-                editorContainer.cm.save();
-                highlightEl(editorContainer.el, '#10b981');
-                sendMsg('Código HTML ingresado en editor CodeMirror.', 'success');
-            } else if (editorContainer.mode === 'textarea') {
-                setNativeValue(editorContainer.el, config.seoContent);
-                highlightEl(editorContainer.el, '#10b981');
-                sendMsg('Código HTML ingresado en modo HTML (<textarea>).', 'success');
-            } else {
-                const el = editorContainer.el;
-                const edDoc = el.ownerDocument || document;
-                const isHtmlSourceWrap = el.id === 'contentWrap';
+                // Inject block HTML into editor
+                reportStep(6, 'running', `${blkTag}Escribiendo fragmento HTML ("${blkTitle.slice(0, 32)}")...`, `${blkTag}Pegar HTML`);
+                const editorContainer = await waitForCondition(() => {
+                    const cm = findCodeMirror();
+                    if (cm) return { mode: 'codemirror', ...cm };
+                    const ta = findRawHtmlTextarea();
+                    if (ta) return { mode: 'textarea', ...ta };
+                    const rich = findRichEditor();
+                    if (rich) return { mode: 'rich', ...rich };
+                    return null;
+                }, `${blkTag}editor HTML (#contentWrap / textarea / CodeMirror)`, { timeout: 12000, stableMs: 450 });
 
-                el.focus();
-                await sleep(150);
-
-                if (isHtmlSourceWrap) {
-                    // Composer's HTML Editor (#contentWrap) stores raw HTML code as literal text (like pasting into Source mode),
-                    // NOT parsed DOM nodes — otherwise Save reads textContent and strips <h2>/<p> tags!
-                    let inserted = false;
-                    try {
-                        const sel = edDoc.getSelection();
-                        const range = edDoc.createRange();
-                        range.selectNodeContents(el);
-                        sel.removeAllRanges();
-                        sel.addRange(range);
-                        inserted = edDoc.execCommand('insertText', false, config.seoContent);
-                    } catch (e) {}
-
-                    if (!inserted || !el.textContent || !el.textContent.includes(config.seoContent.slice(0, 15))) {
-                        el.textContent = config.seoContent;
+                if (editorContainer.mode === 'rich') {
+                    const ckeSource = queryAcrossDocs('a.cke_button__source, button.cke_button__source');
+                    if (ckeSource) {
+                        await humanClick(ckeSource.el, 'Botón Source (HTML)');
+                        await sleep(600);
+                        const taAfter = findRawHtmlTextarea();
+                        if (taAfter) {
+                            editorContainer.mode = 'textarea';
+                            editorContainer.el = taAfter.el;
+                        }
                     }
-                    sendMsg('Código HTML literal pegado en editor HTML (#contentWrap).', 'success');
-                } else {
-                    el.innerHTML = config.seoContent;
-                    sendMsg('Código HTML inyectado en editor WYSIWYG.', 'success');
                 }
 
-                el.dispatchEvent(new Event('input', { bubbles: true }));
-                el.dispatchEvent(new Event('change', { bubbles: true }));
-                el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: ' ' }));
-                highlightEl(el, '#10b981');
+                const htmlFragment = String(blk.html || '').trim();
+
+                if (editorContainer.mode === 'codemirror') {
+                    editorContainer.cm.setValue(htmlFragment);
+                    editorContainer.cm.save();
+                    highlightEl(editorContainer.el, '#10b981');
+                    sendMsg(`${blkTag}Fragmento HTML ingresado en CodeMirror.`, 'success');
+                } else if (editorContainer.mode === 'textarea') {
+                    setNativeValue(editorContainer.el, htmlFragment);
+                    highlightEl(editorContainer.el, '#10b981');
+                    sendMsg(`${blkTag}Fragmento HTML ingresado en <textarea>.`, 'success');
+                } else {
+                    const el = editorContainer.el;
+                    const edDoc = el.ownerDocument || document;
+                    const isHtmlSourceWrap = el.id === 'contentWrap';
+
+                    el.focus();
+                    await sleep(150);
+
+                    if (isHtmlSourceWrap) {
+                        let inserted = false;
+                        try {
+                            const sel = edDoc.getSelection();
+                            const range = edDoc.createRange();
+                            range.selectNodeContents(el);
+                            sel.removeAllRanges();
+                            sel.addRange(range);
+                            inserted = edDoc.execCommand('insertText', false, htmlFragment);
+                        } catch (e) {}
+
+                        if (!inserted || !el.textContent || !el.textContent.includes(htmlFragment.slice(0, 15))) {
+                            el.textContent = htmlFragment;
+                        }
+                        sendMsg(`${blkTag}Fragmento HTML literal pegado en #contentWrap.`, 'success');
+                    } else {
+                        el.innerHTML = htmlFragment;
+                        sendMsg(`${blkTag}Fragmento HTML inyectado en editor WYSIWYG.`, 'success');
+                    }
+
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                    el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: ' ' }));
+                    highlightEl(el, '#10b981');
+                }
+                await sleep(750);
+
+                // Click Save
+                reportStep(6, 'running', `${blkTag}Guardando bloque ("Save")...`, `${blkTag}Guardar`);
+                const saveHit = await waitForReady(() => {
+                    return queryAcrossDocs('[aria-label="Save"][role="button"]') ||
+                           queryAcrossDocs('[aria-label="Save"]') ||
+                           findClickableByText(/^Save$/i, 'button, a, [role="button"]');
+                }, `${blkTag}botón "Save" del editor HTML`, { timeout: 8000, stableMs: 450 });
+
+                await humanClick(saveHit.el, `${blkTag}botón "Save"`);
+
+                if (targetWidgetEl) {
+                    targetWidgetEl.__ddcBuilderFilled = true;
+                    const wKey = getWidgetKey(targetWidgetEl);
+                    if (wKey) filledWidgetKeys.add(wKey);
+                }
+
+                // Crucial when filling multiple blocks: wait until the HTML editor modal closes completely before moving to bIdx + 1!
+                await waitForEditorClosed(10000);
+                await waitUntilIdle(STEP_DELAY);
             }
-            await sleep(800);
 
-            // 4. Click Save
-            reportStep(6, 'running', 'Guardando contenido ("Save")...', 'Guardar');
-            const saveHit = await waitForReady(() => {
-                return queryAcrossDocs('[aria-label="Save"][role="button"]') ||
-                       queryAcrossDocs('[aria-label="Save"]') ||
-                       findClickableByText(/^Save$/i, 'button, a, [role="button"]');
-            }, 'botón "Save" del editor HTML', { timeout: 8000, stableMs: 450 });
-
-            await humanClick(saveHit.el, 'botón "Save"');
-            await waitUntilIdle(STEP_DELAY);
-            reportStep(6, 'done', 'Código HTML guardado en Content Centered.');
+            reportStep(
+                6,
+                'done',
+                seoBlocksToInject.length > 1
+                    ? `${seoBlocksToInject.length} bloques de SEO HTML inyectados y guardados en orden.`
+                    : 'Código HTML guardado en Content Centered.'
+            );
         }
         } // end if (!assignOnly)
 

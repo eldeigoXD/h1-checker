@@ -114,6 +114,82 @@ def extract_pattern_models() -> tuple[dict, dict]:
     return extra, {k: sorted(v) for k, v in brands.items()}
 
 
+SEMANTIC_TAG_PATTERNS = [
+    ("performance", r"\b(performance|horsepower|torque|engine|powertrain|acceleration|handling|dynamic)\b"),
+    ("capability", r"\b(capability|capabilities|capable|heavy[-\s]?duty|workhorse|strength|tough|hauling|haul)\b"),
+    ("towing", r"\b(towing|tow|trailering|trailer|pro trailer|hitch|payload|gooseneck|fifth[-\s]?wheel)\b"),
+    ("off-road", r"\b(off[-\s]?road|tremor|raptor|trd|trail\s*boss|at4|rubicon|badlands|wildtrak|z71|skid\s*plate|4x4|4wd|all[-\s]?terrain)\b"),
+    ("interior", r"\b(interior|cabin|inside|cockpit|upholstery|dashboard|console|headroom|legroom)\b"),
+    ("seating", r"\b(seat|seats|seating|leather|heated\s*seats|ventilated|captain|third[-\s]?row|3rd[-\s]?row|comfort|comfortable)\b"),
+    ("cargo", r"\b(cargo|storage|spacious|versatile|versatility|fold[-\s]?flat|trunk|liftgate|passenger\s*volume)\b"),
+    ("bed", r"\b(bed|truck\s*bed|short[-\s]?box|long[-\s]?box|short\s*bed|box\s*lights|tailgate|loading\s*ramps|cargo\s*box)\b"),
+    ("technology", r"\b(technology|tech|state[-\s]?of[-\s]?the[-\s]?art|digital|connected|connectivity|innovation|smart)\b"),
+    ("infotainment", r"\b(infotainment|touchscreen|sync|uconnect|carplay|android\s*auto|wi[-\s]?fi|hotspot|wireless\s*charging|bluetooth|voice\s*commands|audio|bose|bang\s*&\s*olufsen)\b"),
+    ("safety", r"\b(safety|safe|safer|co[-\s]?pilot360|safety\s*sense|eyesight|blind[-\s]?spot|lane[-\s]?keep|collision|braking|camera|driver[-\s]?assist|guidance)\b"),
+    ("exterior", r"\b(exterior|grille|wheels|headlights|led|taillights|styling|silhouette|appearance|aerodynamic|crew\s*cab|super\s*cab)\b"),
+    ("trims", r"\b(trim|trims|package|packages|lineup|configuration|configurations|lariat|xlt|platinum|king\s*ranch|limited|denali|slt|rst|ltz)\b"),
+    ("updates", r"\b(what's\s*new|new\s*for\s*202\d|updates|updated|redesigned|launches|all[-\s]?new)\b"),
+    ("efficiency", r"\b(mpg|fuel\s*economy|efficient|efficiency|hybrid|phev|plug[-\s]?in|electric|ev\s*range)\b"),
+    ("diesel", r"\b(diesel|power\s*stroke|duramax|cummins|turbo[-\s]?diesel)\b"),
+    ("v8", r"\b(v8|7\.3[-\s]?liter|6\.7[-\s]?liter|5\.0[-\s]?liter|hemi)\b"),
+    ("lifestyle", r"\b(lifestyle|adventure|family|road\s*trip|outdoor|explore|camping|weekend)\b"),
+    ("service", r"\b(service\s*center|maintenance|oil\s*change|technician|fixed\s*ops|parts)\b"),
+]
+
+
+def extract_image_semantic_tags(mk: str, md: str, cat: str, url: str, sec_title: str, alt: str, text: str) -> list[str]:
+    tags = []
+
+    def add_tag(t: str):
+        t_clean = t.strip().lower()
+        if t_clean and t_clean not in tags:
+            tags.append(t_clean)
+
+    if cat and cat != "general":
+        add_tag(cat)
+
+    if md:
+        add_tag(md)
+        # Add concise base model token too (e.g. "F-350 Super Duty" -> "f-350", "super duty")
+        md_low = md.lower()
+        if "super duty" in md_low:
+            base = md_low.replace("super duty", "").strip()
+            if base:
+                add_tag(base)
+            add_tag("super duty")
+            add_tag("truck")
+            add_tag("capability")
+        elif any(t in md_low for t in ("f-150", "silverado", "sierra", "ram ", "tundra", "tacoma", "colorado", "canyon", "ranger", "maverick", "ridgeline", "titan", "frontier", "gladiator")):
+            for sub in ("1500", "2500", "3500"):
+                if sub in md_low:
+                    add_tag(sub)
+            add_tag("truck")
+
+    # Decode URL path hints (e.g. Crew Cab, Tremor, SUV, Truck, L01/I01/E01)
+    url_decoded = unquote(url or "").lower()
+    for body_tok in ("truck", "suv", "sedan", "coupe", "van", "crew cab", "4x4", "4wd", "awd"):
+        if body_tok in url_decoded:
+            add_tag(body_tok)
+
+    focused_blob = f"{sec_title or ''} {alt or ''} {url_decoded}".lower()
+    full_blob = f"{focused_blob} {(text or '')[:350]}".lower()
+
+    # Priority 1: Semantic concepts in section_title / alt / URL
+    for tag_name, pattern in SEMANTIC_TAG_PATTERNS:
+        if re.search(pattern, focused_blob, re.I):
+            add_tag(tag_name)
+
+    # Priority 2: Semantic concepts in surrounding paragraph text (cap total tags at 9)
+    if len(tags) < 8:
+        for tag_name, pattern in SEMANTIC_TAG_PATTERNS:
+            if len(tags) >= 9:
+                break
+            if tag_name not in tags and re.search(pattern, full_blob, re.I):
+                add_tag(tag_name)
+
+    return tags[:9]
+
+
 def export_image_bank_snapshot() -> tuple[int, dict]:
     model_to_makes = {}
     if not IMAGE_BANK_DB.exists():
@@ -121,7 +197,8 @@ def export_image_bank_snapshot() -> tuple[int, dict]:
     conn = sqlite3.connect(f"file:{IMAGE_BANK_DB}?mode=ro", uri=True)
     cur = conn.cursor()
     rows = cur.execute("""
-        SELECT year, make, model, condition, category, image_url, use_count
+        SELECT year, make, model, condition, category, image_url, use_count,
+               section_title, alt_text, surrounding_text
         FROM image_assets
         WHERE image_url IS NOT NULL AND make IS NOT NULL AND make != '' AND make != 'unknown'
         ORDER BY use_count DESC
@@ -129,19 +206,26 @@ def export_image_bank_snapshot() -> tuple[int, dict]:
     conn.close()
 
     out = []
-    for y, mk, md, cond, cat, url, _cnt in rows:
+    for y, mk, md, cond, cat, url, _cnt, sec_title, alt_txt, surr_txt in rows:
         mk_c = (mk or "").strip()
         md_c = "" if (md or "").strip().lower() == "unknown" else (md or "").strip()
+        cat_c = (cat or "general").strip().lower()
         if mk_c and md_c:
             model_to_makes.setdefault(md_c.lower(), set()).add(mk_c)
-        out.append({
+        sem_tags = extract_image_semantic_tags(mk_c, md_c, cat_c, url, sec_title, alt_txt, surr_txt)
+        entry = {
             "y": (y or "").strip(),
             "mk": mk_c,
             "md": md_c,
             "c": (cond or "general").strip().lower(),
-            "cat": (cat or "general").strip().lower(),
+            "cat": cat_c,
+            "t": sem_tags,
             "u": url.strip()
-        })
+        }
+        clean_st = re.sub(r"\s+", " ", (sec_title or "").split("|")[-1]).strip()
+        if clean_st and len(clean_st) <= 65:
+            entry["st"] = clean_st
+        out.append(entry)
     dest = OUT_DIR / "image_bank_snapshot.json"
     dest.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     return len(out), {k: sorted(v) for k, v in model_to_makes.items()}
@@ -178,6 +262,16 @@ def main():
                 "param": label.replace(" ", "%20"),
                 "makes": sorted(owned)
             }
+
+    # Ensure explicit full-name Super Duty aliases ("f-350 super duty" length 16 > "super duty" length 10)
+    # so "Ford F-350 Super Duty" never matches generic "super duty" -> F-250SD first!
+    for num in ("250", "350", "450"):
+        full_key = f"f-{num} super duty"
+        clean_models[full_key] = {
+            "label": f"F-{num}SD",
+            "param": f"F-{num}SD",
+            "makes": ["Ford"]
+        }
 
     snapshot = {
         "source": "QA Tool (app.py + inventory_patterns.json + image_bank.db)",

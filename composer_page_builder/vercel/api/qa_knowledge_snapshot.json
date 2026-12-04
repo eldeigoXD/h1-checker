@@ -1000,7 +1000,6 @@
         "Cadillac",
         "Chrysler",
         "Dodge",
-        "Honda",
         "Jeep",
         "Ram"
       ]
@@ -1757,7 +1756,6 @@
       "label": "Palisade",
       "param": "Palisade",
       "makes": [
-        "Ford",
         "Hyundai"
       ]
     },
@@ -3353,6 +3351,27 @@
       "param": "Silverado%203500HD%20CC",
       "makes": [
         "Chevrolet"
+      ]
+    },
+    "f-250 super duty": {
+      "label": "F-250SD",
+      "param": "F-250SD",
+      "makes": [
+        "Ford"
+      ]
+    },
+    "f-350 super duty": {
+      "label": "F-350SD",
+      "param": "F-350SD",
+      "makes": [
+        "Ford"
+      ]
+    },
+    "f-450 super duty": {
+      "label": "F-450SD",
+      "param": "F-450SD",
+      "makes": [
+        "Ford"
       ]
     }
   },

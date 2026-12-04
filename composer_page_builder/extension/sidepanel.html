@@ -318,7 +318,7 @@
 <body>
   <header>
     <div class="header-title">
-      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.2.0</span>
+      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.3.0</span>
     </div>
     <div id="site-id-badge" class="site-badge">Detectando...</div>
   </header>
@@ -357,7 +357,8 @@
       <span id="crit-source-badge" style="font-size:0.66rem; color:#a7f3d0;">Vercel</span>
     </div>
     <div id="ext-tags-row" class="tag-row"></div>
-    <div class="crit-meta">📐 Layout: <code id="ext-layout-name">SRP Basic 1/No images</code></div>
+    <div class="crit-meta">📐 Layout: <code id="ext-layout-name">SRP Standard w/ Images</code></div>
+    <div class="crit-meta" id="ext-blocks-summary-row" style="display:none;">🧩 Bloques SEO: <code id="ext-blocks-summary">—</code></div>
     <div class="crit-meta">🛒 Inventario: <code id="ext-inv-url">—</code></div>
     <div class="crit-meta">📂 Media Library: <code id="ext-media-folder">—</code></div>
     <div id="ext-thumbs-strip" class="thumb-strip"></div>
@@ -399,7 +400,8 @@
 
     <label for="select-layout">📐 Layout (Secciones a insertar en orden)</label>
     <select id="select-layout" style="width:100%; background:#090d16; border:1px solid var(--border); border-radius:5px; color:#fff; padding:0.42rem 0.55rem; font-size:0.78rem; margin-bottom:0.65rem; outline:none;">
-      <option value="srp_basic_1_no_images" selected>SRP Basic 1/No images (4 sections)</option>
+      <option value="srp_standard_with_images" selected>SRP Standard w/ Images (Dinámico según SEO)</option>
+      <option value="srp_basic_1_no_images">SRP Basic 1/No images (4 sections)</option>
       <option value="content_centered_only">Solo Content Centered (1 section)</option>
       <option value="none">Sin secciones (solo crear página)</option>
     </select>

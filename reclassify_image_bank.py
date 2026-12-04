@@ -29,10 +29,11 @@ AUTO_TAXONOMY = {
             ('Bronco Sport', ['bronco sport', 'bronco-sport']),
             ('Bronco', ['bronco']),
             ('F-150 Lightning', ['f-150 lightning', 'f150 lightning', 'lightning']),
-            ('F-150', ['f-150', 'f150', 'f 150']),
-            ('F-250 Super Duty', ['f-250 super duty', 'f-250', 'f250', 'f 250']),
-            ('F-350 Super Duty', ['f-350 super duty', 'f-350', 'f350', 'f 350']),
+            ('F-450 Super Duty', ['f-450 super duty', 'f-450', 'f450', 'f 450']),
+            ('F-350 Super Duty', ['f-350 super duty', 'f-350', 'f350', 'f 350', 'f-350 sd']),
+            ('F-250 Super Duty', ['f-250 super duty', 'f-250', 'f250', 'f 250', 'f-250 sd']),
             ('Super Duty', ['super duty', 'superduty']),
+            ('F-150', ['f-150', 'f150', 'f 150']),
             ('Explorer', ['explorer']),
             ('Expedition Max', ['expedition max', 'expedition-max']),
             ('Expedition', ['expedition']),
@@ -60,12 +61,13 @@ AUTO_TAXONOMY = {
             ('Equinox EV', ['equinox ev', 'equinoxev']),
             ('Equinox', ['equinox']),
             ('Blazer EV', ['blazer ev', 'blazerev']),
+            ('Trailblazer', ['trailblazer', 'trail blazer']),
             ('Blazer', ['blazer']),
             ('Traverse', ['traverse']),
-            ('Trailblazer', ['trailblazer', 'trail blazer']),
             ('Trax', ['trax']),
             ('Malibu', ['malibu']),
-            ('Bolt EV', ['bolt ev', 'bolt']),
+            ('Express', ['express 2500', 'express 3500', 'express cargo', 'chevy express', 'chevrolet express']),
+            ('Bolt EV', ['bolt ev', 'bolt euv']),
         ]
     },
     'GMC': {
@@ -368,10 +370,94 @@ AUTO_TAXONOMY = {
             ('RDX', ['rdx']),
             ('Integra', ['integra']),
             ('TLX', ['tlx']),
+            ('ADX', ['adx']),
             ('ZDX', ['zdx']),
+        ]
+    },
+    'Lexus': {
+        'aliases': ['lexus'],
+        'models': [
+            ('TX', ['lexus tx', 'tx 350', 'tx 500h', 'tx 550h']),
+            ('GX', ['lexus gx', 'gx 550', 'gx 460']),
+            ('LX', ['lexus lx', 'lx 600']),
+            ('RX', ['lexus rx', 'rx 350', 'rx 350h', 'rx 500h']),
+            ('NX', ['lexus nx', 'nx 350', 'nx 350h', 'nx 450h']),
+            ('UX', ['lexus ux', 'ux 250h', 'ux 300h']),
+            ('RZ', ['lexus rz', 'rz 450e', 'rz 300e']),
+            ('ES', ['lexus es', 'es 350', 'es 300h']),
+            ('IS', ['lexus is', 'is 350', 'is 300', 'is 500']),
+        ]
+    },
+    'Genesis': {
+        'aliases': ['genesis', 'genesisgroup'],
+        'models': [
+            ('GV80 Coupe', ['gv80 coupe']),
+            ('GV80', ['gv80', 'gv 80']),
+            ('GV70', ['gv70', 'gv 70']),
+            ('GV60', ['gv60', 'gv 60']),
+            ('G90', ['g90', 'genesis g90']),
+            ('G80', ['g80', 'genesis g80']),
+            ('G70', ['g70', 'genesis g70']),
+        ]
+    },
+    'Audi': {
+        'aliases': ['audi', 'audisite'],
+        'models': [
+            ('Q8 e-tron', ['q8 e-tron', 'q8 etron']),
+            ('Q4 e-tron', ['q4 e-tron', 'q4 etron']),
+            ('Q8', ['audi q8', 'q8', 'sq8', 'rs q8']),
+            ('Q7', ['audi q7', 'q7', 'sq7']),
+            ('Q5', ['audi q5', 'q5', 'sq5']),
+            ('Q3', ['audi q3', 'q3']),
+            ('A6', ['audi a6', 'a6', 's6']),
+            ('A5', ['audi a5', 'a5', 's5']),
+            ('A4', ['audi a4', 'a4', 's4']),
+            ('A3', ['audi a3', 'a3', 's3']),
+            ('e-tron GT', ['e-tron gt', 'etron gt']),
+        ]
+    },
+    'Infiniti': {
+        'aliases': ['infiniti'],
+        'models': [
+            ('QX80', ['qx80']),
+            ('QX60', ['qx60']),
+            ('QX55', ['qx55']),
+            ('QX50', ['qx50']),
+        ]
+    },
+    'Mitsubishi': {
+        'aliases': ['mitsubishi'],
+        'models': [
+            ('Outlander PHEV', ['outlander phev']),
+            ('Outlander Sport', ['outlander sport']),
+            ('Outlander', ['outlander']),
+            ('Eclipse Cross', ['eclipse cross']),
+            ('Mirage', ['mirage']),
         ]
     }
 }
+
+AMBIGUOUS_MODEL_ALIASES = {
+    'edge', 'escape', 'soul', 'compass', 'pilot', 'passport', 'fit',
+    'rogue', 'versa', 'titan', 'quest', 'armada', 'frontier', 'kicks',
+    'encore', 'envision', 'charger', 'challenger', 'hornet', 'voyager',
+    'explorer', 'expedition', 'ranger', 'maverick', 'transit', 'lightning',
+    'terrain', 'canyon', 'yukon', 'acadia', 'blazer', 'traverse', 'colorado',
+    'equinox', 'suburban', 'crown', 'supra', 'legacy', 'ascent', 'outback',
+    'forester', 'venue', 'kona', 'carnival', 'forte', 'niro', 'atlas',
+    'golf r', '300', '1500', '2500', '3500', 'z'
+}
+
+SISTER_BRAND_GROUPS = [
+    {'Chevrolet', 'Buick', 'GMC', 'Cadillac'},
+    {'Jeep', 'Ram', 'Dodge', 'Chrysler'},
+    {'Ford', 'Lincoln'},
+    {'Toyota', 'Lexus'},
+    {'Honda', 'Acura'},
+    {'Hyundai', 'Kia', 'Genesis'},
+    {'Volkswagen', 'Audi'},
+    {'Nissan', 'Infiniti'},
+]
 
 YEAR_REGEX = re.compile(r'\b(201\d|202\d|2030)\b')
 
@@ -465,67 +551,153 @@ def classify_metadata(image_url, surrounding_text="", alt_text="", section_title
             year = m.group(1)
             break
 
-    # 3. Make & Model Detection
+    # 3. Make & Model Detection (Strict Make-First Hierarchy to prevent cross-brand leaks like "cutting-edge" -> Ford Edge!)
     found_make = 'unknown'
     found_model = 'unknown'
 
+    def alias_in_text(alias_str, corpus_str, strict_hyphen_guard=False):
+        if strict_hyphen_guard:
+            # Avoid matching "cutting-edge", "leading-edge", "state-of-the-art", etc.
+            return bool(re.search(rf'(?<![a-z0-9\-]){re.escape(alias_str)}(?![a-z0-9\-])', corpus_str))
+        return bool(re.search(rf'\b{re.escape(alias_str)}\b', corpus_str))
+
     # Priority A: Check direct dealer.com dbcreative taxonomy path
     # e.g. Automotive Brands/GMC/2023/Terrain/SLT/
-    dbcreative_m = re.search(r'Automotive Brands/([^/]+)/(?:(\d{4})/)?([^/]+)', url_str, re.I)
+    dbcreative_m = re.search(r'Automotive(?:\s|%20)+Brands/([^/]+)/(?:(\d{4})/)?([^/]+)', url_str, re.I)
     if dbcreative_m:
-        brand_raw = dbcreative_m.group(1).strip()
+        brand_raw = dbcreative_m.group(1).replace('%20', ' ').strip()
         for mk, data in AUTO_TAXONOMY.items():
             if brand_raw.lower() in [mk.lower()] + data['aliases']:
                 found_make = mk
                 break
-        model_candidate = dbcreative_m.group(3).strip()
+        model_candidate = dbcreative_m.group(3).replace('%20', ' ').strip()
         if model_candidate and not model_candidate.startswith('_'):
-            for mk, data in AUTO_TAXONOMY.items():
-                for can_model, aliases in data['models']:
-                    if any(a == model_candidate.lower() or a in model_candidate.lower() for a in aliases):
+            mc_low = model_candidate.lower()
+            search_makes = [found_make] if found_make != 'unknown' else list(AUTO_TAXONOMY.keys())
+            # Exact alias match first so "Trailblazer" never matches "Blazer"!
+            for mk in search_makes:
+                for can_model, aliases in AUTO_TAXONOMY[mk]['models']:
+                    if any(a == mc_low for a in aliases) or can_model.lower() == mc_low:
                         found_make = mk
                         found_model = can_model
                         break
                 if found_model != 'unknown':
                     break
+            if found_model == 'unknown':
+                for mk in search_makes:
+                    for can_model, aliases in AUTO_TAXONOMY[mk]['models']:
+                        if any(alias_in_text(a, mc_low) for a in sorted(aliases, key=len, reverse=True)):
+                            found_make = mk
+                            found_model = can_model
+                            break
+                    if found_model != 'unknown':
+                        break
 
-    # Priority B: Check Focused context (Alt Text + Section Title + Image URL filename)
+    # Extract dealer slug from pictures.dealer.com/{letter}/{dealer_slug}/ if dealer_id empty
+    url_dealer_m = re.search(r'pictures\.(?:web\.)?dealer\.com/[a-z0-9]/([a-z0-9_-]+)/', url_low)
+    dealer_corpus = f"{dealer_low} {url_dealer_m.group(1) if url_dealer_m else ''}".strip()
+
     filename = url_str.split('?')[0].split('/')[-1].lower()
-    focused_corpus = f"{alt_low} {title_low} {filename}"
-    general_corpus = f"{focused_corpus} {page_url_low} {page_title_low} {h1_low} {text_low}"
+    focused_corpus = f"{title_low} {alt_low} {filename} {page_url_low} {page_title_low} {h1_low}"
+    general_corpus = f"{focused_corpus} {text_low}"
 
-    if found_make == 'unknown' or found_model == 'unknown':
+    # Step B1: Detect Make explicitly from focused context -> dealer slug -> surrounding text
+    if found_make == 'unknown':
+        # 1) Explicit make word in focused corpus (title/alt/filename/page_url)
+        best_pos = 10**9
         for mk, data in AUTO_TAXONOMY.items():
-            make_matched = any(alias in general_corpus for alias in [mk.lower()] + data['aliases'])
-            if not make_matched and dealer_low:
-                make_matched = any(alias in dealer_low for alias in [mk.lower()] + data['aliases'])
-
-            # Look for models
-            for can_model, aliases in data['models']:
-                # Search focused first
-                if any(re.search(rf'\b{re.escape(a)}\b', focused_corpus) for a in aliases):
+            for al in [mk.lower()] + data['aliases']:
+                if len(al) <= 2 and al not in ('vw', 'mb'):
+                    continue
+                m = re.search(rf'\b{re.escape(al)}\b', focused_corpus)
+                if m and m.start() < best_pos:
+                    best_pos = m.start()
                     found_make = mk
-                    found_model = can_model
-                    break
-                # Search general corpus
-                elif any(re.search(rf'\b{re.escape(a)}\b', general_corpus) for a in aliases):
-                    found_make = mk
-                    found_model = can_model
+
+    # Determine dealership brand(s) from dealer_id / image domain slug (e.g. "volvocarswesleychapelvcna" -> Volvo)
+    dealer_makes = []
+    if dealer_corpus:
+        for mk, data in AUTO_TAXONOMY.items():
+            for al in [mk.lower()] + data['aliases']:
+                if len(al) >= 3 and al in dealer_corpus:
+                    if mk not in dealer_makes:
+                        dealer_makes.append(mk)
                     break
 
+    if found_make == 'unknown' and len(dealer_makes) == 1:
+        found_make = dealer_makes[0]
+
+    if found_make == 'unknown':
+        # Check explicit make word in surrounding text (prioritizing dealer_makes if multiple)
+        candidates = dealer_makes if dealer_makes else list(AUTO_TAXONOMY.keys())
+        for mk in candidates:
+            if any(alias_in_text(al, text_low) for al in [mk.lower()] + AUTO_TAXONOMY[mk]['aliases'] if len(al) >= 3):
+                found_make = mk
+                break
+        if found_make == 'unknown' and dealer_makes:
+            found_make = dealer_makes[0]
+
+    # Step B2: Search Models ONLY within compatible make(s), checking focused_corpus across ALL models BEFORE text_low!
+    if found_model == 'unknown':
+        if found_make != 'unknown':
+            allowed_makes = [found_make]
+            for grp in SISTER_BRAND_GROUPS:
+                if found_make in grp:
+                    for smk in dealer_makes:
+                        if smk in grp and smk not in allowed_makes:
+                            allowed_makes.append(smk)
+        else:
+            allowed_makes = list(AUTO_TAXONOMY.keys())
+
+        # Pass 1: Search focused_corpus (section_title, alt_text, filename, page_url)
+        for mk in allowed_makes:
+            for can_model, aliases in AUTO_TAXONOMY[mk]['models']:
+                for a in sorted(aliases, key=len, reverse=True):
+                    is_ambig = a in AMBIGUOUS_MODEL_ALIASES
+                    if is_ambig and found_make == 'unknown':
+                        continue
+                    if alias_in_text(a, focused_corpus, strict_hyphen_guard=is_ambig):
+                        found_make = mk
+                        found_model = can_model
+                        break
+                if found_model != 'unknown':
+                    break
             if found_model != 'unknown':
                 break
-            elif make_matched and found_make == 'unknown':
-                found_make = mk
 
-    # 4. Category Scoring (Prioritizing Lifestyle & Service)
+        # Pass 2: Search surrounding text ONLY if model not yet found in focused_corpus
+        if found_model == 'unknown':
+            for mk in allowed_makes:
+                for can_model, aliases in AUTO_TAXONOMY[mk]['models']:
+                    for a in sorted(aliases, key=len, reverse=True):
+                        is_ambig = a in AMBIGUOUS_MODEL_ALIASES
+                        if is_ambig and mk != found_make:
+                            continue
+                        if a in ('1500', '2500', '3500', '300') and not alias_in_text(f"{mk.lower()} {a}", text_low):
+                            continue
+                        if alias_in_text(a, text_low, strict_hyphen_guard=True):
+                            found_make = mk
+                            found_model = can_model
+                            break
+                    if found_model != 'unknown':
+                        break
+                if found_model != 'unknown':
+                    break
+
+    # 4. Category Scoring (Prioritizing Lifestyle, Service & DBCreative Shot Codes)
     scores = {cat: 0 for cat in CATEGORY_RULES}
     
-    # Strong image URL hints
+    # Strong image URL hints (including DBCreative shot suffixes -I01, -E01, -L01, -D01)
     if '_lifestyle' in url_low or '-lifestyle-' in url_low or 'lifestyle' in filename:
         scores['lifestyle'] += 15
     if '_fixed ops' in url_low or '/service/' in url_low or '-service-' in url_low or 'service.' in filename or 'parts.' in filename:
         scores['service'] += 15
+    if re.search(r'-i0\d\b|/interior/', url_low):
+        scores['interior'] += 12
+    if re.search(r'-e0\d\b|/exterior/', url_low):
+        scores['exterior'] += 8
+    if re.search(r'-d0\d\b|/detail/', url_low):
+        scores['technology'] += 6
 
     for cat, kws in CATEGORY_RULES.items():
         for kw in kws:
@@ -622,12 +794,12 @@ def run_reclassification(db_path=None):
             dealer_id=asset['dealer_id'] or ''
         )
 
-        # Fallback to existing make/model if previous had valid data and new is unknown
-        final_make = make if make != 'unknown' else (asset['make'] or 'unknown')
-        final_model = model if model != 'unknown' else (asset['model'] or 'unknown')
+        # Trust clean hierarchy directly so stale cross-brand hallucinations (e.g. "cutting-edge" -> Ford Edge) are purged!
+        final_make = make
+        final_model = model
         final_year = year if year else (asset['year'] or '')
         final_condition = condition if condition != 'general' else (asset['condition'] or 'general')
-        final_category = category if category != 'general' else (asset['category'] or 'general')
+        final_category = category
 
         # Track stats
         if final_make != 'unknown': stats_after['makes'] += 1
