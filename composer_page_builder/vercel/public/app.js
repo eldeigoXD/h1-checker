@@ -204,6 +204,16 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function formatSourceBadge(src) {
+  if (src === 'dbcreative') {
+    return '<span style="position:absolute;top:5px;left:5px;background:rgba(16,185,129,0.92);color:#fff;font-size:0.62rem;font-weight:700;padding:0.08rem 0.34rem;border-radius:4px;">DBCreative</span>';
+  }
+  if (src === 'jellybean') {
+    return '<span style="position:absolute;top:5px;left:5px;background:rgba(245,158,11,0.9);color:#111827;font-size:0.62rem;font-weight:700;padding:0.08rem 0.34rem;border-radius:4px;">Jellybean</span>';
+  }
+  return '<span style="position:absolute;top:5px;left:5px;background:rgba(59,130,246,0.88);color:#fff;font-size:0.62rem;font-weight:700;padding:0.08rem 0.34rem;border-radius:4px;">ID</span>';
+}
+
 function renderSeoBlocks(blocks) {
   const panel = $('seo-blocks-panel');
   const list = $('seo-blocks-list');
@@ -248,8 +258,10 @@ function renderSeoBlocks(blocks) {
       if (sel && sel.url) {
         const curAltIdx = Math.max(0, alts.findIndex(a => a.url === sel.url));
         const label = [sel.year, sel.make, sel.model || sel.category].filter(Boolean).join(' ');
+        imgBox.style.position = 'relative';
         imgBox.innerHTML = `
-          <img src="${escapeHtml(sel.url)}" alt="${escapeHtml(label)}" loading="lazy" title="${escapeHtml(sel.section_title || label)} • Tags imagen: ${escapeHtml((sel.image_tags || []).join(', '))}" />
+          ${formatSourceBadge(sel.source)}
+          <img src="${escapeHtml(sel.url)}" alt="${escapeHtml(label)}" loading="lazy" title="${escapeHtml(sel.section_title || label)} • Fuente: ${escapeHtml(sel.source || 'id')} • Tags imagen: ${escapeHtml((sel.image_tags || []).join(', '))}" />
           <div class="seo-block-img-caption" title="${escapeHtml(label)} (${escapeHtml(sel.category || '')})">${escapeHtml(label)}</div>
         `;
         if (alts.length > 1) {
@@ -302,8 +314,9 @@ function renderImagesGrid(imgs) {
     const isSel = selectedImageUrls.has(img.url);
     const card = document.createElement('div');
     card.className = `img-card ${isSel ? 'selected' : ''}`;
-    card.title = `${img.year} ${img.make} ${img.model} (${img.category})`;
+    card.title = `${img.year} ${img.make} ${img.model} (${img.category} · ${img.source || 'id'})`;
     card.innerHTML = `
+      ${formatSourceBadge(img.source)}
       ${isSel ? '<span class="img-check">✓</span>' : ''}
       <img src="${img.url}" alt="${img.make} ${img.model}" loading="lazy" />
       <div class="img-meta">${[img.year, img.make, img.model || img.category].filter(Boolean).join(' ')}</div>

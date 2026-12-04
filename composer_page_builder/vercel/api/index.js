@@ -115,6 +115,20 @@ function normalizeModelCompare(md) {
     .trim();
 }
 
+function getImageSourceTier(item) {
+  if (item && item.src) return item.src;
+  const u = String(item?.u || '').toLowerCase();
+  const base = u.split('?')[0];
+  if (u.includes('ddc/vehicles/') || u.includes('/perspective/') || u.includes('jellybean') || u.includes('evox') || u.includes('izmo') || u.includes('220th_sm_')) {
+    return 'jellybean';
+  }
+  if (u.includes('dbcreative')) {
+    return base.endsWith('.png') ? 'jellybean' : 'dbcreative';
+  }
+  if (base.endsWith('.png')) return 'jellybean';
+  return 'id';
+}
+
 function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = [], limit = 12 }) {
   if (!imageBank.length) return [];
   const mkLow = (make || '').toLowerCase();
@@ -125,7 +139,9 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
   const bsLow = (bodyStyle || '').toLowerCase();
   const fuelsLow = fuelTypes.map(f => f.toLowerCase());
 
-  const scored = [];
+  const normalScored = [];
+  const jellyScored = [];
+
   for (const item of imageBank) {
     let score = 0;
     const iMk = (item.mk || '').toLowerCase();
@@ -133,15 +149,32 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
     const iY = String(item.y || '');
     const iC = (item.c || '').toLowerCase();
     const iU = (item.u || '').toLowerCase();
+    const src = getImageSourceTier(item);
 
     if (mkLow && iMk === mkLow) score += 40;
     else if (mkLow && iMk !== mkLow) continue;
 
+    // Skip service-center / oil-change stock photos in main vehicle gallery
+    if ((item.cat || '').toLowerCase() === 'service') continue;
+
+    let modelMatched = false;
     if (mdLow) {
-      if (iMd === mdLow || (mdBase && iMd === mdBase)) score += 60;
-      else if (iMd && (iMd.includes(mdLow) || mdLow.includes(iMd))) score += 45;
-      else if (isSiblingModelFamily(mdLow, iMd)) score += 32;
-      else if (mdBase && (iU.includes(mdBase.replace(/\s+/g, '')) || iU.includes(mdBase.replace(/\s+/g, '-')))) score += 35;
+      if (iMd === mdLow || (mdBase && iMd === mdBase)) {
+        score += 140;
+        modelMatched = true;
+      } else if (iMd && (iMd.includes(mdLow) || mdLow.includes(iMd))) {
+        score += 110;
+        modelMatched = true;
+      } else if (isSiblingModelFamily(mdLow, iMd)) {
+        score += 45;
+        modelMatched = true;
+      } else if (mdBase && (iU.includes(mdBase.replace(/\s+/g, '')) || iU.includes(mdBase.replace(/\s+/g, '-')))) {
+        score += 90;
+        modelMatched = true;
+      } else {
+        // When a specific model is requested, do NOT pollute the gallery with unrelated models (e.g. Explorer/Escape for F-350)
+        continue;
+      }
     }
 
     if (fuelsLow.includes('hybrid') && (iU.includes('hybrid') || iMd.includes('hybrid') || iMd.includes('prius') || iMd.includes('rav4') || iMd.includes('camry') || iMd.includes('sienna'))) {
@@ -154,8 +187,9 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
       score += 20;
     }
 
-    if (yrStr && iY === yrStr) score += 20;
-    if (condLow && condLow !== 'general' && iC === condLow) score += 10;
+    if (yrStr && iY === yrStr) score += 16;
+    else if (iY === '2026' || iY === '2027') score += 8;
+    if (condLow && condLow !== 'general' && iC === condLow) score += 8;
     if (bsLow && iU.includes(bsLow)) score += 8;
 
     if (!mkLow && !mdLow) {
@@ -165,21 +199,38 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
       else score += 5;
     }
 
-    if (score >= 40 || (!mkLow && score >= 15)) {
-      scored.push({
+    // Strict Source Priority: 1) dbcreative (+120), 2) id normal (+40), 3) jellybean (separate fallback bucket!)
+    if (src === 'dbcreative') score += 120;
+    else if (src === 'id') score += 40;
+
+    if (score >= 40 || (!mkLow && score >= 15) || modelMatched) {
+      const entry = {
         url: item.u,
         year: item.y || '',
         make: item.mk || '',
         model: item.md || '',
         condition: item.c || 'general',
         category: item.cat || 'general',
+        source: src,
         score
-      });
+      };
+      if (src === 'jellybean') jellyScored.push(entry);
+      else normalScored.push(entry);
     }
   }
 
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, limit);
+  normalScored.sort((a, b) => b.score - a.score);
+  jellyScored.sort((a, b) => b.score - a.score);
+
+  // ONLY use jellybeans if normal images (dbcreative + ID) are not enough (strictly last resort!)
+  if (normalScored.length >= limit) {
+    return normalScored.slice(0, limit);
+  }
+  if (normalScored.length >= 4) {
+    // We already have enough clean normal photos — don't mix jellybeans in!
+    return normalScored;
+  }
+  return [...normalScored, ...jellyScored].slice(0, limit);
 }
 
 // ---------------------------------------------------------------------------
@@ -369,7 +420,8 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
   const tag3Low = (tag3 || '').toLowerCase();
   const wantsService = tag1Low === 'service' || tag3Low === 'service';
 
-  const candidates = [];
+  const normalCandidates = [];
+  const jellyCandidates = [];
 
   for (const item of imageBank) {
     const iMk = (item.mk || '').toLowerCase();
@@ -383,20 +435,21 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
     const iTags = Array.isArray(item.t) ? item.t.map(x => String(x).toLowerCase()) : [];
     const tagPool = new Set([iCat, ...iTags]);
     if (iMd) tagPool.add(iMd);
+    const src = getImageSourceTier(item);
 
     // Check which of the 3 block tags match this image
     const matchedTags = [];
     let score = 0;
 
-    // 1. Model / Vehicle Tag Evaluation
+    // 1. Model / Vehicle Tag Evaluation (exact model strongly preferred over sibling family)
     let modelTier = 'brand_general';
     if (mdLow) {
       if (iMd === mdLow || (vehTagLow && iTags.includes(vehTagLow))) {
-        score += 55;
+        score += 110;
         modelTier = 'exact_model';
         matchedTags.push(vehicleTag);
       } else if (isSiblingModelFamily(mdLow, iMd)) {
-        score += 38;
+        score += 55;
         modelTier = 'sibling_family';
         matchedTags.push(vehicleTag);
       } else if (!iMd) {
@@ -408,7 +461,7 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
         score += 18;
         modelTier = 'same_body_style';
       } else {
-        // Different unrelated model of same make (e.g. Escape/Mustang when F-350 requested) -> skip!
+        // Different unrelated model of same make (e.g. Escape/Explorer/Mustang when F-350 requested) -> skip!
         continue;
       }
     } else if (mkLow && iMk === mkLow) {
@@ -449,9 +502,13 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
     // Minimum Selection Criterion: MUST match at least 1 of the 3 representative tags!
     if (matchedTags.length === 0) continue;
 
-    // Bonus when BOTH a vehicle tag AND at least one semantic concept tag match!
+    // Bonus when at least one semantic concept tag matches!
     const hasThemeMatch = matchedTags.includes(tag1) || matchedTags.includes(tag3);
     if (hasThemeMatch) score += 20;
+
+    // Strict Source Priority: 1) dbcreative (+110), 2) id normal (+45), 3) jellybean (separate fallback bucket!)
+    if (src === 'dbcreative') score += 110;
+    else if (src === 'id') score += 45;
 
     // Year bonus
     const iY = String(item.y || '');
@@ -460,29 +517,39 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
 
     // Strongly prefer images not yet used in another block on the same page
     const alreadyUsed = usedUrls.has(item.u);
-    if (alreadyUsed) score -= 200;
+    if (alreadyUsed) score -= 400;
 
-    candidates.push({
+    const entry = {
       url: item.u,
       year: item.y || '',
       make: item.mk || '',
       model: item.md || '',
       category: item.cat || 'general',
+      source: src,
       section_title: item.st || '',
       image_tags: iTags,
       matched_tags: matchedTags,
       model_tier: modelTier,
       already_used: alreadyUsed,
       score
-    });
+    };
+    if (src === 'jellybean') jellyCandidates.push(entry);
+    else normalCandidates.push(entry);
   }
 
-  candidates.sort((a, b) => b.score - a.score);
-  const selected = candidates.find(c => !c.already_used) || candidates[0] || null;
+  normalCandidates.sort((a, b) => b.score - a.score);
+  jellyCandidates.sort((a, b) => b.score - a.score);
+
+  // Strict Priority: Pick unused normal (dbcreative > id) FIRST. Only touch jellybean if ZERO unused normal photos exist!
+  const unusedNormal = normalCandidates.filter(c => !c.already_used);
+  const unusedJelly = jellyCandidates.filter(c => !c.already_used);
+  const selected = unusedNormal[0] || unusedJelly[0] || normalCandidates[0] || jellyCandidates[0] || null;
   if (selected && selected.url) {
     usedUrls.add(selected.url);
   }
-  const alternatives = candidates.filter(c => !c.already_used || (selected && c.url === selected.url)).slice(0, 6);
+
+  const altPool = unusedNormal.length > 0 ? unusedNormal : [...unusedNormal, ...unusedJelly];
+  const alternatives = altPool.slice(0, 6);
 
   return {
     selected,

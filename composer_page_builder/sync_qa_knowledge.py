@@ -190,6 +190,38 @@ def extract_image_semantic_tags(mk: str, md: str, cat: str, url: str, sec_title:
     return tags[:9]
 
 
+def classify_image_source(url: str, surr_txt: str = "", sec_title: str = "") -> str:
+    """
+    Classifies each image into 3 strict quality/origin tiers:
+      1. 'dbcreative' : Official Dealer.com DBCreative editorial photography (.jpg/.jpeg/.webp, NOT studio cutout -S01.png)
+      2. 'id'         : Standard hashed dealer photo (pictures.dealer.com/.../*.jpg/.jpeg/.webp or full-res webdamdb .jpg)
+      3. 'jellybean'  : Studio cutouts / transparent PNGs / ddc/vehicles perspective renders / 'illustration purposes only'
+    """
+    u_low = (url or "").strip().lower()
+    base_url = u_low.split("?")[0]
+    txt_low = f"{surr_txt or ''} {sec_title or ''}".lower()
+
+    # Explicit jellybean / studio cutout signals
+    if "ddc/vehicles/" in u_low or "/perspective/" in u_low:
+        return "jellybean"
+    if any(k in u_low for k in ("jellybean", "evox", "izmo", "cutout", "transparent", "220th_sm_")):
+        return "jellybean"
+    if "illustration purposes only" in txt_low:
+        return "jellybean"
+
+    # DBCreative: editorial JPG/WEBP = Tier 1 ('dbcreative'), whereas -S01.png studio cutouts = 'jellybean'
+    if "dbcreative" in u_low:
+        if base_url.endswith(".png") or re.search(r"-s0?\d+\.(?:png|webp)$", base_url):
+            return "jellybean"
+        return "dbcreative"
+
+    # Non-DBCreative PNGs on pictures.dealer.com / webdamdb are overwhelmingly transparent jellybeans/trim cutouts
+    if base_url.endswith(".png"):
+        return "jellybean"
+
+    return "id"
+
+
 def export_image_bank_snapshot() -> tuple[int, dict]:
     model_to_makes = {}
     if not IMAGE_BANK_DB.exists():
@@ -206,6 +238,7 @@ def export_image_bank_snapshot() -> tuple[int, dict]:
     conn.close()
 
     out = []
+    src_counts = {"dbcreative": 0, "id": 0, "jellybean": 0}
     for y, mk, md, cond, cat, url, _cnt, sec_title, alt_txt, surr_txt in rows:
         mk_c = (mk or "").strip()
         md_c = "" if (md or "").strip().lower() == "unknown" else (md or "").strip()
@@ -213,12 +246,15 @@ def export_image_bank_snapshot() -> tuple[int, dict]:
         if mk_c and md_c:
             model_to_makes.setdefault(md_c.lower(), set()).add(mk_c)
         sem_tags = extract_image_semantic_tags(mk_c, md_c, cat_c, url, sec_title, alt_txt, surr_txt)
+        img_src = classify_image_source(url, surr_txt, sec_title)
+        src_counts[img_src] = src_counts.get(img_src, 0) + 1
         entry = {
             "y": (y or "").strip(),
             "mk": mk_c,
             "md": md_c,
             "c": (cond or "general").strip().lower(),
             "cat": cat_c,
+            "src": img_src,
             "t": sem_tags,
             "u": url.strip()
         }
@@ -228,6 +264,7 @@ def export_image_bank_snapshot() -> tuple[int, dict]:
         out.append(entry)
     dest = OUT_DIR / "image_bank_snapshot.json"
     dest.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
+    print(f"     Sources -> dbcreative: {src_counts['dbcreative']} | id (normal): {src_counts['id']} | jellybean: {src_counts['jellybean']}")
     return len(out), {k: sorted(v) for k, v in model_to_makes.items()}
 
 

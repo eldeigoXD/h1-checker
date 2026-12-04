@@ -67,7 +67,7 @@ AUTO_TAXONOMY = {
             ('Trax', ['trax']),
             ('Malibu', ['malibu']),
             ('Express', ['express 2500', 'express 3500', 'express cargo', 'chevy express', 'chevrolet express']),
-            ('Bolt EV', ['bolt ev', 'bolt euv']),
+            ('Bolt EV', ['bolt ev', 'bolt euv', 'chevrolet bolt', 'bolt']),
         ]
     },
     'GMC': {
@@ -561,16 +561,27 @@ def classify_metadata(image_url, surrounding_text="", alt_text="", section_title
             return bool(re.search(rf'(?<![a-z0-9\-]){re.escape(alias_str)}(?![a-z0-9\-])', corpus_str))
         return bool(re.search(rf'\b{re.escape(alias_str)}\b', corpus_str))
 
-    # Priority A: Check direct dealer.com dbcreative taxonomy path
-    # e.g. Automotive Brands/GMC/2023/Terrain/SLT/
-    dbcreative_m = re.search(r'Automotive(?:\s|%20)+Brands/([^/]+)/(?:(\d{4})/)?([^/]+)', url_str, re.I)
-    if dbcreative_m:
+    # Priority A: Check direct dealer.com dbcreative OR ddc/vehicles taxonomy path (100% ground truth!)
+    # e.g. Automotive Brands/GMC/2023/Terrain/SLT/ or ddc/vehicles/2027/Ford/F-350 Chassis/
+    dbcreative_m = re.search(r'(?:Automotive(?:\s|%20)+Brands|ddc/vehicles(?:/\d{4})?)/([^/]+)/(?:(\d{4})/)?([^/]+)', url_str, re.I)
+    ddc_veh_m = re.search(r'ddc/vehicles/(\d{4})/([^/]+)/([^/]+)', url_str, re.I)
+    if ddc_veh_m:
+        if not year:
+            year = ddc_veh_m.group(1)
+        brand_raw = ddc_veh_m.group(2).replace('%20', ' ').strip()
+        model_candidate = ddc_veh_m.group(3).replace('%20', ' ').strip()
+    elif dbcreative_m:
         brand_raw = dbcreative_m.group(1).replace('%20', ' ').strip()
+        model_candidate = dbcreative_m.group(3).replace('%20', ' ').strip()
+    else:
+        brand_raw = ''
+        model_candidate = ''
+
+    if brand_raw:
         for mk, data in AUTO_TAXONOMY.items():
             if brand_raw.lower() in [mk.lower()] + data['aliases']:
                 found_make = mk
                 break
-        model_candidate = dbcreative_m.group(3).replace('%20', ' ').strip()
         if model_candidate and not model_candidate.startswith('_'):
             mc_low = model_candidate.lower()
             search_makes = [found_make] if found_make != 'unknown' else list(AUTO_TAXONOMY.keys())
@@ -649,21 +660,46 @@ def classify_metadata(image_url, surrounding_text="", alt_text="", section_title
         else:
             allowed_makes = list(AUTO_TAXONOMY.keys())
 
+        # Pass 0 (Dedicated Single-Model Page URL Guard):
+        # If page_url explicitly targets ONE specific model (e.g. "/new-Ford/explorer-malvern-ar.htm")
+        # and is NOT a multi-model hub / lineup / comparison / specials page, trust page_url over copy-pasted alt text!
+        is_generic_hub_url = bool(re.search(
+            r'(?:model-hub|lineup|specials|vs-|comparison|trucks\.htm|suvs\.htm|sedans\.htm|inventory/index|chassis-cab-trucks)',
+            page_url_low
+        ))
+        if page_url_low and not is_generic_hub_url:
+            page_slug_norm = re.sub(r'[-_/]+', ' ', page_url_low.split('?')[0])
+            url_models = []
+            for mk in allowed_makes:
+                for can_model, aliases in AUTO_TAXONOMY[mk]['models']:
+                    for a in sorted(aliases, key=len, reverse=True):
+                        is_ambig = a in AMBIGUOUS_MODEL_ALIASES
+                        if is_ambig and found_make == 'unknown':
+                            continue
+                        if alias_in_text(a, page_slug_norm, strict_hyphen_guard=is_ambig):
+                            url_models.append((mk, can_model))
+                            break
+            # Only lock onto page_url model when page_url names exactly ONE model (unambiguous dedicated model page!)
+            unique_url_models = list(dict.fromkeys(url_models))
+            if len(unique_url_models) == 1:
+                found_make, found_model = unique_url_models[0]
+
         # Pass 1: Search focused_corpus (section_title, alt_text, filename, page_url)
-        for mk in allowed_makes:
-            for can_model, aliases in AUTO_TAXONOMY[mk]['models']:
-                for a in sorted(aliases, key=len, reverse=True):
-                    is_ambig = a in AMBIGUOUS_MODEL_ALIASES
-                    if is_ambig and found_make == 'unknown':
-                        continue
-                    if alias_in_text(a, focused_corpus, strict_hyphen_guard=is_ambig):
-                        found_make = mk
-                        found_model = can_model
+        if found_model == 'unknown':
+            for mk in allowed_makes:
+                for can_model, aliases in AUTO_TAXONOMY[mk]['models']:
+                    for a in sorted(aliases, key=len, reverse=True):
+                        is_ambig = a in AMBIGUOUS_MODEL_ALIASES
+                        if is_ambig and found_make == 'unknown':
+                            continue
+                        if alias_in_text(a, focused_corpus, strict_hyphen_guard=is_ambig):
+                            found_make = mk
+                            found_model = can_model
+                            break
+                    if found_model != 'unknown':
                         break
                 if found_model != 'unknown':
                     break
-            if found_model != 'unknown':
-                break
 
         # Pass 2: Search surrounding text ONLY if model not yet found in focused_corpus
         if found_model == 'unknown':
