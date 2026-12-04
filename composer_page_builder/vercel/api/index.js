@@ -160,11 +160,11 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
     let isExactModel = false;
     if (mdLow) {
       // STRICT MODEL LOCK: When a specific model is requested (e.g. F-350), ONLY accept that exact model!
-      // Never substitute a different model (e.g. F-250 for F-350) just because it has dbcreative photos!
+      // Never match generic "Super Duty" or a different model (e.g. F-250 for F-350)!
       if (
         iMd === mdLow ||
         (mdBase && iMd === mdBase) ||
-        (iMd && (iMd.includes(mdLow) || mdLow.includes(iMd))) ||
+        (iMd && iMd.includes(mdLow)) ||
         (mdBase && (iU.includes(mdBase.replace(/\s+/g, '')) || iU.includes(mdBase.replace(/\s+/g, '-'))))
       ) {
         score += 100;
@@ -448,12 +448,12 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
       const exactMatch = (
         iMd === mdLow ||
         (mdBase && iMd === mdBase) ||
-        (iMd && (iMd.includes(mdLow) || mdLow.includes(iMd))) ||
+        (iMd && iMd.includes(mdLow)) ||
         (vehTagLow && iTags.includes(vehTagLow)) ||
         (mdBase && (iU.includes(mdBase.replace(/\s+/g, '')) || iU.includes(mdBase.replace(/\s+/g, '-'))))
       );
       if (!exactMatch) {
-        // Strictly reject other models (e.g. F-250 when F-350 is requested)!
+        // Strictly reject other models (e.g. F-250 or generic Super Duty when F-350 is requested)!
         continue;
       }
       score += 100;
