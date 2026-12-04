@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DDC Composer Page Builder | Automated Landing Page Creator</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Background Glow Accents -->
+  <div class="glow-bg top-left"></div>
+  <div class="glow-bg bottom-right"></div>
+
+  <div class="app-layout">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="brand-badge">
+          <span class="brand-icon">⚡</span>
+          <div>
+            <h1 class="brand-title">DDC Composer Page Builder</h1>
+            <p class="brand-sub">Autonomous Page Assembler &bull; Cox Automotive DDC CMS</p>
+          </div>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="browser-status-card" id="browser-status-card">
+          <div class="status-indicator">
+            <span class="status-pulse" id="browser-status-dot"></span>
+            <span class="status-label" id="browser-status-text">Checking Helium/Chrome (9222)...</span>
+          </div>
+          <button class="btn-refresh" id="btn-refresh-status" title="Recheck connection">&#x21bb;</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="main-grid">
+      <!-- Left Column: Input and Parsing -->
+      <section class="grid-col left-col">
+        <!-- Ticket Raw Input Card -->
+        <div class="card glass-card">
+          <div class="card-header">
+            <div class="card-title">
+              <span class="card-icon">📋</span>
+              <span>1. Datos del Ticket / Caso</span>
+            </div>
+            <div class="badge-tag" id="source-badge">Esperando entrada</div>
+          </div>
+          <div class="card-body">
+            <p class="field-hint">Pega el texto del deliverable, fila de Smartsheet o el JSON grabado de DevTools Recorder:</p>
+            <textarea id="raw-ticket-input" class="textarea-code" placeholder="{\n  &quot;title&quot;: &quot;composer3&quot;,\n  &quot;steps&quot;: [...]\n}\n-- o pega --\nTitle: Used Ford SUVs for Sale\nPath: /used-inventory/used-suv-miami-fl.htm\nSEO Content: &lt;h3&gt;Explore Used SUVs&lt;/h3&gt;&lt;p&gt;...&lt;/p&gt;"></textarea>
+            
+            <div class="btn-toolbar">
+              <button class="btn btn-outline" id="btn-load-sample">Cargar Ejemplo Grabado</button>
+              <button class="btn btn-primary" id="btn-parse-ticket">
+                <span>⚡</span> Procesar y Extraer
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Extraction Preview Card -->
+        <div class="card glass-card">
+          <div class="card-header">
+            <div class="card-title">
+              <span class="card-icon">🎯</span>
+              <span>2. Especificación de la Página</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="form-group flex-2">
+                <label for="field-title">Page Title (H1)</label>
+                <input type="text" id="field-title" class="input-text" placeholder="e.g. Diego Test">
+              </div>
+              <div class="form-group flex-1">
+                <label for="field-site-id">Site ID (Dealer)</label>
+                <input type="text" id="field-site-id" class="input-text" placeholder="e.g. palmettofordofmiamiwebfordfd">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="field-path">URL Path Destino</label>
+              <input type="text" id="field-path" class="input-text" placeholder="e.g. /used-inventory/used-suv-miami-fl.htm">
+            </div>
+
+            <div class="form-group">
+              <label for="field-composer-url">Deep Link Composer</label>
+              <input type="text" id="field-composer-url" class="input-text code-font" placeholder="https://...coxautoinc.com/cc-website/.../composer/index?deeplink=...">
+            </div>
+
+            <div class="form-group">
+              <label for="field-seo-content">Contenido SEO (HTML Formateado)</label>
+              <textarea id="field-seo-content" class="textarea-code content-area" placeholder="<h3>Heading</h3><p>Paragraph...</p>"></textarea>
+            </div>
+
+            <div class="checkbox-row">
+              <label class="custom-checkbox">
+                <input type="checkbox" id="cb-html-sitemap" checked>
+                <span class="cb-checkmark"></span>
+                <span>Incluir en HTML Sitemap</span>
+              </label>
+              <label class="custom-checkbox">
+                <input type="checkbox" id="cb-xml-sitemap" checked>
+                <span class="cb-checkmark"></span>
+                <span>Incluir en XML Sitemap</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Automation Engine & Action Center -->
+      <section class="grid-col right-col">
+        <!-- Automation Trigger Card -->
+        <div class="card glass-card hero-action-card">
+          <div class="card-header">
+            <div class="card-title">
+              <span class="card-icon">🚀</span>
+              <span>3. Modos de Ejecución Humana</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="execution-options">
+              <!-- Option A: Direct Browser CDP -->
+              <div class="exec-option active" id="opt-cdp">
+                <div class="exec-option-header">
+                  <span class="exec-radio">&#9679;</span>
+                  <div class="exec-info">
+                    <h4>Navegador Conectado (Helium / Chrome CDP)</h4>
+                    <p>Automatiza los clics humanos directamente en tu navegador abierto en el puerto 9222.</p>
+                  </div>
+                </div>
+                <button class="btn btn-action" id="btn-run-automation">
+                  <span class="btn-icon">⚡</span>
+                  <span>Construir Página en Composer</span>
+                </button>
+              </div>
+
+              <!-- Option B: Chrome Extension -->
+              <div class="exec-option" id="opt-ext">
+                <div class="exec-option-header">
+                  <span class="exec-radio">&#9675;</span>
+                  <div class="exec-info">
+                    <h4>Extensión de Chrome (Side Panel)</h4>
+                    <p>Usa la extensión complementaria incluida en <code>composer_page_builder/extension/</code> con Side Panel.</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Option C: Console Snippet -->
+              <div class="exec-option" id="opt-snippet">
+                <div class="exec-option-header">
+                  <span class="exec-radio">&#9675;</span>
+                  <div class="exec-info">
+                    <h4>Snippet de Consola (1 Clic)</h4>
+                    <p>Copia el código JavaScript autónomo para pegarlo en la consola F12 de Composer.</p>
+                  </div>
+                </div>
+                <button class="btn btn-outline btn-full" id="btn-copy-snippet">
+                  <span>📋</span> Copiar Script para Consola
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real-Time Progress Terminal -->
+        <div class="card glass-card terminal-card">
+          <div class="card-header">
+            <div class="card-title">
+              <span class="card-icon">💻</span>
+              <span>Consola de Ejecución en Vivo</span>
+            </div>
+            <button class="btn-clear" id="btn-clear-logs">Limpiar</button>
+          </div>
+          <div class="terminal-body" id="terminal-body">
+            <div class="terminal-line system-line">[System] Motor de automatización Composer inicializado. Listo para recibir páginas.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/js/builder.js"></script>
+</body>
+</html>

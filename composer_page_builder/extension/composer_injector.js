@@ -1,0 +1,1200 @@
+(async function() {
+    const config = window.__composerBuildConfig;
+    if (!config) {
+        console.error('[ComposerInjector] Missing window.__composerBuildConfig');
+        return;
+    }
+
+    const STEP_DELAY = Number(config.stepDelayMs) || 1500;
+    let currentStep = 0;
+
+    // Floating visual HUD inside Composer so user sees progress directly on the page
+    const updateHud = (text, mode = 'busy') => {
+        try {
+            let hud = document.getElementById('ddc-builder-hud');
+            if (!hud) {
+                hud = document.createElement('div');
+                hud.id = 'ddc-builder-hud';
+                Object.assign(hud.style, {
+                    position: 'fixed',
+                    top: '14px',
+                    right: '14px',
+                    zIndex: '2147483647',
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    color: '#fff',
+                    boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    maxWidth: '380px',
+                    transition: 'all 0.2s ease',
+                    pointerEvents: 'none'
+                });
+                document.body.appendChild(hud);
+            }
+            const colors = {
+                busy: 'rgba(30, 58, 138, 0.95)',
+                success: 'rgba(6, 95, 70, 0.95)',
+                error: 'rgba(153, 27, 27, 0.95)'
+            };
+            hud.style.background = colors[mode] || colors.busy;
+            hud.textContent = text;
+            if (mode === 'success') {
+                setTimeout(() => { if (hud && hud.parentNode) hud.remove(); }, 6000);
+            }
+        } catch (e) {}
+    };
+
+    const highlightEl = (el, color = '#3b82f6') => {
+        try {
+            if (!el || !el.style) return;
+            const prevOutline = el.style.outline;
+            const prevOffset = el.style.outlineOffset;
+            el.style.outline = `3px solid ${color}`;
+            el.style.outlineOffset = '2px';
+            setTimeout(() => {
+                try {
+                    el.style.outline = prevOutline;
+                    el.style.outlineOffset = prevOffset;
+                } catch (e) {}
+            }, 900);
+        } catch (e) {}
+    };
+
+    const sendMsg = (text, level = 'info') => {
+        console.log(`[ComposerInjector] [${level.toUpperCase()}] ${text}`);
+        try {
+            chrome.runtime.sendMessage({ type: 'BUILDER_LOG', text, level });
+        } catch (e) {}
+    };
+
+    const reportStep = (step, status, detail, shortLabel = '') => {
+        currentStep = step;
+        try {
+            chrome.runtime.sendMessage({
+                type: 'BUILDER_STEP',
+                step,
+                status,
+                detail,
+                shortLabel
+            });
+        } catch (e) {}
+        if (status === 'running') {
+            updateHud(`🦎 [Paso ${step}/6] ${shortLabel || detail}`, 'busy');
+        } else if (status === 'error') {
+            updateHud(`❌ [Paso ${step}/6] ${detail}`, 'error');
+        }
+    };
+
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+    const isVisible = (el) => {
+        if (!el || !el.isConnected) return false;
+        try {
+            const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+            const style = win.getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+        } catch (e) {
+            return true;
+        }
+    };
+
+    const isEnabled = (el) => {
+        if (!el) return false;
+        if (el.disabled === true) return false;
+        if (el.getAttribute && el.getAttribute('aria-disabled') === 'true') return false;
+        const cls = (el.className || '').toString().toLowerCase();
+        if (cls.includes('disabled') || cls.includes('x-item-disabled')) return false;
+        return true;
+    };
+
+    // Helper: get main document + accessible same-origin iframe documents
+    const getAllDocs = () => {
+        const docs = [document];
+        const scanFrames = (win, depth = 0) => {
+            if (depth > 3) return;
+            for (let i = 0; i < win.frames.length; i++) {
+                try {
+                    const fDoc = win.frames[i].document;
+                    if (fDoc && !docs.includes(fDoc)) {
+                        docs.push(fDoc);
+                        scanFrames(win.frames[i], depth + 1);
+                    }
+                } catch (e) {}
+            }
+        };
+        scanFrames(window);
+        return docs;
+    };
+
+    // Detect Composer / ExtJS / MUI loading masks or spinners
+    const isComposerBusy = () => {
+        const maskSelectors = [
+            '.x-mask-loading',
+            '.ext-el-mask-msg',
+            '[role="progressbar"]',
+            '.MuiCircularProgress-root',
+            '.ddc-loading-overlay'
+        ];
+        for (const doc of getAllDocs()) {
+            try {
+                for (const sel of maskSelectors) {
+                    const els = doc.querySelectorAll(sel);
+                    for (const el of els) {
+                        if (isVisible(el)) return true;
+                    }
+                }
+            } catch (e) {}
+        }
+        return false;
+    };
+
+    const waitUntilIdle = async (minWaitMs = STEP_DELAY, maxWaitMs = 10000) => {
+        if (minWaitMs > 0) {
+            await sleep(minWaitMs);
+        }
+        const start = Date.now();
+        while (Date.now() - start < maxWaitMs) {
+            if (!isComposerBusy()) {
+                await sleep(300);
+                if (!isComposerBusy()) return;
+            }
+            await sleep(250);
+        }
+        sendMsg('Composer tardó más de lo normal en quitar el indicador de carga (continuando).', 'warn');
+    };
+
+    const queryAcrossDocs = (selector, requireVisible = true) => {
+        for (const doc of getAllDocs()) {
+            try {
+                const els = doc.querySelectorAll(selector);
+                for (const el of els) {
+                    if (!requireVisible || isVisible(el)) {
+                        return { el, doc };
+                    }
+                }
+            } catch (e) {}
+        }
+        return null;
+    };
+
+    /**
+     * Finds the MOST SPECIFIC visible clickable element matching textRegex.
+     * Strictly prioritizes real <BUTTON> elements over wrapper <DIV role="button"> elements!
+     */
+    const findClickableByText = (textRegex, selector = 'button, a, [role="button"], [role="menuitem"], span, div') => {
+        let best = null;
+        let bestScore = Infinity;
+
+        for (const doc of getAllDocs()) {
+            try {
+                const elements = doc.querySelectorAll(selector);
+                for (const el of elements) {
+                    if (!isVisible(el)) continue;
+                    const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (!txt || !textRegex.test(txt)) continue;
+
+                    let clickable = el.closest('button, a, [role="button"], [role="menuitem"]') || el;
+                    // If wrapper is a non-<button> (e.g. <div role="button">) containing a real <button> with matching text, descend into the real <button>!
+                    if (clickable.tagName !== 'BUTTON') {
+                        const innerBtn = clickable.querySelector('button');
+                        if (innerBtn && isVisible(innerBtn) && textRegex.test((innerBtn.innerText || innerBtn.textContent || '').replace(/\s+/g, ' ').trim())) {
+                            clickable = innerBtn;
+                        }
+                    }
+                    if (!isVisible(clickable)) continue;
+
+                    const clickTxt = (clickable.innerText || clickable.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (clickTxt.length > 80) continue;
+
+                    let tagPenalty = 50;
+                    if (clickable.tagName === 'BUTTON') tagPenalty = 0;
+                    else if (clickable.tagName === 'A') tagPenalty = 8;
+                    else if (clickable.getAttribute('role') === 'button') tagPenalty = 25;
+
+                    const score = clickTxt.length + tagPenalty;
+
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = { el: clickable, doc };
+                    }
+                }
+            } catch (e) {}
+        }
+        return best;
+    };
+
+    /**
+     * Inspects an <input> element and returns its semantic label text (from attributes, <label for>, aria-labelledby, or nearby DOM label).
+     */
+    const getInputMeta = (input) => {
+        const doc = input.ownerDocument || document;
+        const id = input.id || '';
+        const name = input.name || '';
+        const ariaLabel = input.getAttribute('aria-label') || '';
+        const ariaLabelledBy = input.getAttribute('aria-labelledby') || '';
+        const placeholder = input.placeholder || '';
+
+        let labelText = '';
+        if (ariaLabelledBy) {
+            const lbl = doc.getElementById(ariaLabelledBy);
+            if (lbl) labelText = (lbl.innerText || lbl.textContent || '').trim();
+        }
+        if (!labelText && id) {
+            try {
+                const lbl = doc.querySelector(`label[for="${CSS.escape(id)}"]`);
+                if (lbl) labelText = (lbl.innerText || lbl.textContent || '').trim();
+            } catch (e) {}
+        }
+        if (!labelText) {
+            // Walk up 1-3 parent containers to find the closest label/caption for this specific input
+            let curr = input.parentElement;
+            for (let depth = 0; depth < 3 && curr; depth++) {
+                // Only inspect containers that hold THIS single text input
+                const textInputsInside = curr.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])');
+                if (textInputsInside.length === 1) {
+                    const lbl = curr.querySelector('label, .MuiInputLabel-root, .MuiFormLabel-root');
+                    if (lbl) {
+                        labelText = (lbl.innerText || lbl.textContent || '').trim();
+                        break;
+                    }
+                    // Fallback: check preceding sibling text
+                    const prev = curr.previousElementSibling;
+                    if (prev) {
+                        const prevTxt = (prev.innerText || prev.textContent || '').trim();
+                        if (prevTxt && prevTxt.length <= 40) {
+                            labelText = prevTxt;
+                            break;
+                        }
+                    }
+                }
+                curr = curr.parentElement;
+            }
+        }
+
+        // Detect language hint (en, es, fr) from id/name/aria/section header
+        const combined = `${id} ${name} ${ariaLabel} ${ariaLabelledBy} ${labelText} ${placeholder}`.toLowerCase();
+        let kind = null;
+        if (/\btitle\b|page\s*title/i.test(combined) && !/\bpath\b|page\s*path/i.test(combined)) {
+            kind = 'title';
+        } else if (/\bpath\b|page\s*path/i.test(combined) && !/\btitle\b|page\s*title/i.test(combined)) {
+            kind = 'path';
+        } else if (labelText.toLowerCase().includes('title')) {
+            kind = 'title';
+        } else if (labelText.toLowerCase().includes('path')) {
+            kind = 'path';
+        }
+
+        let lang = '';
+        if (/en_us|en-us|english/i.test(combined)) lang = 'EN';
+        else if (/es_us|es_es|es-us|spanish|español/i.test(combined)) lang = 'ES';
+        else if (/fr_ca|fr_fr|fr-ca|french|français/i.test(combined)) lang = 'FR';
+
+        return { el: input, kind, lang, labelText, id, name, ariaLabelledBy };
+    };
+
+    /**
+     * Collects ALL visible (Title, Path) input pairs inside the Page Information form.
+     * Supports English-only sites as well as multilingual sites (English + Spanish + French).
+     */
+    const findPageInfoFieldPairs = () => {
+        // Locate the Page Information form container first so we never grab search bars outside the drawer
+        let formRoot = null;
+        const candidates = [
+            '#cmsc-body form',
+            '#cmsc-body',
+            '[role="dialog"] form',
+            '[role="dialog"]',
+            'form'
+        ];
+        for (const sel of candidates) {
+            for (const doc of getAllDocs()) {
+                try {
+                    const els = doc.querySelectorAll(sel);
+                    for (const el of els) {
+                        if (!isVisible(el)) continue;
+                        const txt = (el.innerText || '').toLowerCase();
+                        const textInputs = el.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="submit"]):not([type="button"])');
+                        if (textInputs.length >= 2 && (txt.includes('page title') || txt.includes('page path') || el.querySelector('#title\\.en_US, [aria-labelledby*="title" i]'))) {
+                            formRoot = el;
+                            break;
+                        }
+                    }
+                } catch (e) {}
+                if (formRoot) break;
+            }
+            if (formRoot) break;
+        }
+
+        // Extra fallback: find the "Page Information" header and walk up until its drawer holds >= 2 text inputs
+        if (!formRoot) {
+            for (const doc of getAllDocs()) {
+                try {
+                    const headers = doc.querySelectorAll('h1, h2, h3, h4, div, span, p');
+                    for (const h of headers) {
+                        if (!isVisible(h)) continue;
+                        const t = (h.innerText || '').trim();
+                        if (/^Page Information$/i.test(t)) {
+                            let curr = h.parentElement;
+                            for (let d = 0; d < 6 && curr; d++) {
+                                const textInputs = curr.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="submit"]):not([type="button"])');
+                                if (textInputs.length >= 2) {
+                                    formRoot = curr;
+                                    break;
+                                }
+                                curr = curr.parentElement;
+                            }
+                        }
+                        if (formRoot) break;
+                    }
+                } catch (e) {}
+                if (formRoot) break;
+            }
+        }
+
+        if (!formRoot) return [];
+
+        const rawInputs = Array.from(
+            formRoot.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="submit"]):not([type="button"])')
+        ).filter(isVisible);
+
+        if (rawInputs.length === 0) return [];
+
+        const metas = rawInputs.map(getInputMeta);
+        const titleFields = metas.filter(m => m.kind === 'title');
+        const pathFields = metas.filter(m => m.kind === 'path');
+
+        const pairs = [];
+
+        if (titleFields.length > 0 && pathFields.length > 0) {
+            // Pair each Title input with its matching Path input in DOM order (EN, ES, FR...)
+            const count = Math.max(titleFields.length, pathFields.length);
+            for (let i = 0; i < count; i++) {
+                const t = titleFields[i] || null;
+                const p = pathFields[i] || null;
+                if (t && p && t.el === p.el) continue; // Hard guard: never overwrite Title with Path!
+                const langLabel = (t && t.lang) || (p && p.lang) || (i === 0 ? 'EN' : `Idioma #${i + 1}`);
+                pairs.push({ lang: langLabel, titleEl: t ? t.el : null, pathEl: p ? p.el : null });
+            }
+        } else if (rawInputs.length >= 2 && rawInputs.length % 2 === 0) {
+            // Clean structural fallback ONLY inside Page Information form: alternating [Title, Path] pairs
+            for (let i = 0; i < rawInputs.length; i += 2) {
+                pairs.push({
+                    lang: i === 0 ? 'EN' : `Idioma #${(i / 2) + 1}`,
+                    titleEl: rawInputs[i],
+                    pathEl: rawInputs[i + 1]
+                });
+            }
+        }
+
+        return pairs;
+    };
+
+    // Collect helpful DOM snapshot when a step gets stuck
+    const collectDomDiagnostics = () => {
+        const docs = getAllDocs();
+        const visibleButtons = [];
+        const visibleInputs = [];
+        const modals = [];
+        const sectionItems = [];
+        const contentWidgets = [];
+        const hoverControls = [];
+
+        for (const doc of docs) {
+            try {
+                doc.querySelectorAll('button, a, [role="button"], [role="menuitem"]').forEach(el => {
+                    const txt = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
+                    const aria = el.getAttribute('aria-label') || '';
+                    if ((txt || aria) && isVisible(el) && visibleButtons.length < 45) {
+                        visibleButtons.push({
+                            tag: el.tagName,
+                            id: el.id || undefined,
+                            aria: aria || undefined,
+                            title: el.getAttribute('title') || undefined,
+                            disabled: !isEnabled(el) || undefined,
+                            classes: (el.className || '').toString().slice(0, 60) || undefined,
+                            text: txt.slice(0, 60)
+                        });
+                    }
+                });
+
+                doc.querySelectorAll('[title], [data-qtip], [class*="html" i], [class*="edit-bar" i], [class*="widget-tool" i], [class*="widget-control" i], [class*="overlay" i] a, [class*="overlay" i] button, [class*="overlay" i] div').forEach(el => {
+                    if (!isVisible(el) || hoverControls.length >= 35) return;
+                    const cls = (el.className || '').toString();
+                    const title = el.getAttribute('title') || el.getAttribute('data-qtip') || '';
+                    const txt = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
+                    if (title || /html|edit|gear|pencil|code|source|tool|control/i.test(cls) || /^(html|edit|save|source)$/i.test(txt)) {
+                        hoverControls.push({
+                            tag: el.tagName,
+                            id: el.id || undefined,
+                            title: title || undefined,
+                            aria: el.getAttribute('aria-label') || undefined,
+                            classes: cls.slice(0, 80) || undefined,
+                            text: txt.slice(0, 40) || undefined
+                        });
+                    }
+                });
+
+                doc.querySelectorAll('#cmsc-page-editor-ct .MuiGrid-item, #cmsc-page-editor-ct [class*="Card"], #cmsc-page-editor-ct [role="button"]').forEach(el => {
+                    if (isVisible(el) && sectionItems.length < 25) {
+                        const t = (el.innerText || '').trim().replace(/\s+/g, ' ');
+                        if (t) sectionItems.push({ tag: el.tagName, text: t.slice(0, 70), hasBtn: Boolean(el.querySelector('button')) });
+                    }
+                });
+
+                doc.querySelectorAll('[data-widget-name], .ddc-content').forEach(w => {
+                    if (isVisible(w) && contentWidgets.length < 20) {
+                        const inFooter = Boolean(w.closest('footer, .ddc-footer, [id*="footer" i], [class*="footer" i]'));
+                        const inHeader = Boolean(w.closest('header, .ddc-header, [id*="header" i], [class*="header" i]'));
+                        contentWidgets.push({
+                            widgetName: w.getAttribute('data-widget-name') || undefined,
+                            widgetId: w.getAttribute('data-widget-id') || undefined,
+                            id: w.id || undefined,
+                            inFooter,
+                            inHeader,
+                            textSample: (w.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 50),
+                            classes: (w.className || '').toString().slice(0, 60)
+                        });
+                    }
+                });
+
+                doc.querySelectorAll('input, textarea').forEach(el => {
+                    if (isVisible(el) && visibleInputs.length < 25) {
+                        const meta = getInputMeta(el);
+                        visibleInputs.push({
+                            tag: el.tagName,
+                            type: el.type || undefined,
+                            id: el.id || undefined,
+                            name: el.name || undefined,
+                            aria: el.getAttribute('aria-label') || undefined,
+                            ariaLabelledBy: el.getAttribute('aria-labelledby') || undefined,
+                            detectedLabel: meta.labelText || undefined,
+                            detectedKind: meta.kind || undefined,
+                            value: (el.value || '').slice(0, 60)
+                        });
+                    }
+                });
+
+                doc.querySelectorAll('[role="dialog"], .x-window, .MuiDialog-root, #cmsc-footer, #cmsc-body').forEach(m => {
+                    if (isVisible(m) && modals.length < 10) {
+                        modals.push({
+                            id: m.id || undefined,
+                            className: (m.className || '').toString().slice(0, 80),
+                            textSample: (m.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 140)
+                        });
+                    }
+                });
+            } catch (e) {}
+        }
+
+        return {
+            url: window.location.href,
+            stepDelayMs: STEP_DELAY,
+            composerBusy: isComposerBusy(),
+            docsAccessible: docs.length,
+            totalFrames: window.frames.length,
+            modals,
+            sectionItems,
+            contentWidgets,
+            hoverControls,
+            visibleInputs,
+            visibleButtons
+        };
+    };
+
+    const waitForReady = async (predicate, desc = 'element', { timeout = 15000, interval = 250, requireEnabled = true, stableMs = 450 } = {}) => {
+        const start = Date.now();
+        while (Date.now() - start < timeout) {
+            try {
+                if (!isComposerBusy()) {
+                    const hit = predicate();
+                    if (hit && hit.el && isVisible(hit.el) && (!requireEnabled || isEnabled(hit.el))) {
+                        if (stableMs > 0) await sleep(stableMs);
+                        if (hit.el.isConnected && isVisible(hit.el) && (!requireEnabled || isEnabled(hit.el))) {
+                            return hit;
+                        }
+                    }
+                }
+            } catch (e) {}
+            await sleep(interval);
+        }
+        throw new Error(`Timeout (${timeout / 1000}s) esperando: ${desc}`);
+    };
+
+    const waitForCondition = async (predicate, desc = 'condición', { timeout = 15000, interval = 250, stableMs = 400 } = {}) => {
+        const start = Date.now();
+        while (Date.now() - start < timeout) {
+            try {
+                if (!isComposerBusy()) {
+                    const res = predicate();
+                    if (res && (!Array.isArray(res) || res.length > 0)) {
+                        if (stableMs > 0) await sleep(stableMs);
+                        const res2 = predicate();
+                        if (res2 && (!Array.isArray(res2) || res2.length > 0)) {
+                            return res2;
+                        }
+                    }
+                }
+            } catch (e) {}
+            await sleep(interval);
+        }
+        throw new Error(`Timeout (${timeout / 1000}s) esperando: ${desc}`);
+    };
+
+    const humanClick = async (el, desc = 'element') => {
+        if (!el) throw new Error(`Elemento nulo al hacer clic en: ${desc}`);
+        const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        highlightEl(el, '#f59e0b');
+        await sleep(220);
+
+        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: 10, height: 10 };
+        const clientX = rect.left + rect.width / 2;
+        const clientY = rect.top + rect.height / 2;
+        const mouseOpts = { bubbles: true, cancelable: true, view: win, clientX, clientY, button: 0, buttons: 1 };
+
+        try { el.dispatchEvent(new PointerEvent('pointerdown', { ...mouseOpts, pointerId: 1, pointerType: 'mouse' })); } catch (e) {}
+        el.dispatchEvent(new MouseEvent('mousedown', mouseOpts));
+        try { el.dispatchEvent(new PointerEvent('pointerup', { ...mouseOpts, pointerId: 1, pointerType: 'mouse' })); } catch (e) {}
+        el.dispatchEvent(new MouseEvent('mouseup', mouseOpts));
+        if (typeof el.click === 'function') {
+            el.click();
+        } else {
+            el.dispatchEvent(new MouseEvent('click', mouseOpts));
+        }
+
+        highlightEl(el, '#10b981');
+        const tagDesc = `<${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}>`;
+        sendMsg(`Clic en ${desc} ${tagDesc}`);
+    };
+
+    const setNativeValue = (input, value) => {
+        const win = (input.ownerDocument && input.ownerDocument.defaultView) || window;
+        const prevValue = input.value;
+        const proto = input.tagName === 'TEXTAREA'
+            ? win.HTMLTextAreaElement.prototype
+            : win.HTMLInputElement.prototype;
+        const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+
+        if (nativeSetter) {
+            nativeSetter.call(input, value);
+        } else {
+            input.value = value;
+        }
+
+        // Force React 16+ internal value tracker to see the state change
+        const tracker = input._valueTracker;
+        if (tracker) {
+            tracker.setValue(prevValue === value ? '__reset__' : prevValue);
+        }
+
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    const humanType = async (input, text, desc = 'input') => {
+        if (!input) throw new Error(`Campo nulo al escribir en: ${desc}`);
+        input.scrollIntoView({ block: 'center', inline: 'center' });
+        input.focus();
+        highlightEl(input, '#3b82f6');
+        await sleep(160);
+
+        setNativeValue(input, '');
+        await sleep(120);
+
+        setNativeValue(input, text);
+        input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'a' }));
+        await sleep(150);
+
+        // Blur so React/MUI field validation runs and clears any error / enables submit
+        input.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
+        input.blur();
+
+        highlightEl(input, '#10b981');
+        sendMsg(`Campo ${desc} = "${text}"`);
+        await sleep(250);
+    };
+
+    // Semantic finders (NO ephemeral #ext-genNNN IDs!)
+    const findAddPageBtn = () => {
+        return queryAcrossDocs('[aria-label="Add Page"]') ||
+               findClickableByText(/^Add Page$/i);
+    };
+
+    const findCreateNewPageBtn = () => {
+        return queryAcrossDocs('[aria-label="Add New Page"][role="button"]') ||
+               queryAcrossDocs('button[aria-label="Add New Page"], a[aria-label="Add New Page"]') ||
+               findClickableByText(/^Create New Page$/i, 'button, a, [role="button"]') ||
+               queryAcrossDocs('[aria-label="Add New Page"]') ||
+               findClickableByText(/^Create New Page$/i, 'span, div');
+    };
+
+    try {
+        sendMsg(`🚀 Iniciando en Composer (espera segura: ${STEP_DELAY}ms)...`, 'info');
+
+        // ── PASO 1: Abrir menú "Add Page" ─────────────────────────────
+        if (findCreateNewPageBtn() || findPageInfoFieldPairs().length > 0) {
+            reportStep(1, 'done', 'Modal de nueva página ya estaba abierto.');
+        } else {
+            reportStep(1, 'running', 'Buscando botón "Add Page" en la barra lateral...', 'Abrir "Add Page"');
+            const addPageHit = await waitForReady(findAddPageBtn, 'botón "Add Page"', { timeout: 15000, stableMs: 400 });
+            await humanClick(addPageHit.el, '"Add Page"');
+            sendMsg(`Esperando ${STEP_DELAY}ms a que cargue el modal de Add Page...`, 'info');
+            await waitUntilIdle(STEP_DELAY);
+            reportStep(1, 'done', 'Menú "Add Page" abierto y estabilizado.');
+        }
+
+        // ── PASO 2: Seleccionar "Create New Page" ─────────────────────
+        if (findPageInfoFieldPairs().length > 0) {
+            reportStep(2, 'done', 'Formulario de Page Information ya estaba abierto.');
+        } else {
+            reportStep(2, 'running', 'Esperando botón azul "Create New Page"...', 'Clic "Create New Page"');
+            const createOptHit = await waitForReady(findCreateNewPageBtn, 'botón "Create New Page"', { timeout: 15000, stableMs: 550 });
+            await humanClick(createOptHit.el, '"Create New Page"');
+            sendMsg(`Esperando ${STEP_DELAY}ms a que cargue el formulario Page Information...`, 'info');
+            await waitUntilIdle(STEP_DELAY);
+
+            if (findPageInfoFieldPairs().length === 0) {
+                await sleep(1000);
+                const stillThere = findCreateNewPageBtn();
+                if (findPageInfoFieldPairs().length === 0 && stillThere) {
+                    sendMsg('El botón "Create New Page" sigue visible; reintentando clic...', 'warn');
+                    await humanClick(stillThere.el, '"Create New Page" (reintento)');
+                    await waitUntilIdle(STEP_DELAY);
+                }
+            }
+            reportStep(2, 'done', 'Botón "Create New Page" presionado.');
+        }
+
+        // ── PASO 3: Llenar Title, Path (todos los idiomas) y Sitemaps ──
+        reportStep(3, 'running', 'Detectando campos Page Title y Page Path (EN / ES / FR)...', 'Llenar formulario');
+        const pairs = await waitForCondition(findPageInfoFieldPairs, 'campos Page Title y Page Path', { timeout: 15000, stableMs: 450 });
+        sendMsg(`Se detectaron ${pairs.length} bloque(s) de idioma en el formulario (${pairs.map(p => p.lang).join(', ')}).`, 'info');
+
+        for (let idx = 0; idx < pairs.length; idx++) {
+            const pair = pairs[idx];
+            const tag = pairs.length > 1 ? ` [${pair.lang}]` : '';
+
+            if (pair.titleEl) {
+                await humanType(pair.titleEl, config.title, `Page Title${tag}`);
+                // Give Composer time to run its auto-slug generator so it won't overwrite our Path afterwards
+                await sleep(750);
+            }
+
+            if (pair.pathEl) {
+                if (pair.titleEl && pair.pathEl === pair.titleEl) {
+                    throw new Error(`Protección activada: Path${tag} apuntaba al mismo elemento que Title.`);
+                }
+                await humanType(pair.pathEl, config.path, `Page Path${tag}`);
+                await sleep(300);
+
+                // Double-check Composer did not revert or double-prefix the Path
+                if (pair.pathEl.value !== config.path) {
+                    sendMsg(`Ajustando Path${tag} (tenía "${pair.pathEl.value}") → "${config.path}"`, 'warn');
+                    await humanType(pair.pathEl, config.path, `Page Path${tag} (verificado)`);
+                }
+            }
+        }
+
+        // Sitemaps checkboxes (optional — some sites don't show sitemap checkboxes in this modal)
+        const htmlCbHit = queryAcrossDocs(
+            'input[aria-label*="add-to-html-sitemap" i], div.sitemap-field-container > div.MuiFormGroup-root > div:nth-of-type(1) input[type="checkbox"], div.sitemap-field-container input[type="checkbox"]',
+            false
+        );
+        const xmlCbHit = queryAcrossDocs(
+            'input[aria-label*="add-to-xml-sitemap" i], #xml-sitemap-options-id input[type="checkbox"]',
+            false
+        );
+
+        let smDetails = [];
+        if (!htmlCbHit && !xmlCbHit) {
+            sendMsg('Este sitio no muestra opciones de HTML/XML Sitemap en el modal (omitido).', 'info');
+            smDetails.push('Sin opciones de Sitemap');
+        } else {
+            if (htmlCbHit) {
+                const wantHtml = Boolean(config.addHtmlSitemap);
+                if (htmlCbHit.el.checked !== wantHtml) {
+                    await humanClick(htmlCbHit.el, `Checkbox HTML Sitemap (${wantHtml ? 'marcar' : 'desmarcar'})`);
+                    await sleep(400);
+                }
+                smDetails.push(wantHtml ? 'HTML✓' : 'HTML✗');
+            }
+            if (xmlCbHit) {
+                const wantXml = Boolean(config.addXmlSitemap);
+                if (xmlCbHit.el.checked !== wantXml) {
+                    await humanClick(xmlCbHit.el, `Checkbox XML Sitemap (${wantXml ? 'marcar' : 'desmarcar'})`);
+                    await sleep(400);
+                }
+                smDetails.push(wantXml ? 'XML✓' : 'XML✗');
+            }
+        }
+
+        // Wait for form validation to settle & enable "Create Page"
+        await waitUntilIdle(Math.max(1000, STEP_DELAY * 0.75));
+        reportStep(3, 'done', `${pairs.length} idioma(s) completados (${smDetails.join(', ')})`);
+
+        // ── PASO 4: Clic en "Create Page" ─────────────────────────────
+        reportStep(4, 'running', 'Esperando botón "Create Page" habilitado...', 'Crear página');
+        const submitHit = await waitForReady(() => {
+            return queryAcrossDocs('[aria-label="Create Page"]') ||
+                   findClickableByText(/^Create Page$/i, '#cmsc-footer button, button') ||
+                   queryAcrossDocs('#cmsc-footer > button');
+        }, 'botón "Create Page" habilitado', { timeout: 10000, requireEnabled: true, stableMs: 500 });
+
+        await humanClick(submitHit.el, '"Create Page"');
+        const canvasWait = Math.max(STEP_DELAY * 2.5, 4000);
+        sendMsg(`Página enviada. Esperando ${canvasWait / 1000}s a que cargue el canvas...`, 'info');
+        await waitUntilIdle(canvasWait, 15000);
+        reportStep(4, 'done', 'Página creada y canvas cargado.');
+
+        // ── PASOS 5 Y 6: Sección "Content Centered" y Contenido SEO ───
+        const isHeaderOrCloseBtn = (el) => {
+            if (!el) return true;
+            if (el.closest('[data-testid="cmsc-header"], #cmsc-footer')) return true;
+            const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+            if (aria.includes('close') || aria.includes('back')) return true;
+            if (el.querySelector('[data-testid="CloseIcon"]')) return true;
+            return false;
+        };
+
+        const findSectionAddButton = (exactNameRegex) => {
+            for (const doc of getAllDocs()) {
+                const container = doc.querySelector('#cmsc-page-editor-ct') || doc.body;
+                if (!container) continue;
+
+                // Find the EXACT section card label (e.g. strictly "Content Centered", NOT "Content & CTAs" and NOT "Content Centered Over Background")
+                const textNodes = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6, p, span, div')).filter(el => {
+                    if (!isVisible(el) || el.closest('[data-testid="cmsc-header"], #cmsc-footer')) return false;
+                    const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                    return t.length > 0 && t.length <= 40 && exactNameRegex.test(t);
+                });
+
+                // Prefer leaf / shortest nodes
+                textNodes.sort((a, b) => (a.children ? a.children.length : 0) - (b.children ? b.children.length : 0));
+
+                for (const labelEl of textNodes) {
+                    let curr = labelEl.parentElement;
+                    for (let depth = 0; depth < 6 && curr && curr !== container; depth++) {
+                        // Look STRICTLY for a real <button> labeled "Add" inside this exact card!
+                        const addBtns = Array.from(curr.querySelectorAll('button')).filter(b => {
+                            if (!isVisible(b) || isHeaderOrCloseBtn(b)) return false;
+                            const bt = (b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim();
+                            return /^Add$/i.test(bt);
+                        });
+                        // Must match exactly ONE "Add" button (meaning curr is THIS single card, not the whole list of cards!)
+                        if (addBtns.length === 1) {
+                            return { el: addBtns[0], doc, matchedBy: `Add button for "${(labelEl.innerText || '').trim()}"` };
+                        }
+                        if (addBtns.length > 1) {
+                            // Climbed too high (reached parent of multiple cards)
+                            break;
+                        }
+                        curr = curr.parentElement;
+                    }
+                }
+            }
+            return null;
+        };
+
+        const findSectionSearchInput = () => {
+            return queryAcrossDocs('#cmsc-page-editor-ct input[placeholder*="Search" i]') ||
+                   queryAcrossDocs('input[placeholder="Search All..."]') ||
+                   queryAcrossDocs('#cmsc-page-editor-ct input[type="text"], #cmsc-page-editor-ct input[type="search"]');
+        };
+
+        const findSectionCategory = (catRegex) => {
+            for (const doc of getAllDocs()) {
+                const container = doc.querySelector('#cmsc-page-editor-ct') || doc.body;
+                if (!container) continue;
+                const items = Array.from(container.querySelectorAll('button, [role="button"], [role="tab"], li, div')).filter(el => {
+                    if (!isVisible(el) || isHeaderOrCloseBtn(el)) return false;
+                    const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                    return t.length > 0 && t.length <= 35 && catRegex.test(t);
+                });
+                items.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
+                if (items.length > 0) {
+                    const target = items[0].closest('button, [role="button"], [role="tab"], li') || items[0];
+                    return { el: target, doc };
+                }
+            }
+            return null;
+        };
+
+        const findDoneBtn = () => {
+            return queryAcrossDocs('#cmsc-footer button[aria-label="Done"]') ||
+                   queryAcrossDocs('[aria-label="Done"]') ||
+                   findClickableByText(/^Done$/i, '#cmsc-footer button, #cmsc-page-editor-ct button, button');
+        };
+
+        if (!config.seoContent) {
+            reportStep(5, 'skipped', 'Omitido (no se ingresó SEO Content).');
+            reportStep(6, 'skipped', 'Omitido (no se ingresó SEO Content).');
+        } else {
+            // PASO 5: Add Section -> Buscar "Content Centered" -> clic en su botón "Add" -> Done -> Cerrar ventana
+            reportStep(5, 'running', 'Buscando botón real "+ Add Section" en Page Designer...', 'Clic Add Section');
+            const findAddSectionBtn = () => {
+                for (const doc of getAllDocs()) {
+                    const btns = Array.from(doc.querySelectorAll('#cmsc-footer button, button.MuiButton-root'));
+                    for (const b of btns) {
+                        if (!isVisible(b)) continue;
+                        const t = (b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim();
+                        if (/^\+?\s*Add Section$/i.test(t) || /Add Section/i.test(t)) {
+                            return { el: b, doc };
+                        }
+                    }
+                }
+                return findClickableByText(/^\+?\s*Add Section$/i, 'button');
+            };
+
+            const addSectionHit = await waitForReady(findAddSectionBtn, 'botón real "+ Add Section"', { timeout: 15000, stableMs: 500 });
+            await humanClick(addSectionHit.el, 'botón "+ Add Section"');
+            await waitUntilIdle(STEP_DELAY);
+
+            // Verify Section Library actually opened
+            const isSectionLibraryOpen = () => Boolean(
+                findDoneBtn() ||
+                findSectionSearchInput() ||
+                findSectionAddButton(/^Content\s*Centered$/i)
+            );
+
+            if (!isSectionLibraryOpen()) {
+                await sleep(1000);
+                const retryBtn = findAddSectionBtn();
+                if (!isSectionLibraryOpen() && retryBtn) {
+                    sendMsg('La librería de secciones aún no abre; reintentando clic en <button> Add Section...', 'warn');
+                    await humanClick(retryBtn.el, 'botón "+ Add Section" (reintento)');
+                    await waitUntilIdle(STEP_DELAY);
+                }
+            }
+
+            reportStep(5, 'running', 'Filtrando y buscando tarjeta exacta "Content Centered"...', 'Buscar Content Centered');
+
+            // 1. Check if "Content Centered" card + its "Add" button is already visible
+            let addContentCenteredHit = findSectionAddButton(/^Content\s*Centered$/i);
+
+            // 2. If not visible yet, use the "Search All..." search box in Section Library to bring it right to the top!
+            if (!addContentCenteredHit) {
+                const searchHit = findSectionSearchInput();
+                if (searchHit) {
+                    sendMsg('Escribiendo "Content Centered" en el buscador de Section Library...', 'info');
+                    await humanType(searchHit.el, 'Content Centered', 'Buscador Section Library');
+                    await waitUntilIdle(Math.max(1000, STEP_DELAY * 0.8));
+                    addContentCenteredHit = findSectionAddButton(/^Content\s*Centered$/i);
+                }
+            }
+
+            // 3. If still not visible, click the "Content & CTAs" category on the left and wait
+            if (!addContentCenteredHit) {
+                const contentCat = findSectionCategory(/^Content\s*&\s*CTAs$/i) || findSectionCategory(/^Content$/i);
+                if (contentCat) {
+                    sendMsg('Abriendo categoría "Content & CTAs" en Section Library...', 'info');
+                    await humanClick(contentCat.el, 'Categoría "Content & CTAs"');
+                    await waitUntilIdle(STEP_DELAY);
+                    addContentCenteredHit = findSectionAddButton(/^Content\s*Centered$/i);
+                }
+            }
+
+            // 4. Wait up to 10s for the exact "Add" button of "Content Centered"
+            if (!addContentCenteredHit) {
+                addContentCenteredHit = await waitForReady(
+                    () => findSectionAddButton(/^Content\s*Centered$/i),
+                    'botón "Add" de la sección "Content Centered"',
+                    { timeout: 10000, stableMs: 500 }
+                );
+            }
+
+            sendMsg(`Encontrado: ${addContentCenteredHit.matchedBy}. Haciendo clic en "Add"...`, 'success');
+            await humanClick(addContentCenteredHit.el, 'botón "Add" de "Content Centered"');
+            await waitUntilIdle(STEP_DELAY);
+
+            // Click "Done" in Section Library footer
+            const doneHit = await waitForReady(findDoneBtn, 'botón "Done"', { timeout: 8000, stableMs: 450 }).catch(() => null);
+            if (doneHit) {
+                reportStep(5, 'running', 'Confirmando con botón "Done"...', 'Confirmar Done');
+                await humanClick(doneHit.el, '"Done"');
+                await waitUntilIdle(STEP_DELAY);
+            }
+
+            // Close the Page Designer / Sections drawer
+            const closeDrawerHit = queryAcrossDocs('[data-testid="cmsc-header"] button[aria-label="close"]') ||
+                                   queryAcrossDocs('button[aria-label="close"]');
+            if (closeDrawerHit) {
+                reportStep(5, 'running', 'Cerrando ventana de secciones...', 'Cerrar panel');
+                await humanClick(closeDrawerHit.el, 'Cerrar panel Page Designer');
+                await waitUntilIdle(STEP_DELAY);
+            }
+
+            reportStep(5, 'done', 'Sección "Content Centered" añadida y panel cerrado.');
+
+            // PASO 6: Hover sobre el bloque "Content Centered" ([ Click to Edit ]), clic en ícono HTML, pegar SEO Content y Guardar
+            reportStep(6, 'running', 'Buscando bloque "Content Centered" ([ Click to Edit ]) en el cuerpo de la página...', 'Ubicar Content Centered');
+
+            const isInHeaderOrFooter = (el) => {
+                if (!el) return false;
+                if (el.closest('header, footer, .ddc-header, .ddc-footer, #hd, #ft, .page-hd, .page-ft')) return true;
+                let curr = el;
+                for (let i = 0; i < 8 && curr && curr !== curr.ownerDocument.body; i++) {
+                    const idCls = `${curr.id || ''} ${curr.className || ''} ${curr.getAttribute ? (curr.getAttribute('data-widget-id') || '') : ''}`.toLowerCase();
+                    if (/(?:^|[\s_-])(footer|header|site-footer|site-header|ddc-footer|ddc-header|alert-banner|navigation)(?:$|[\s_-])/.test(idCls)) {
+                        return true;
+                    }
+                    curr = curr.parentElement;
+                }
+                return false;
+            };
+
+            const findNewContentCenteredWidget = () => {
+                // Priority 1: Exact "[ Click to Edit ]" content widget in main body (NOT header/footer)
+                for (const doc of getAllDocs()) {
+                    const candidates = Array.from(doc.querySelectorAll('[data-widget-name*="content" i], .ddc-content, .ddc-wrapper, div, p, span')).filter(el => {
+                        if (!isVisible(el) || isInHeaderOrFooter(el)) return false;
+                        const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                        return /^\[?\s*Click to Edit\s*\]?$/i.test(txt) || (txt.includes('Click to Edit') && txt.length < 60);
+                    });
+                    if (candidates.length > 0) {
+                        // Climb to the enclosing content widget container so hover triggers the full Composer widget toolbar
+                        const leaf = candidates[candidates.length - 1];
+                        const widget = leaf.closest('[data-widget-name], .ddc-content, .ddc-wrapper') || leaf;
+                        return { el: widget, leafEl: leaf, doc, matchedBy: '[ Click to Edit ]' };
+                    }
+                }
+
+                // Priority 2: First visible content-default widget in main body (explicitly excluding header & footer!)
+                for (const doc of getAllDocs()) {
+                    const widgets = Array.from(doc.querySelectorAll('[data-widget-name="content-default"], [data-widget-name*="content-default" i], .ddc-content.content-default')).filter(el => {
+                        return isVisible(el) && !isInHeaderOrFooter(el);
+                    });
+                    if (widgets.length > 0) {
+                        return { el: widgets[0], leafEl: widgets[0], doc, matchedBy: 'content-default (body)' };
+                    }
+                }
+                return null;
+            };
+
+            const hoverElement = async (el) => {
+                const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+                el.scrollIntoView({ block: 'center', inline: 'center' });
+                await sleep(250);
+                const rect = el.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                const rx = rect.right - 20;
+                const ry = rect.top + 15;
+                const moveOpts = (x, y) => ({ bubbles: true, cancelable: true, view: win, clientX: x, clientY: y });
+
+                for (const target of [el, el.parentElement].filter(Boolean)) {
+                    try { target.dispatchEvent(new PointerEvent('pointerover', { ...moveOpts(cx, cy), pointerType: 'mouse' })); } catch (e) {}
+                    try { target.dispatchEvent(new PointerEvent('pointerenter', { ...moveOpts(cx, cy), bubbles: false, pointerType: 'mouse' })); } catch (e) {}
+                    target.dispatchEvent(new MouseEvent('mouseover', moveOpts(cx, cy)));
+                    target.dispatchEvent(new MouseEvent('mouseenter', { ...moveOpts(cx, cy), bubbles: false }));
+                    target.dispatchEvent(new MouseEvent('mousemove', moveOpts(cx, cy)));
+                    target.dispatchEvent(new MouseEvent('mousemove', moveOpts(rx, ry)));
+                }
+            };
+
+            const findWidgetHtmlIcon = () => {
+                // Look for the floating top-right "HTML" icon in Composer's widget hover toolbar across all docs
+                const htmlSelectors = [
+                    '[title="Edit HTML"]',
+                    '[title="HTML"]',
+                    '[title*="Edit HTML" i]',
+                    '[title*="HTML" i]',
+                    '[data-qtip*="HTML" i]',
+                    '[aria-label="Edit HTML"]',
+                    '[aria-label="HTML"]',
+                    '[aria-label*="HTML" i]',
+                    'a.html, button.html, div.html, span.html',
+                    '[class*="edit-html" i]',
+                    '[class*="html-icon" i]',
+                    '[class*="icon-html" i]',
+                    '[class*="widget-html" i]',
+                    '.cke_button__source'
+                ];
+                for (const sel of htmlSelectors) {
+                    const hit = queryAcrossDocs(sel);
+                    if (hit && !hit.el.closest('#cmsc-page-editor-ct')) {
+                        return { ...hit, matchedBy: sel };
+                    }
+                }
+                // Text match for small toolbar button literally saying "HTML" or "<>" or "</>"
+                const txtHit = findClickableByText(/^(HTML|Edit HTML|<>|<\/>)$/i, 'button, a, [role="button"], span, div, li');
+                if (txtHit && !txtHit.el.closest('#cmsc-page-editor-ct')) {
+                    return { ...txtHit, matchedBy: 'text("HTML")' };
+                }
+                return null;
+            };
+
+            const findRawHtmlTextarea = () => {
+                return queryAcrossDocs('textarea.cke_source') ||
+                       queryAcrossDocs('.cke_contents textarea') ||
+                       queryAcrossDocs('.x-window textarea, [role="dialog"] textarea') ||
+                       queryAcrossDocs('textarea[aria-label*="html" i], textarea[aria-label*="source" i], textarea[name*="content" i], textarea[name*="html" i]');
+            };
+
+            const findCodeMirror = () => {
+                for (const doc of getAllDocs()) {
+                    const cms = doc.querySelectorAll('.CodeMirror');
+                    for (const cmEl of cms) {
+                        if (isVisible(cmEl) && cmEl.CodeMirror) {
+                            return { el: cmEl, cm: cmEl.CodeMirror, doc };
+                        }
+                    }
+                }
+                return null;
+            };
+
+            const findRichEditor = () => {
+                return queryAcrossDocs('#contentWrap', false) ||
+                       queryAcrossDocs('body.cke_editable', false) ||
+                       queryAcrossDocs('[contenteditable="true"]');
+            };
+
+            // 1. Locate & hover the newly added Content Centered widget ([ Click to Edit ])
+            if (!findRawHtmlTextarea() && !findCodeMirror() && !findRichEditor()) {
+                const widgetHit = await waitForReady(
+                    findNewContentCenteredWidget,
+                    'bloque "Content Centered" ([ Click to Edit ]) en el cuerpo de la página',
+                    { timeout: 10000, requireEnabled: false, stableMs: 400 }
+                );
+
+                highlightEl(widgetHit.el, '#f59e0b');
+                sendMsg(`Bloque Content Centered ubicado (${widgetHit.matchedBy}). Posicionando cursor encima...`, 'info');
+                await hoverElement(widgetHit.el);
+                if (widgetHit.leafEl && widgetHit.leafEl !== widgetHit.el) {
+                    await hoverElement(widgetHit.leafEl);
+                }
+                await sleep(700);
+
+                // 2. Look for the top-right "HTML" icon on the hovered widget toolbar
+                reportStep(6, 'running', 'Buscando ícono "HTML" arriba a la derecha de Content Centered...', 'Clic ícono HTML');
+                let htmlIconHit = findWidgetHtmlIcon();
+
+                // If hover alone didn't surface the toolbar (some Composer builds require a single click on the widget overlay first), click once and re-check
+                if (!htmlIconHit) {
+                    sendMsg('Ícono HTML no apareció solo con hover; activando el widget y rebuscando ícono HTML...', 'info');
+                    await humanClick(widgetHit.leafEl || widgetHit.el, 'Bloque Content Centered ([ Click to Edit ])');
+                    await sleep(800);
+                    await hoverElement(widgetHit.el);
+                    await sleep(500);
+                    htmlIconHit = findWidgetHtmlIcon();
+                }
+
+                if (htmlIconHit) {
+                    sendMsg(`Ícono HTML encontrado (${htmlIconHit.matchedBy}). Abriendo editor HTML...`, 'success');
+                    await humanClick(htmlIconHit.el, 'Ícono "HTML" de Content Centered');
+                    await waitUntilIdle(STEP_DELAY);
+                } else {
+                    sendMsg('No se detectó el ícono "HTML" flotante; revisando si ya abrió el editor...', 'warn');
+                }
+            }
+
+            // 3. Inject SEO HTML into CodeMirror / raw HTML <textarea> / #contentWrap
+            reportStep(6, 'running', 'Esperando ventana del editor HTML...', 'Ingresar código HTML');
+            const editorContainer = await waitForCondition(() => {
+                const cm = findCodeMirror();
+                if (cm) return { mode: 'codemirror', ...cm };
+                const ta = findRawHtmlTextarea();
+                if (ta) return { mode: 'textarea', ...ta };
+                const rich = findRichEditor();
+                if (rich) return { mode: 'rich', ...rich };
+                return null;
+            }, 'editor HTML de Content Centered (textarea / CodeMirror / #contentWrap)', { timeout: 12000, stableMs: 450 });
+
+            // If a CKEditor Source button is inside the opened editor, switch to Source mode before pasting
+            if (editorContainer.mode === 'rich') {
+                const ckeSource = queryAcrossDocs('a.cke_button__source, button.cke_button__source');
+                if (ckeSource) {
+                    await humanClick(ckeSource.el, 'Botón Source (HTML)');
+                    await sleep(600);
+                    const taAfter = findRawHtmlTextarea();
+                    if (taAfter) {
+                        editorContainer.mode = 'textarea';
+                        editorContainer.el = taAfter.el;
+                    }
+                }
+            }
+
+            if (editorContainer.mode === 'codemirror') {
+                editorContainer.cm.setValue(config.seoContent);
+                editorContainer.cm.save();
+                highlightEl(editorContainer.el, '#10b981');
+                sendMsg('Código HTML ingresado en editor CodeMirror.', 'success');
+            } else if (editorContainer.mode === 'textarea') {
+                setNativeValue(editorContainer.el, config.seoContent);
+                highlightEl(editorContainer.el, '#10b981');
+                sendMsg('Código HTML ingresado en modo HTML (<textarea>).', 'success');
+            } else {
+                const el = editorContainer.el;
+                const edDoc = el.ownerDocument || document;
+                const isHtmlSourceWrap = el.id === 'contentWrap';
+
+                el.focus();
+                await sleep(150);
+
+                if (isHtmlSourceWrap) {
+                    // Composer's HTML Editor (#contentWrap) stores raw HTML code as literal text (like pasting into Source mode),
+                    // NOT parsed DOM nodes — otherwise Save reads textContent and strips <h2>/<p> tags!
+                    let inserted = false;
+                    try {
+                        const sel = edDoc.getSelection();
+                        const range = edDoc.createRange();
+                        range.selectNodeContents(el);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                        inserted = edDoc.execCommand('insertText', false, config.seoContent);
+                    } catch (e) {}
+
+                    if (!inserted || !el.textContent || !el.textContent.includes(config.seoContent.slice(0, 15))) {
+                        el.textContent = config.seoContent;
+                    }
+                    sendMsg('Código HTML literal pegado en editor HTML (#contentWrap).', 'success');
+                } else {
+                    el.innerHTML = config.seoContent;
+                    sendMsg('Código HTML inyectado en editor WYSIWYG.', 'success');
+                }
+
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+                el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: ' ' }));
+                highlightEl(el, '#10b981');
+            }
+            await sleep(800);
+
+            // 4. Click Save
+            reportStep(6, 'running', 'Guardando contenido ("Save")...', 'Guardar');
+            const saveHit = await waitForReady(() => {
+                return queryAcrossDocs('[aria-label="Save"][role="button"]') ||
+                       queryAcrossDocs('[aria-label="Save"]') ||
+                       findClickableByText(/^Save$/i, 'button, a, [role="button"]');
+            }, 'botón "Save" del editor HTML', { timeout: 8000, stableMs: 450 });
+
+            await humanClick(saveHit.el, 'botón "Save"');
+            await waitUntilIdle(STEP_DELAY);
+            reportStep(6, 'done', 'Código HTML guardado en Content Centered.');
+        }
+
+        updateHud('🦎 ✅ ¡Página creada con éxito en Composer!', 'success');
+        sendMsg('🎉 ¡Proceso completado sin errores!', 'success');
+        try {
+            chrome.runtime.sendMessage({ type: 'BUILDER_COMPLETE', success: true });
+        } catch (e) {}
+
+    } catch (err) {
+        const diagnostics = collectDomDiagnostics();
+        sendMsg(`❌ Trabado en Paso ${currentStep}: ${err.message}`, 'error');
+        updateHud(`❌ Error en Paso ${currentStep}/6 — Revisa el panel lateral`, 'error');
+        try {
+            chrome.runtime.sendMessage({
+                type: 'BUILDER_COMPLETE',
+                success: false,
+                step: currentStep || 1,
+                error: err.message,
+                diagnostics
+            });
+        } catch (e) {}
+    }
+})();

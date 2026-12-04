@@ -1,0 +1,10 @@
+{
+  "name": "ddc-composer-builder-portal",
+  "version": "2.0.0",
+  "description": "Standalone Vercel Portal & AI Relay for DDC Composer Page Builder",
+  "main": "api/index.js",
+  "scripts": {
+    "start": "node api/index.js"
+  },
+  "dependencies": {}
+}

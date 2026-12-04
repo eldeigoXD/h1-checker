@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>DDC Composer Page Builder</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 0.9rem;
+      font-size: 0.84rem;
+      line-height: 1.4;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.7rem;
+      margin-bottom: 0.85rem;
+    }
+    .header-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .site-badge {
+      background: #1e3a8a;
+      color: #93c5fd;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      max-width: 140px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.8rem;
+      margin-bottom: 0.8rem;
+    }
+    .card-title {
+      font-weight: 600;
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.55rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    label {
+      display: block;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-bottom: 0.22rem;
+    }
+    input[type="text"], textarea {
+      width: 100%;
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: #fff;
+      padding: 0.45rem 0.58rem;
+      font-size: 0.82rem;
+      margin-bottom: 0.6rem;
+      outline: none;
+      transition: border 0.2s;
+    }
+    input[type="text"]:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+    textarea {
+      resize: vertical;
+      min-height: 54px;
+      font-family: monospace;
+      font-size: 0.77rem;
+    }
+    .checkbox-group {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 0.7rem;
+    }
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.8rem;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .btn {
+      width: 100%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 0.65rem;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-secondary {
+      background: #334155;
+      padding: 0.28rem 0.55rem;
+      font-size: 0.72rem;
+      width: auto;
+      border-radius: 4px;
+    }
+    .btn-secondary:hover { background: #475569; }
+    .btn-row {
+      display: flex;
+      gap: 0.4rem;
+      align-items: center;
+    }
+
+    /* Progress Bar & Visual Stepper */
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: #090d16;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 0.7rem;
+      border: 1px solid #1e293b;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #10b981);
+      transition: width 0.35s ease, background 0.3s ease;
+    }
+    .progress-fill.has-error {
+      background: linear-gradient(90deg, #f59e0b, #ef4444);
+    }
+    .stepper {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    .step-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.48rem 0.58rem;
+      border-radius: 6px;
+      background: rgba(9, 13, 22, 0.55);
+      border: 1px solid rgba(51, 65, 85, 0.55);
+      transition: all 0.2s ease;
+    }
+    .step-item.running {
+      background: rgba(59, 130, 246, 0.14);
+      border-color: rgba(59, 130, 246, 0.65);
+    }
+    .step-item.done {
+      background: rgba(16, 185, 129, 0.1);
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+    .step-item.error {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.75);
+    }
+    .step-item.skipped {
+      opacity: 0.65;
+      border-style: dashed;
+    }
+    .step-icon {
+      font-size: 0.95rem;
+      line-height: 1.2;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .step-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .step-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .step-label {
+      font-weight: 600;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+    .step-badge {
+      font-size: 0.68rem;
+      padding: 0.08rem 0.38rem;
+      border-radius: 999px;
+      background: #1e293b;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .step-item.running .step-badge { background: rgba(59, 130, 246, 0.25); color: #93c5fd; }
+    .step-item.done .step-badge { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .step-item.error .step-badge { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
+    .step-detail {
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      margin-top: 0.18rem;
+      word-break: break-word;
+    }
+    .step-item.error .step-detail {
+      color: #fca5a5;
+    }
+
+    /* Error Diagnostic Box */
+    .error-banner {
+      display: none;
+      margin-top: 0.65rem;
+      padding: 0.6rem;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.55);
+      font-size: 0.76rem;
+      color: #fecaca;
+    }
+    .error-banner.visible { display: block; }
+    .error-banner strong { color: #f87171; display: block; margin-bottom: 0.25rem; }
+
+    /* Console */
+    .log-box {
+      background: #050811;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 0.55rem;
+      height: 125px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 0.72rem;
+      color: #a5f3fc;
+    }
+    .log-entry { margin-bottom: 0.22rem; word-break: break-word; }
+    .log-entry.error { color: #f87171; font-weight: bold; }
+    .log-entry.success { color: #34d399; font-weight: bold; }
+    .log-entry.warn { color: #fbbf24; }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+    }
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .status-dot.active { background: var(--success); }
+    .status-dot.busy { background: var(--warning); animation: pulse 1s infinite; }
+    .status-dot.error { background: var(--danger); }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.35; } 100% { opacity: 1; } }
+    .criteria-card {
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      border-radius: 7px;
+      padding: 0.7rem;
+      margin-bottom: 0.8rem;
+      display: none;
+    }
+    .criteria-card.visible { display: block; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.45rem; }
+    .tag-pill {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.14rem 0.48rem;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.25);
+      border: 1px solid rgba(96, 165, 250, 0.5);
+      color: #dbeafe;
+    }
+    .crit-meta { font-size: 0.72rem; color: #cbd5e1; margin-bottom: 0.25rem; word-break: break-all; }
+    .crit-meta code { color: #7dd3fc; font-size: 0.7rem; }
+    .thumb-strip { display: flex; gap: 0.35rem; overflow-x: auto; margin-top: 0.4rem; }
+    .thumb-strip img { width: 58px; height: 40px; object-fit: cover; border-radius: 4px; border: 1px solid #334155; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-title">
+      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.0.0</span>
+    </div>
+    <div id="site-id-badge" class="site-badge">Detectando...</div>
+  </header>
+
+  <!-- Step 0: Vercel Portal Sync (On-Demand — zero background polling) -->
+  <div class="card">
+    <div class="card-title">
+      <span>☁️ Conectar con Portal Vercel</span>
+      <span id="vercel-sync-badge" style="font-size:0.68rem; color:#94a3b8;">On-Demand</span>
+    </div>
+    <div style="display:flex; gap:0.4rem; margin-bottom:0.45rem;">
+      <input type="text" id="input-vercel-url" placeholder="https://tu-builder.vercel.app" style="margin-bottom:0; font-size:0.76rem;" />
+    </div>
+    <button id="btn-pull-vercel" class="btn" style="background:#0f766e; padding:0.5rem; font-size:0.8rem;">
+      <span>📥</span> Traer Plan de Vercel
+    </button>
+  </div>
+
+  <!-- Detected Criteria Card (populated when pulling from Vercel or parsing JSON plan) -->
+  <div class="criteria-card" id="criteria-card">
+    <div class="card-title" style="color:#6ee7b7; margin-bottom:0.4rem;">
+      <span>🏷️ Criterio Activo del Plan</span>
+      <span id="crit-source-badge" style="font-size:0.66rem; color:#a7f3d0;">Vercel</span>
+    </div>
+    <div id="ext-tags-row" class="tag-row"></div>
+    <div class="crit-meta">🛒 Inventario: <code id="ext-inv-url">—</code></div>
+    <div class="crit-meta">📂 Media Library: <code id="ext-media-folder">—</code></div>
+    <div id="ext-thumbs-strip" class="thumb-strip"></div>
+  </div>
+
+  <!-- Step 1: Ticket / Case Input -->
+  <div class="card">
+    <div class="card-title">
+      <span>1. Datos del Ticket</span>
+      <div class="btn-row">
+        <button id="btn-load-sample" class="btn btn-secondary" title="Cargar datos de prueba">🧪 Demo</button>
+        <button id="btn-parse-ticket" class="btn btn-secondary">Auto-Parse</button>
+      </div>
+    </div>
+    <textarea id="input-ticket-raw" placeholder="Pega texto del ticket, fila de Smartsheet o JSON de DevTools..."></textarea>
+  </div>
+
+  <!-- Step 2: Page Configuration -->
+  <div class="card">
+    <div class="card-title">2. Configuración de Página</div>
+
+    <label for="input-page-title">Page Title (H1)</label>
+    <input type="text" id="input-page-title" placeholder="ej. Used Ford SUVs For Sale in Miami, FL">
+
+    <label for="input-page-path">Destination URL Path</label>
+    <input type="text" id="input-page-path" placeholder="ej. /used-inventory/test-page-qa.htm">
+
+    <label for="input-seo-content">SEO Content (HTML — opcional para prueba rápida)</label>
+    <textarea id="input-seo-content" placeholder="<h3>Título</h3><p>Contenido de prueba...</p>"></textarea>
+
+    <div class="checkbox-group">
+      <label class="checkbox-item">
+        <input type="checkbox" id="cb-html-sitemap" checked> HTML Sitemap
+      </label>
+      <label class="checkbox-item">
+        <input type="checkbox" id="cb-xml-sitemap" checked> XML Sitemap
+      </label>
+    </div>
+
+    <label for="select-step-delay">Espera de seguridad entre acciones (VDI / Composer)</label>
+    <select id="select-step-delay" style="width:100%; background:#090d16; border:1px solid var(--border); border-radius:5px; color:#fff; padding:0.42rem 0.55rem; font-size:0.8rem; margin-bottom:0.7rem; outline:none;">
+      <option value="1500" selected>🐢 VDI Seguro — 1.5 seg (Recomendado)</option>
+      <option value="2200">🦥 Conexión Lenta — 2.2 seg</option>
+      <option value="900">⚡ Rápido — 0.9 seg</option>
+    </select>
+
+    <button id="btn-build-page" class="btn">
+      <span>🚀</span> Build Page in Composer
+    </button>
+  </div>
+
+  <!-- Step 3: Live Progress Stepper -->
+  <div class="card" id="stepper-card">
+    <div class="card-title">
+      <span>3. Progreso en Vivo</span>
+      <span id="progress-counter" style="color: #93c5fd; font-weight: 700;">0 / 6</span>
+    </div>
+
+    <div class="progress-track">
+      <div id="progress-fill" class="progress-fill"></div>
+    </div>
+
+    <ul class="stepper" id="stepper-list">
+      <li class="step-item" id="step-1">
+        <span class="step-icon">⏳</span>
+        <div class="step-body">
+          <div class="step-header">
+            <span class="step-label">1. Abrir menú "Add Page"</span>
+            <span class="step-badge">Pendiente</span>
+          </div>
+          <div class="step-detail">Buscando botón en la barra superior de Composer</div>
+        </div>
+      </li>
+      <li class="step-item" id="step-2">
+        <span class="step-icon">⏳</span>
+        <div class="step-body">
+          <div class="step-header">
+            <span class="step-label">2. Seleccionar "Create New Page"</span>
+            <span class="step-badge">Pendiente</span>
+          </div>
+          <div class="step-detail">Abriendo modal de creación</div>
+        </div>
+      </li>
+      <li class="step-item" id="step-3">
+        <span class="step-icon">⏳</span>
+        <div class="step-body">
+          <div class="step-header">
+            <span class="step-label">3. Llenar Title, Path y Sitemaps</span>
+            <span class="step-badge">Pendiente</span>
+          </div>
+          <div class="step-detail">Completando formulario del modal</div>
+        </div>
+      </li>
+      <li class="step-item" id="step-4">
+        <span class="step-icon">⏳</span>
+        <div class="step-body">
+          <div class="step-header">
+            <span class="step-label">4. Clic en "Create Page"</span>
+            <span class="step-badge">Pendiente</span>
+          </div>
+          <div class="step-detail">Creando página y esperando carga del canvas</div>
+        </div>
+      </li>
+      <li class="step-item" id="step-5">
+        <span class="step-icon">⏳</span>
+        <div class="step-body">
+          <div class="step-header">
+            <span class="step-label">5. Agregar "Content Centered"</span>
+            <span class="step-badge">Pendiente</span>
+          </div>
+          <div class="step-detail">Add Section → Content Centered → Done</div>
+        </div>
+      </li>
+      <li class="step-item" id="step-6">
+        <span class="step-icon">⏳</span>
+        <div class="step-body">
+          <div class="step-header">
+            <span class="step-label">6. Inyectar SEO Content y Guardar</span>
+            <span class="step-badge">Pendiente</span>
+          </div>
+          <div class="step-detail">Escribiendo HTML en editor WYSIWYG y Save</div>
+        </div>
+      </li>
+    </ul>
+
+    <div id="error-banner" class="error-banner">
+      <strong id="error-banner-title">⚠️ Se trabó en un paso</strong>
+      <div id="error-banner-msg"></div>
+      <div style="margin-top: 0.45rem;">
+        <button id="btn-copy-debug" class="btn btn-secondary" style="background: #b91c1c;">📋 Copiar Reporte de Debug</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 4: Real-Time Execution Log -->
+  <div class="card">
+    <div class="card-title">
+      <span>4. Consola de Ejecución</span>
+      <div class="btn-row">
+        <button id="btn-copy-logs" class="btn btn-secondary">📋 Copiar Logs</button>
+        <button id="btn-clear-logs" class="btn btn-secondary">Limpiar</button>
+      </div>
+    </div>
+    <div id="console-logs" class="log-box">
+      <div class="log-entry">Esperando pestaña de Composer...</div>
+    </div>
+    <div class="status-bar">
+      <div class="status-left">
+        <div id="status-dot" class="status-dot"></div>
+        <span id="status-text">Listo</span>
+      </div>
+      <span id="elapsed-time" style="font-family: monospace;">0.0s</span>
+    </div>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

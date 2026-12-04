@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "DDC Composer Page Builder",
+  "version": "2.0.0",
+  "description": "Automated Page Builder for Dealer.com Composer connected to Vercel AI Portal.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Open Page Builder",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "tabs",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.dealercenter.coxautoinc.com/*",
+    "https://*.dealer.com/*",
+    "https://*.vercel.app/*"
+  ]
+}
