@@ -45,9 +45,14 @@
             <input type="text" id="in-case-id" placeholder="ej. D-175420" />
           </div>
           <div class="field">
-            <label for="in-path">Destination Path</label>
-            <input type="text" id="in-path" placeholder="ej. /new-inventory/chevrolet-equinox.htm" />
+            <label for="in-site-id">Site ID / PFA (ej. mojix)</label>
+            <input type="text" id="in-site-id" placeholder="ej. mojix" />
           </div>
+        </div>
+
+        <div class="field">
+          <label for="in-path">Destination Path</label>
+          <input type="text" id="in-path" placeholder="ej. /new-inventory/chevrolet-equinox.htm" />
         </div>
 
         <div class="field">
@@ -157,6 +162,22 @@
           <div class="result-block">
             <div class="block-label">📐 Layout Asignado: <span id="crit-layout-name" style="color:#6ee7b7;">SRP Basic 1/No images</span></div>
             <div id="layout-sections-wrap" class="tags-wrap"></div>
+          </div>
+
+          <!-- Cox Inventory Config Card -->
+          <div class="result-block" style="background:rgba(59,130,246,0.08); border:1px solid rgba(59,130,246,0.35); border-radius:8px; padding:0.7rem;">
+            <div class="block-label" style="color:#93c5fd;">📦 Configuración de Inventario Cox (Editable)</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem; margin-bottom:0.45rem;">
+              <div>
+                <label style="font-size:0.7rem; color:#94a3b8;">Filtro en websiteInventoryConfigs</label>
+                <input type="text" id="crit-inv-config-name" placeholder="new-toyota-hybrids" style="padding:0.4rem 0.55rem; font-size:0.8rem;" />
+              </div>
+              <div>
+                <label style="font-size:0.7rem; color:#94a3b8;">Valor en Composer (listing.config.id)</label>
+                <input type="text" id="crit-auto-config-id" readonly style="padding:0.4rem 0.55rem; font-size:0.8rem; color:#6ee7b7;" />
+              </div>
+            </div>
+            <div id="crit-sticky-summary" style="font-size:0.76rem; color:#cbd5e1;"></div>
           </div>
 
           <!-- Filtered Inventory & Media Library Folder -->

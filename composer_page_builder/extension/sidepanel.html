@@ -318,10 +318,23 @@
 <body>
   <header>
     <div class="header-title">
-      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.1.0</span>
+      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.2.0</span>
     </div>
     <div id="site-id-badge" class="site-badge">Detectando...</div>
   </header>
+
+  <!-- Quick Links Bar (Composer / Inventory Configs / Media Library) -->
+  <div class="card" style="padding:0.6rem 0.75rem;">
+    <div style="display:flex; align-items:center; gap:0.4rem; margin-bottom:0.45rem;">
+      <label style="margin:0; white-space:nowrap; font-size:0.72rem;">Site ID:</label>
+      <input type="text" id="input-site-id" placeholder="ej. mojix" style="margin:0; padding:0.28rem 0.48rem; font-size:0.76rem; flex:1;" />
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.35rem;">
+      <button id="btn-open-composer" class="btn btn-secondary" style="width:100%;" title="Abrir Composer">🛠️ Composer</button>
+      <button id="btn-open-inv-mgr" class="btn btn-secondary" style="width:100%;" title="Abrir Website Inventory Configs">📦 Inv Config</button>
+      <button id="btn-open-media" class="btn btn-secondary" style="width:100%;" title="Abrir Media Library">🖼️ Media</button>
+    </div>
+  </div>
 
   <!-- Step 0: Vercel Portal Sync (On-Demand — zero background polling) -->
   <div class="card">
@@ -398,8 +411,71 @@
       <option value="900">⚡ Rápido — 0.9 seg</option>
     </select>
 
+    <!-- Inventory Config & Composer Binding Box -->
+    <div style="background:#0b1324; border:1px solid #1e3a8a; border-radius:6px; padding:0.65rem; margin-bottom:0.75rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem;">
+        <span style="font-size:0.74rem; font-weight:700; color:#93c5fd;">📦 FILTRO DE INVENTARIO (COX + COMPOSER)</span>
+      </div>
+
+      <div style="display:grid; grid-template-columns:0.85fr 1.15fr; gap:0.4rem;">
+        <div>
+          <label for="select-inv-source">Patrón Base</label>
+          <select id="select-inv-source" style="width:100%; background:#090d16; border:1px solid var(--border); border-radius:4px; color:#fff; padding:0.35rem; font-size:0.76rem; margin-bottom:0.45rem;">
+            <option value="new" selected>new (Primary → New)</option>
+            <option value="used">used (Primary → Used)</option>
+            <option value="certified">certified (CPO)</option>
+          </select>
+        </div>
+        <div>
+          <label for="input-inv-config-name">Config ID (sin auto-)</label>
+          <input type="text" id="input-inv-config-name" placeholder="ej. new-toyota-hybrids" style="margin-bottom:0.45rem; padding:0.35rem 0.45rem; font-size:0.76rem;" />
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem;">
+        <div>
+          <label for="input-sticky-make">Sticky Makes</label>
+          <input type="text" id="input-sticky-make" placeholder="ej. Toyota" style="margin-bottom:0.4rem; padding:0.32rem 0.45rem; font-size:0.75rem;" />
+        </div>
+        <div>
+          <label for="input-sticky-model">Sticky Models</label>
+          <input type="text" id="input-sticky-model" placeholder="ej. Equinox" style="margin-bottom:0.4rem; padding:0.32rem 0.45rem; font-size:0.75rem;" />
+        </div>
+        <div>
+          <label for="input-sticky-body">Sticky Body Styles</label>
+          <input type="text" id="input-sticky-body" placeholder="ej. SUV" style="margin-bottom:0.4rem; padding:0.32rem 0.45rem; font-size:0.75rem;" />
+        </div>
+        <div>
+          <label for="input-sticky-fuel">Sticky Fuel Types</label>
+          <input type="text" id="input-sticky-fuel" placeholder="ej. Hybrid" style="margin-bottom:0.4rem; padding:0.32rem 0.45rem; font-size:0.75rem;" />
+        </div>
+      </div>
+
+      <div style="font-size:0.71rem; color:#6ee7b7; margin-bottom:0.45rem;">
+        Composer preference: <strong id="preview-auto-id">auto-new</strong>
+      </div>
+
+      <div class="checkbox-group" style="flex-direction:column; gap:0.35rem; margin-bottom:0.55rem;">
+        <label class="checkbox-item" style="font-size:0.75rem;">
+          <input type="checkbox" id="cb-auto-create-inv" checked> Crear/Actualizar filtro en Cox al construir
+        </label>
+        <label class="checkbox-item" style="font-size:0.75rem;">
+          <input type="checkbox" id="cb-auto-assign-inv" checked> Asignar <code style="color:#93c5fd;">auto-...</code> en Composer (Paso 7)
+        </label>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem;">
+        <button id="btn-only-create-inv" class="btn btn-secondary" style="width:100%; background:#1d4ed8; padding:0.42rem; font-size:0.73rem;" title="Probar solo crear/guardar el filtro en websiteInventoryConfigs">
+          ⚙️ Solo Crear Filtro
+        </button>
+        <button id="btn-only-assign-inv" class="btn btn-secondary" style="width:100%; background:#047857; padding:0.42rem; font-size:0.73rem;" title="Probar solo Edit Page -> Hidden Preferences -> listing.config.id">
+          🔗 Solo Asignar auto-...
+        </button>
+      </div>
+    </div>
+
     <button id="btn-build-page" class="btn">
-      <span>🚀</span> Build Page in Composer
+      <span>🚀</span> Build Page + Inventory in Composer
     </button>
   </div>
 
@@ -407,7 +483,7 @@
   <div class="card" id="stepper-card">
     <div class="card-title">
       <span>3. Progreso en Vivo</span>
-      <span id="progress-counter" style="color: #93c5fd; font-weight: 700;">0 / 6</span>
+      <span id="progress-counter" style="color: #93c5fd; font-weight: 700;">0 / 7</span>
     </div>
 
     <div class="progress-track">
@@ -473,6 +549,16 @@
             <span class="step-badge">Pendiente</span>
           </div>
           <div class="step-detail">Escribiendo HTML en editor WYSIWYG y Save</div>
+        </div>
+      </li>
+      <li class="step-item" id="step-7">
+        <span class="step-icon">⏳</span>
+        <div class="step-body">
+          <div class="step-header">
+            <span class="step-label">7. Vincular Inventario (auto-...)</span>
+            <span class="step-badge">Pendiente</span>
+          </div>
+          <div class="step-detail">Edit Page → Hidden Preferences → ws-inv-data → Save</div>
         </div>
       </li>
     </ul>

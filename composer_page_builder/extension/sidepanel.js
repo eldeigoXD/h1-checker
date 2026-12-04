@@ -6,9 +6,10 @@ let lastDiagnostics = null;
 let lastFailedStep = null;
 let runStartTime = null;
 let timerInterval = null;
-const TOTAL_STEPS = 6;
+const TOTAL_STEPS = 7;
 const stepStates = {};
 let activeCustomLayout = null;
+let extraInvFilters = { trim: '', year: '', max_price: '' };
 
 const LAYOUT_PRESETS = {
     srp_basic_1_no_images: {
@@ -75,8 +76,9 @@ const DEFAULT_STEP_DETAILS = {
     2: 'Abriendo modal de creación',
     3: 'Completando formulario del modal',
     4: 'Creando página y esperando carga del canvas',
-    5: 'Add Section → Layout → Done',
-    6: 'Escribiendo HTML en editor WYSIWYG y Save'
+    5: 'Add Section → Insertar secciones en orden → Done',
+    6: 'Escribiendo HTML en editor y Save',
+    7: 'Edit Page → Hidden Preferences → ws-inv-data → Save'
 };
 
 function resetStepper() {
@@ -180,7 +182,7 @@ function buildDebugReport() {
     }, null, 2);
 }
 
-// Detect active tab and Site ID
+// Detect active tab and Site ID (from Composer, Cox DealerCenter, or live DDC site)
 async function updateActiveTab() {
     try {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -188,21 +190,39 @@ async function updateActiveTab() {
             currentTabId = tab.id;
             currentTabUrl = tab.url;
             const badge = document.getElementById('site-id-badge');
-            const match = tab.url.match(/https?:\/\/([a-zA-Z0-9_-]+)\.website\.dealercenter\.coxautoinc\.com/);
-            if (match) {
-                currentSiteId = match[1];
+            const siteInput = document.getElementById('input-site-id');
+
+            const mComposer = tab.url.match(/https?:\/\/([a-zA-Z0-9_-]+)\.website\.dealercenter\.coxautoinc\.com/);
+            const mInv = tab.url.match(/\/landing\/dealer\/([a-zA-Z0-9_-]+)\/dashboard\/websiteInventoryConfigs/);
+            const mAs = tab.url.match(/\/(?:website|promotions|cc-website)\/as\/([a-zA-Z0-9_-]+)\//);
+
+            const detectedPfa = (mComposer && mComposer[1]) || (mInv && mInv[1]) || (mAs && mAs[1]) || null;
+
+            if (detectedPfa) {
+                currentSiteId = detectedPfa.toLowerCase();
                 badge.textContent = currentSiteId;
                 badge.style.background = '#065f46';
                 badge.style.color = '#6ee7b7';
-                setStatus('Composer conectado', 'active');
-            } else if (tab.url.includes('dealercenter.coxautoinc.com')) {
-                currentSiteId = null;
-                badge.textContent = 'Cox DealerCenter';
-                badge.style.background = '#1e3a8a';
-                badge.style.color = '#93c5fd';
-                setStatus('Pestaña DealerCenter activa', 'ready');
-            } else {
-                currentSiteId = null;
+                if (siteInput && !siteInput.value.trim()) siteInput.value = currentSiteId;
+                setStatus(mComposer ? 'Composer conectado' : 'Cox DealerCenter conectado', 'active');
+            } else if (tab.url.startsWith('http') && !tab.url.includes('vercel.app')) {
+                // Try probing window.DDC.siteSettings.accountId on live dealer site
+                try {
+                    const [probe] = await chrome.scripting.executeScript({
+                        target: { tabId: tab.id },
+                        world: 'MAIN',
+                        func: () => window.DDC?.siteSettings?.accountId || window.DDC?.siteSettings?.siteId || null
+                    });
+                    if (probe && probe.result) {
+                        currentSiteId = String(probe.result).toLowerCase();
+                        badge.textContent = currentSiteId;
+                        badge.style.background = '#1e3a8a';
+                        badge.style.color = '#93c5fd';
+                        if (siteInput && !siteInput.value.trim()) siteInput.value = currentSiteId;
+                        setStatus(`Sitio DDC detectado (${currentSiteId})`, 'ready');
+                        return;
+                    }
+                } catch (e) {}
                 badge.textContent = 'No es Composer';
                 badge.style.background = '#374151';
                 badge.style.color = '#9ca3af';
@@ -212,6 +232,18 @@ async function updateActiveTab() {
     } catch (e) {
         console.error('Error updating tab:', e);
     }
+}
+
+function getEffectiveSiteId() {
+    const manual = (document.getElementById('input-site-id')?.value || '').trim().toLowerCase();
+    return manual || currentSiteId || '';
+}
+
+function syncAutoIdPreview() {
+    const raw = (document.getElementById('input-inv-config-name')?.value || '').trim().toLowerCase().replace(/^auto-/, '');
+    const src = document.getElementById('select-inv-source')?.value || 'new';
+    const preview = document.getElementById('preview-auto-id');
+    if (preview) preview.textContent = `auto-${raw || src}`;
 }
 
 // Load demo data for quick testing
@@ -232,6 +264,35 @@ function applyBuildPlan(plan) {
     if (page.seo_content !== undefined) document.getElementById('input-seo-content').value = page.seo_content;
     if (typeof page.add_html_sitemap === 'boolean') document.getElementById('cb-html-sitemap').checked = page.add_html_sitemap;
     if (typeof page.add_xml_sitemap === 'boolean') document.getElementById('cb-xml-sitemap').checked = page.add_xml_sitemap;
+
+    if (plan.site_id) {
+        const sInp = document.getElementById('input-site-id');
+        if (sInp) sInp.value = plan.site_id.toLowerCase();
+    }
+
+    if (plan.inventory_config) {
+        const ic = plan.inventory_config;
+        if (ic.source_config && document.getElementById('select-inv-source')) {
+            document.getElementById('select-inv-source').value = ic.source_config;
+        }
+        if (ic.config_name && document.getElementById('input-inv-config-name')) {
+            document.getElementById('input-inv-config-name').value = ic.config_name;
+        }
+        const sf = ic.sticky_filters || {};
+        if (document.getElementById('input-sticky-make')) document.getElementById('input-sticky-make').value = sf.make || '';
+        if (document.getElementById('input-sticky-model')) document.getElementById('input-sticky-model').value = sf.model || '';
+        if (document.getElementById('input-sticky-body')) document.getElementById('input-sticky-body').value = sf.body_style || '';
+        if (document.getElementById('input-sticky-fuel')) document.getElementById('input-sticky-fuel').value = sf.fuel_type || '';
+        extraInvFilters = {
+            trim: sf.trim || '',
+            year: sf.year || '',
+            max_price: sf.max_price || ''
+        };
+        if (document.getElementById('cb-auto-create-inv')) {
+            document.getElementById('cb-auto-create-inv').checked = Boolean(ic.needed);
+        }
+        syncAutoIdPreview();
+    }
 
     if (plan.layout && Array.isArray(plan.layout.sections)) {
         activeCustomLayout = plan.layout;
@@ -381,7 +442,184 @@ function parseTicketInput() {
     addLog(`Ticket parseado: Title="${title || '(vacío)'}", Path="${path || '(vacío)'}"`, 'success');
 }
 
-// Build Page in Composer
+// Open Cox / Composer Tools by Site ID (just like QA Tool & Dealer Desk)
+async function openCoxTool(kind) {
+    const pfa = getEffectiveSiteId();
+    if (!pfa) {
+        alert('Ingresa o detecta primero el Site ID (ej. mojix).');
+        return;
+    }
+    const pathVal = (document.getElementById('input-page-path')?.value || '').trim();
+    const cfgName = (document.getElementById('input-inv-config-name')?.value || '').trim().toLowerCase().replace(/^auto-/, '') ||
+                    (document.getElementById('select-inv-source')?.value || 'new');
+    let targetUrl = '';
+    if (kind === 'composer') {
+        const deep = pathVal ? `&deeplink=${encodeURIComponent(pathVal.startsWith('/') ? pathVal : '/' + pathVal)}` : '';
+        targetUrl = `https://${pfa}.website.dealercenter.coxautoinc.com/cc-website/as/${pfa}/${pfa}-admin/composer/index?lang=en_US${deep}&format=&__ssuMode=true#website`;
+    } else if (kind === 'inventory') {
+        targetUrl = `https://apps.dealercenter.coxautoinc.com/landing/dealer/${pfa}/dashboard/websiteInventoryConfigs/${encodeURIComponent(cfgName)}`;
+    } else if (kind === 'media') {
+        targetUrl = `https://apps.dealercenter.coxautoinc.com/promotions/as/${pfa}/${pfa}-admin/medialibrary3/index?lang=en_US`;
+    }
+    if (targetUrl) {
+        await chrome.tabs.create({ url: targetUrl, active: true });
+    }
+}
+
+// Create/Update Inventory Config in Cox websiteInventoryConfigs (opens tab, clones pattern, sets Sticky filters, saves)
+async function runInventoryConfigInCox(returnToTabId = null) {
+    const pfa = getEffectiveSiteId();
+    if (!pfa) {
+        throw new Error('Falta el Site ID (ej. mojix) para abrir websiteInventoryConfigs.');
+    }
+    const sourceConfig = document.getElementById('select-inv-source')?.value || 'new';
+    const configName = (document.getElementById('input-inv-config-name')?.value || '').trim().toLowerCase().replace(/^auto-/, '');
+    if (!configName) {
+        throw new Error('Ingresa un Config ID para el filtro (ej. new-toyota-hybrids).');
+    }
+    if (['new', 'used', 'certified'].includes(configName)) {
+        addLog(`El Config ID "${configName}" es un inventario base; no se sobreescribirá. Se usará directo "auto-${configName}".`, 'info');
+        return { success: true, configName, autoConfigId: `auto-${configName}` };
+    }
+
+    const stickyFilters = {
+        make: (document.getElementById('input-sticky-make')?.value || '').trim(),
+        model: (document.getElementById('input-sticky-model')?.value || '').trim(),
+        body_style: (document.getElementById('input-sticky-body')?.value || '').trim(),
+        fuel_type: (document.getElementById('input-sticky-fuel')?.value || '').trim(),
+        trim: extraInvFilters.trim || '',
+        year: extraInvFilters.year || '',
+        max_price: extraInvFilters.max_price || ''
+    };
+    const stepDelayMs = parseInt(document.getElementById('select-step-delay')?.value || '1500', 10);
+
+    const invUrl = `https://apps.dealercenter.coxautoinc.com/landing/dealer/${pfa}/dashboard/websiteInventoryConfigs/${encodeURIComponent(configName)}`;
+    addLog(`📦 Abriendo Inventory Configs: ${invUrl}`, 'info');
+    setStatus(`Configurando inventario "${configName}"...`, 'busy');
+
+    const invTab = await chrome.tabs.create({ url: invUrl, active: true });
+
+    // Wait for tab navigation to finish loading
+    await new Promise((resolve) => {
+        const listener = (tid, info) => {
+            if (tid === invTab.id && info.status === 'complete') {
+                chrome.tabs.onUpdated.removeListener(listener);
+                resolve();
+            }
+        };
+        chrome.tabs.onUpdated.addListener(listener);
+        setTimeout(() => {
+            chrome.tabs.onUpdated.removeListener(listener);
+            resolve();
+        }, 12000);
+    });
+    await new Promise(r => setTimeout(r, 1500));
+
+    const payload = {
+        pfa,
+        configName,
+        sourceConfig,
+        classificationType: sourceConfig === 'new' ? 'New' : 'Used',
+        isCertified: sourceConfig === 'certified',
+        stickyFilters,
+        stepDelayMs
+    };
+
+    await chrome.scripting.executeScript({
+        target: { tabId: invTab.id },
+        world: 'MAIN',
+        func: (cfg) => { window.__coxInventoryBuildConfig = cfg; },
+        args: [payload]
+    });
+
+    await chrome.scripting.executeScript({
+        target: { tabId: invTab.id },
+        world: 'MAIN',
+        files: ['inventory_config_injector.js']
+    });
+
+    // Poll window.__coxInventoryLogs & window.__coxInventoryBuildResult from MAIN world
+    let seenLogCount = 0;
+    const deadline = Date.now() + 75000;
+    let finalRes = null;
+
+    while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 600));
+        try {
+            const [poll] = await chrome.scripting.executeScript({
+                target: { tabId: invTab.id },
+                world: 'MAIN',
+                func: (fromIdx) => ({
+                    newLogs: (window.__coxInventoryLogs || []).slice(fromIdx),
+                    result: window.__coxInventoryBuildResult || null
+                }),
+                args: [seenLogCount]
+            });
+            if (poll && poll.result) {
+                const { newLogs, result } = poll.result;
+                if (Array.isArray(newLogs) && newLogs.length) {
+                    newLogs.forEach(l => addLog(l.text, l.level || 'info'));
+                    seenLogCount += newLogs.length;
+                }
+                if (result) {
+                    finalRes = result;
+                    break;
+                }
+            }
+        } catch (e) {}
+    }
+
+    if (!finalRes) {
+        throw new Error(`Timeout esperando a que termine la configuración de "${configName}" en Cox.`);
+    }
+    if (!finalRes.success) {
+        lastDiagnostics = finalRes.diagnostics || null;
+        throw new Error(finalRes.error || `Error al guardar "${configName}" en Cox.`);
+    }
+
+    if (returnToTabId) {
+        try { await chrome.tabs.update(returnToTabId, { active: true }); } catch (e) {}
+        await new Promise(r => setTimeout(r, 700));
+    }
+
+    return finalRes;
+}
+
+// Standalone Button: Only Assign auto-{configName} inside active Composer page (Step 7)
+async function assignInventoryOnlyInComposer() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.id || !(tab.url || '').includes('composer')) {
+        alert('Abre primero la pestaña de Composer donde ya esté la página con la sección de inventario.');
+        return;
+    }
+    const rawCfg = (document.getElementById('input-inv-config-name')?.value || '').trim().toLowerCase().replace(/^auto-/, '') ||
+                   (document.getElementById('select-inv-source')?.value || 'new');
+    const autoConfigId = `auto-${rawCfg}`;
+    const stepDelayMs = parseInt(document.getElementById('select-step-delay')?.value || '1500', 10);
+
+    resetStepper();
+    startTimer();
+    setStatus(`Vinculando ${autoConfigId}...`, 'busy');
+    addLog(`🔗 Ejecutando Paso 7 en solitario: asignar "${autoConfigId}" en Composer...`, 'info');
+
+    await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: (cfg) => { window.__composerBuildConfig = cfg; },
+        args: [{
+            mode: 'assign_inventory_only',
+            autoConfigId,
+            assignInventoryInComposer: true,
+            stepDelayMs
+        }]
+    });
+
+    await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ['composer_injector.js']
+    });
+}
+
+// Build Page in Composer (+ optional Cox Inventory Creation & Step 7 Binding)
 async function buildPage() {
     const title = document.getElementById('input-page-title').value.trim();
     const path = document.getElementById('input-page-path').value.trim();
@@ -394,6 +632,13 @@ async function buildPage() {
         ? activeCustomLayout
         : (LAYOUT_PRESETS[layoutKey] || LAYOUT_PRESETS.srp_basic_1_no_images);
 
+    const autoCreateInv = document.getElementById('cb-auto-create-inv')?.checked;
+    const autoAssignInv = document.getElementById('cb-auto-assign-inv')?.checked;
+    const rawCfgName = (document.getElementById('input-inv-config-name')?.value || '').trim().toLowerCase().replace(/^auto-/, '') ||
+                       (document.getElementById('select-inv-source')?.value || 'new');
+    const autoConfigId = `auto-${rawCfgName}`;
+    const hasInventorySection = (selectedLayout.sections || []).some(s => /inventory/i.test(s));
+
     if (!title) {
         alert('Ingresa un Page Title.');
         return;
@@ -403,55 +648,66 @@ async function buildPage() {
         return;
     }
 
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab || !tab.id) {
+    const [composerTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!composerTab || !composerTab.id) {
         alert('No se encontró una pestaña activa.');
         return;
     }
 
-    currentTabId = tab.id;
-    currentTabUrl = tab.url || '';
+    currentTabId = composerTab.id;
+    currentTabUrl = composerTab.url || '';
 
     if (!currentTabUrl.includes('composer')) {
         const confirmNav = confirm('La pestaña activa no parece ser Composer. ¿Deseas continuar igual?');
         if (!confirmNav) return;
     }
 
-    const buildConfig = {
-        title,
-        path: path.startsWith('/') ? path : '/' + path,
-        seoContent,
-        addHtmlSitemap,
-        addXmlSitemap,
-        stepDelayMs,
-        layoutName: selectedLayout.name,
-        layoutSections: selectedLayout.sections || []
-    };
-
     const buildBtn = document.getElementById('btn-build-page');
     buildBtn.disabled = true;
     resetStepper();
     startTimer();
-    setStatus('Construyendo página...', 'busy');
-    addLog(`Iniciando creación en pestaña #${tab.id} (${buildConfig.path})...`, 'info');
 
     try {
+        // Phase A: Create/Update Cox Inventory Config FIRST if enabled & page has Inventory section
+        if (autoCreateInv && hasInventorySection && !['new', 'used', 'certified'].includes(rawCfgName)) {
+            addLog(`⚙️ Fase previa: Creando/Actualizando filtro "${rawCfgName}" en Cox...`, 'info');
+            await runInventoryConfigInCox(composerTab.id);
+        }
+
+        // Phase B: Build Page + Layout + SEO HTML + Step 7 (listing.config.id = auto-...) in Composer
+        const buildConfig = {
+            mode: 'full',
+            title,
+            path: path.startsWith('/') ? path : '/' + path,
+            seoContent,
+            addHtmlSitemap,
+            addXmlSitemap,
+            stepDelayMs,
+            layoutName: selectedLayout.name,
+            layoutSections: selectedLayout.sections || [],
+            autoConfigId: (autoAssignInv && hasInventorySection) ? autoConfigId : '',
+            assignInventoryInComposer: Boolean(autoAssignInv && hasInventorySection)
+        };
+
+        setStatus('Construyendo página en Composer...', 'busy');
+        addLog(`🚀 Iniciando construcción en Composer (${buildConfig.path})...`, 'info');
+
         await chrome.scripting.executeScript({
-            target: { tabId: tab.id },
+            target: { tabId: composerTab.id },
             func: (cfg) => { window.__composerBuildConfig = cfg; },
             args: [buildConfig]
         });
 
         await chrome.scripting.executeScript({
-            target: { tabId: tab.id },
+            target: { tabId: composerTab.id },
             files: ['composer_injector.js']
         });
 
     } catch (err) {
         stopTimer();
-        addLog(`Error al inyectar script: ${err.message}`, 'error');
-        showErrorBanner(1, `No se pudo inyectar en la pestaña: ${err.message}`, { error: err.message, tabUrl: currentTabUrl });
-        setStatus('Error de inyección', 'error');
+        addLog(`❌ Error: ${err.message}`, 'error');
+        showErrorBanner(null, err.message, lastDiagnostics || { error: err.message, tabUrl: currentTabUrl });
+        setStatus('Error en proceso', 'error');
         buildBtn.disabled = false;
     }
 }
@@ -482,6 +738,31 @@ chrome.runtime.onMessage.addListener((msg) => {
 });
 
 // Event Listeners
+document.getElementById('btn-open-composer').addEventListener('click', () => openCoxTool('composer'));
+document.getElementById('btn-open-inv-mgr').addEventListener('click', () => openCoxTool('inventory'));
+document.getElementById('btn-open-media').addEventListener('click', () => openCoxTool('media'));
+document.getElementById('input-inv-config-name').addEventListener('input', syncAutoIdPreview);
+document.getElementById('select-inv-source').addEventListener('change', syncAutoIdPreview);
+
+document.getElementById('btn-only-create-inv').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-only-create-inv');
+    btn.disabled = true;
+    startTimer();
+    try {
+        const res = await runInventoryConfigInCox(null);
+        setStatus(`Filtro "${res.configName}" guardado ✅`, 'active');
+    } catch (err) {
+        addLog(`❌ ${err.message}`, 'error');
+        showErrorBanner(null, err.message, lastDiagnostics);
+        setStatus('Error en Inventario Cox', 'error');
+    } finally {
+        stopTimer();
+        btn.disabled = false;
+    }
+});
+
+document.getElementById('btn-only-assign-inv').addEventListener('click', assignInventoryOnlyInComposer);
+
 document.getElementById('btn-pull-vercel').addEventListener('click', pullPlanFromVercel);
 document.getElementById('btn-load-sample').addEventListener('click', loadSampleData);
 document.getElementById('btn-parse-ticket').addEventListener('click', parseTicketInput);

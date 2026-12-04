@@ -112,6 +112,28 @@ function renderPlan(plan) {
   $('crit-inventory-url').textContent = c.inventory_filter_url || '—';
   $('crit-media-folder').textContent = c.media_library_folder || '—';
 
+  // Cox Inventory Config block
+  const invCfg = plan.inventory_config || {};
+  if ($('crit-inv-config-name')) {
+    $('crit-inv-config-name').value = invCfg.config_name || '';
+  }
+  if ($('crit-auto-config-id')) {
+    $('crit-auto-config-id').value = invCfg.auto_config_id || (invCfg.config_name ? `auto-${invCfg.config_name}` : '');
+  }
+  if ($('crit-sticky-summary')) {
+    const sf = invCfg.sticky_filters || {};
+    const parts = [
+      `Patrón base: "${invCfg.source_config || 'new'}" (${invCfg.classification_type || 'New'})`,
+      sf.make ? `Sticky Makes: ${sf.make}` : null,
+      sf.model ? `Sticky Models: ${sf.model}` : null,
+      sf.trim ? `Sticky Trims: ${sf.trim}` : null,
+      sf.body_style ? `Sticky Body Styles: ${sf.body_style}` : null,
+      sf.fuel_type ? `Sticky Fuel Types: ${sf.fuel_type}` : null,
+      sf.max_price ? `Price Cap: $${Number(sf.max_price).toLocaleString('en-US')}` : null
+    ].filter(Boolean);
+    $('crit-sticky-summary').textContent = parts.join('  •  ');
+  }
+
   // Layout & ordered sections
   const lay = plan.layout || { name: 'SRP Basic 1/No images', sections: ['Inventory Search Results', 'Content Centered', 'Lead Form', 'Contact and Map'] };
   if ($('crit-layout-name')) $('crit-layout-name').textContent = lay.name;
@@ -209,6 +231,7 @@ async function processInfo() {
   try {
     const payload = {
       case_id: $('in-case-id').value.trim(),
+      site_id: $('in-site-id') ? $('in-site-id').value.trim().toLowerCase() : '',
       title,
       path,
       layout_id: $('in-layout') ? $('in-layout').value : 'srp_basic_1_no_images',
@@ -244,13 +267,21 @@ async function sendToVdi() {
     return;
   }
 
-  // Sync latest form values & selected images into currentPlan before publishing
+  // Sync latest form values & selected images & edited inventory config name into currentPlan before publishing
+  currentPlan.site_id = $('in-site-id') ? $('in-site-id').value.trim().toLowerCase() : (currentPlan.site_id || '');
   currentPlan.page.title = $('in-title').value.trim() || currentPlan.page.title;
   currentPlan.page.path = $('in-path').value.trim() || currentPlan.page.path;
   currentPlan.page.seo_content = $('in-seo').value.trim();
   currentPlan.page.add_html_sitemap = $('cb-html-sm').checked;
   currentPlan.page.add_xml_sitemap = $('cb-xml-sm').checked;
   currentPlan.selected_images = Array.from(selectedImageUrls);
+  if (currentPlan.inventory_config && $('crit-inv-config-name')) {
+    const editedCfg = $('crit-inv-config-name').value.trim().toLowerCase().replace(/^auto-/, '');
+    if (editedCfg) {
+      currentPlan.inventory_config.config_name = editedCfg;
+      currentPlan.inventory_config.auto_config_id = `auto-${editedCfg}`;
+    }
+  }
 
   const btn = $('btn-execute');
   btn.disabled = true;
@@ -340,5 +371,12 @@ $('btn-copy-plan-json').addEventListener('click', async () => {
   await navigator.clipboard.writeText(JSON.stringify(currentPlan, null, 2));
   showToast('📋 Build Plan JSON copiado al portapapeles.', true);
 });
+
+if ($('crit-inv-config-name')) {
+  $('crit-inv-config-name').addEventListener('input', (e) => {
+    const clean = e.target.value.trim().toLowerCase().replace(/^auto-/, '');
+    if ($('crit-auto-config-id')) $('crit-auto-config-id').value = clean ? `auto-${clean}` : '';
+  });
+}
 
 loadHealth();

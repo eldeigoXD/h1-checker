@@ -349,7 +349,59 @@ function analyzePageRequest(input = {}) {
   if (maxPrice) invParams.push(`internetPrice=1-${maxPrice}`);
   const inventoryFilterUrl = invParams.length ? `${invBase}?${invParams.join('&')}` : invBase;
 
-  // 12. Media Library Folder Path
+  // 12. Auto-generate Cox Website Inventory Config Name & Sticky Filters (e.g. "new-toyota-hybrids" -> "auto-new-toyota-hybrids")
+  const pluralizeSlugToken = (str) => {
+    const s = String(str || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!s) return '';
+    if (s === 'hybrid') return 'hybrids';
+    if (s === 'suv') return 'suvs';
+    if (s === 'truck') return 'trucks';
+    if (s === 'sedan') return 'sedans';
+    if (s === 'van') return 'vans';
+    if (s === 'coupe') return 'coupes';
+    return s;
+  };
+
+  const sourceConfig = condition === 'Used' ? 'used' : (condition === 'Certified' ? 'certified' : 'new');
+  const slugParts = [sourceConfig];
+  if (vehicleYear) slugParts.push(vehicleYear);
+  if (make) slugParts.push(make.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+  if (model) slugParts.push(model.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+  if (trim) slugParts.push(trim.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+  fuelTypes.forEach(ft => {
+    if (!model || !model.toLowerCase().includes(ft.toLowerCase())) {
+      slugParts.push(pluralizeSlugToken(ft));
+    }
+  });
+  if (!model && bodyStyle) slugParts.push(pluralizeSlugToken(bodyStyle));
+  if (maxPrice) slugParts.push(`under-${maxPrice}`);
+
+  const customConfigName = (input.inventory_config_name || '').trim().toLowerCase().replace(/^auto-/, '').replace(/[^a-z0-9-_]+/g, '-').replace(/^-|-$/g, '');
+  const hasSpecificFilters = Boolean(make || model || trim || fuelTypes.length || bodyStyle || maxPrice || vehicleYear);
+  const generatedConfigName = customConfigName || (hasSpecificFilters ? slugParts.filter(Boolean).join('-') : sourceConfig);
+  const autoConfigId = `auto-${generatedConfigName}`;
+
+  const inventoryConfig = {
+    needed: hasSpecificFilters || Boolean(customConfigName),
+    source_config: sourceConfig,
+    config_name: generatedConfigName,
+    auto_config_id: autoConfigId,
+    classification_primary: true,
+    classification_type: condition === 'New' ? 'New' : 'Used',
+    is_certified: condition === 'Certified',
+    sticky_filters: {
+      make: make || '',
+      model: model || '',
+      trim: trim || '',
+      body_style: (!model && bodyStyle) ? bodyStyle : '',
+      fuel_type: fuelTypes.join(','),
+      year: vehicleYear || '',
+      max_price: maxPrice ? String(maxPrice) : ''
+    }
+  };
+  reasoning.push(`Inventory Config ID generado: "${generatedConfigName}" (origen: "${sourceConfig}" → Composer: "${autoConfigId}").`);
+
+  // 13. Media Library Folder Path
   const folderTitle = title || [condition !== 'General' ? condition : '', vehicleYear || '', make || '', model || '', fuelTypeDisplay || ''].filter(Boolean).join(' ') || 'Landing Page';
   const mediaLibraryFolder = `Managed Services › ${mediaLibraryYear} › Landing Pages › ${folderTitle}`;
 
@@ -393,14 +445,23 @@ function analyzePageRequest(input = {}) {
   if (seoContent) {
     executionSteps.push({ step: 6, action: 'inject_html', label: 'Abrir ícono HTML de "Content Centered", inyectar bloque SEO completo y guardar (Save)' });
   }
+  if (layout.sections.some(s => /inventory/i.test(s))) {
+    executionSteps.push({
+      step: 7,
+      action: 'configure_and_assign_inventory',
+      label: `Crear/Actualizar filtro "${inventoryConfig.config_name}" (copiando de "${inventoryConfig.source_config}") y asignar "${inventoryConfig.auto_config_id}" en Edit Hidden Preferences → ws-inv-data`
+    });
+  }
 
   return {
     id: input.id || `PLAN-${Date.now()}`,
     case_id: caseId,
+    site_id: (input.site_id || '').trim().toLowerCase(),
     created_at: new Date().toISOString(),
     processor: 'qa_knowledge_engine',
     status: 'processed',
     layout,
+    inventory_config: inventoryConfig,
     page: {
       title: title || folderTitle,
       path: finalPath,

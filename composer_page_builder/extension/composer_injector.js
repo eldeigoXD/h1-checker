@@ -82,9 +82,9 @@
             });
         } catch (e) {}
         if (status === 'running') {
-            updateHud(`🦎 [Paso ${step}/6] ${shortLabel || detail}`, 'busy');
+            updateHud(`🦎 [Paso ${step}/7] ${shortLabel || detail}`, 'busy');
         } else if (status === 'error') {
-            updateHud(`❌ [Paso ${step}/6] ${detail}`, 'error');
+            updateHud(`❌ [Paso ${step}/7] ${detail}`, 'error');
         }
     };
 
@@ -634,7 +634,14 @@
     };
 
     try {
-        sendMsg(`🚀 Iniciando en Composer (espera segura: ${STEP_DELAY}ms)...`, 'info');
+        const assignOnly = config.mode === 'assign_inventory_only';
+        sendMsg(`🚀 Iniciando en Composer (${assignOnly ? 'Solo asignar inventario' : 'Construcción completa'}, espera: ${STEP_DELAY}ms)...`, 'info');
+
+        if (assignOnly) {
+            for (let s = 1; s <= 6; s++) {
+                reportStep(s, 'skipped', 'Omitido (modo solo asignar inventario).');
+            }
+        } else {
 
         // ── PASO 1: Abrir menú "Add Page" ─────────────────────────────
         if (findCreateNewPageBtn() || findPageInfoFieldPairs().length > 0) {
@@ -1216,8 +1223,192 @@
             await waitUntilIdle(STEP_DELAY);
             reportStep(6, 'done', 'Código HTML guardado en Content Centered.');
         }
+        } // end if (!assignOnly)
 
-        updateHud('🦎 ✅ ¡Página creada con éxito en Composer!', 'success');
+        // ── PASO 7: Asignar "auto-{filtro}" en Edit Page -> Edit Hidden Preferences -> ws-inv-data ──
+        const autoConfigId = (config.autoConfigId || '').trim();
+        if (!autoConfigId || config.assignInventoryInComposer === false) {
+            reportStep(7, 'skipped', 'Omitido (sin filtro de inventario personalizado a vincular).');
+        } else {
+            const finalAutoId = autoConfigId.startsWith('auto-') ? autoConfigId : `auto-${autoConfigId}`;
+            reportStep(7, 'running', `Abriendo "Edit Page" → "Edit Hidden Preferences"...`, 'Abrir Hidden Prefs');
+
+            // 1. Click top-toolbar "Edit Page" dropdown button (button.edit-tools-icon, NOT right-sidebar .page-edit!)
+            const findTopEditPageBtn = () => {
+                const byIcon = queryAcrossDocs('button.edit-tools-icon');
+                if (byIcon) return byIcon;
+                for (const doc of getAllDocs()) {
+                    const btns = Array.from(doc.querySelectorAll('button')).filter(b => {
+                        if (!isVisible(b)) return false;
+                        const cls = (b.className || '').toLowerCase();
+                        if (cls.includes('page-edit')) return false; // Exclude right black sidebar button
+                        return /^Edit Page$/i.test((b.innerText || b.textContent || '').trim());
+                    });
+                    if (btns.length > 0) return { el: btns[0], doc };
+                }
+                return null;
+            };
+
+            const findMenuItem = (regex) => {
+                for (const doc of getAllDocs()) {
+                    const items = Array.from(doc.querySelectorAll('a.x-menu-item, .x-menu-item-text, li.x-menu-list-item, [role="menuitem"]')).filter(el => {
+                        if (!isVisible(el)) return false;
+                        const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                        return regex.test(t);
+                    });
+                    if (items.length > 0) {
+                        const target = items[0].closest('a.x-menu-item, li.x-menu-list-item, [role="menuitem"]') || items[0];
+                        return { el: target, doc };
+                    }
+                }
+                return null;
+            };
+
+            const topEditHit = await waitForReady(findTopEditPageBtn, 'botón superior "Edit Page"', { timeout: 10000, stableMs: 350 });
+            await humanClick(topEditHit.el, 'botón superior "Edit Page"');
+            await sleep(700);
+
+            // If ExtJS split/arrow button needed a click on its arrow wrapper (.x-btn-mc / .x-btn-arrow), retry on wrapper
+            if (!findMenuItem(/Edit Hidden Preferences/i)) {
+                const arrowWrap = topEditHit.el.closest('.x-btn-arrow, .x-btn-mc, table.x-btn');
+                if (arrowWrap) {
+                    const rect = arrowWrap.getBoundingClientRect();
+                    const rightEdgeX = rect.right - 6;
+                    const midY = rect.top + rect.height / 2;
+                    const win = topEditHit.doc.defaultView || window;
+                    arrowWrap.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: rightEdgeX, clientY: midY, view: win }));
+                    arrowWrap.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: rightEdgeX, clientY: midY, view: win }));
+                    arrowWrap.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: rightEdgeX, clientY: midY, view: win }));
+                    await sleep(700);
+                }
+            }
+
+            // 2. Hover over "Edit Hidden Preferences" to expand cascading submenu
+            const hiddenPrefsHit = await waitForReady(
+                () => findMenuItem(/Edit Hidden Preferences/i),
+                'opción "Edit Hidden Preferences"',
+                { timeout: 8000, requireEnabled: false, stableMs: 250 }
+            );
+
+            highlightEl(hiddenPrefsHit.el, '#f59e0b');
+            const hpWin = hiddenPrefsHit.doc.defaultView || window;
+            const hpRect = hiddenPrefsHit.el.getBoundingClientRect();
+            const hpCenter = { bubbles: true, cancelable: true, view: hpWin, clientX: hpRect.left + hpRect.width / 2, clientY: hpRect.top + hpRect.height / 2 };
+            try { hiddenPrefsHit.el.dispatchEvent(new PointerEvent('pointerover', { ...hpCenter, pointerType: 'mouse' })); } catch (e) {}
+            hiddenPrefsHit.el.dispatchEvent(new MouseEvent('mouseover', hpCenter));
+            hiddenPrefsHit.el.dispatchEvent(new MouseEvent('mouseenter', { ...hpCenter, bubbles: false }));
+            hiddenPrefsHit.el.dispatchEvent(new MouseEvent('mousemove', hpCenter));
+            await sleep(800);
+
+            // If submenu didn't open on hover alone, also click it
+            if (!findMenuItem(/inventory-data-bus|ws-inv-data/i)) {
+                await humanClick(hiddenPrefsHit.el, '"Edit Hidden Preferences"');
+                await sleep(800);
+            }
+
+            // 3. Click "...:inventory-data-bus... - ws-inv-data"
+            reportStep(7, 'running', 'Seleccionando "inventory-data-bus - ws-inv-data"...', 'Abrir ws-inv-data');
+            const invDataBusHit = await waitForReady(
+                () => findMenuItem(/inventory-data-bus|ws-inv-data/i),
+                'opción "inventory-data-bus - ws-inv-data" (asegúrate que la página tenga la sección Inventory Search Results)',
+                { timeout: 8000, requireEnabled: false, stableMs: 250 }
+            );
+            await humanClick(invDataBusHit.el, '"inventory-data-bus - ws-inv-data"');
+            await waitUntilIdle(STEP_DELAY);
+
+            // 4. Inside Preference Editor window, locate row "listing.config.id" and set value to finalAutoId
+            reportStep(7, 'running', `Configurando listing.config.id = "${finalAutoId}"...`, `Set ${finalAutoId}`);
+
+            const findPreferenceEditorWindow = () => {
+                for (const doc of getAllDocs()) {
+                    const wins = Array.from(doc.querySelectorAll('.x-window, [role="dialog"]')).filter(w => {
+                        if (!isVisible(w)) return false;
+                        const t = (w.innerText || '').toLowerCase();
+                        return t.includes('preference editor') || t.includes('listing.config.id') || t.includes('ws-inv-data');
+                    });
+                    if (wins.length > 0) return { el: wins[wins.length - 1], doc };
+                }
+                return null;
+            };
+
+            const prefWinHit = await waitForReady(findPreferenceEditorWindow, 'ventana "Preference Editor"', { timeout: 10000, requireEnabled: false, stableMs: 400 });
+            const prefWin = prefWinHit.el;
+            const prefDoc = prefWinHit.doc;
+
+            // Find the row for "listing.config.id" (scrolling inside ExtJS grid if needed)
+            const findListingConfigRow = () => {
+                const rows = Array.from(prefWin.querySelectorAll('.x-grid3-row, tr'));
+                for (const r of rows) {
+                    const txt = (r.innerText || r.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (/\blisting\.config\.id\b/i.test(txt)) return r;
+                }
+                return null;
+            };
+
+            let targetRow = findListingConfigRow();
+            if (!targetRow) {
+                const scroller = prefWin.querySelector('.x-grid3-scroller, .x-window-body');
+                if (scroller) {
+                    for (let step = 1; step <= 5 && !targetRow; step++) {
+                        scroller.scrollTop = (scroller.scrollHeight / 5) * step;
+                        await sleep(300);
+                        targetRow = findListingConfigRow();
+                    }
+                }
+            }
+            if (!targetRow) {
+                throw new Error('No se encontró la fila "listing.config.id" dentro de Preference Editor.');
+            }
+
+            targetRow.scrollIntoView({ block: 'center' });
+            highlightEl(targetRow, '#f59e0b');
+            await sleep(400);
+
+            // Locate the Value cell (2nd column) of listing.config.id
+            const cells = targetRow.querySelectorAll('td, .x-grid3-col');
+            const valueCell = targetRow.querySelector('.x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)') || cells[1] || targetRow;
+
+            // Activate cell editor (check existing <input>, else click + dblclick Value cell to spawn ExtJS floating .x-editor input!)
+            let prefInput = valueCell.querySelector('input[type="text"], input') || targetRow.querySelector('input[type="text"], input');
+            if (!prefInput || !isVisible(prefInput)) {
+                await humanClick(valueCell, 'celda Value de listing.config.id');
+                valueCell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: prefDoc.defaultView || window }));
+                await sleep(450);
+
+                // ExtJS EditorGridPanel attaches a floating .x-editor / .x-grid-editor <input>
+                const floatingInputs = Array.from(prefDoc.querySelectorAll('.x-editor input, .x-grid-editor input, input.x-form-text, input.x-form-field')).filter(isVisible);
+                prefInput = valueCell.querySelector('input') ||
+                            (prefDoc.activeElement && prefDoc.activeElement.tagName === 'INPUT' ? prefDoc.activeElement : null) ||
+                            floatingInputs[floatingInputs.length - 1] || null;
+            }
+
+            if (!prefInput) {
+                throw new Error('No se pudo activar el campo de texto para "listing.config.id".');
+            }
+
+            prefInput.focus();
+            setNativeValue(prefInput, finalAutoId);
+            prefInput.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+            prefInput.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+            prefInput.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab', keyCode: 9, which: 9 }));
+            await sleep(250);
+            prefInput.blur();
+            highlightEl(targetRow, '#10b981');
+            sendMsg(`Preferencia listing.config.id establecida en "${finalAutoId}".`, 'success');
+            await sleep(500);
+
+            // 5. Click "Save" at bottom-right of Preference Editor window
+            reportStep(7, 'running', 'Guardando Preference Editor ("Save")...', 'Guardar Preferencia');
+            const prefSaveBtn = Array.from(prefWin.querySelectorAll('button')).find(b => isVisible(b) && /^Save$/i.test((b.innerText || b.textContent || '').trim()));
+            if (!prefSaveBtn) {
+                throw new Error('No se encontró el botón "Save" dentro de Preference Editor.');
+            }
+            await humanClick(prefSaveBtn, 'botón "Save" de Preference Editor');
+            await waitUntilIdle(STEP_DELAY);
+            reportStep(7, 'done', `Inventario vinculado con éxito: listing.config.id = "${finalAutoId}"`);
+        }
+
+        updateHud('🦎 ✅ ¡Proceso completado con éxito en Composer!', 'success');
         sendMsg('🎉 ¡Proceso completado sin errores!', 'success');
         try {
             chrome.runtime.sendMessage({ type: 'BUILDER_COMPLETE', success: true });
@@ -1226,7 +1417,7 @@
     } catch (err) {
         const diagnostics = collectDomDiagnostics();
         sendMsg(`❌ Trabado en Paso ${currentStep}: ${err.message}`, 'error');
-        updateHud(`❌ Error en Paso ${currentStep}/6 — Revisa el panel lateral`, 'error');
+        updateHud(`❌ Error en Paso ${currentStep}/7 — Revisa el panel lateral`, 'error');
         try {
             chrome.runtime.sendMessage({
                 type: 'BUILDER_COMPLETE',

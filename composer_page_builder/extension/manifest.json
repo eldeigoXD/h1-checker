@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "DDC Composer Page Builder",
-  "version": "2.1.0",
-  "description": "Automated Page Builder for Dealer.com Composer connected to Vercel AI Portal.",
+  "version": "2.2.0",
+  "description": "Automated Page & Inventory Builder for Dealer.com Composer + Cox DealerCenter.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -32,6 +32,7 @@
     "storage"
   ],
   "host_permissions": [
+    "https://apps.dealercenter.coxautoinc.com/*",
     "https://*.dealercenter.coxautoinc.com/*",
     "https://*.dealer.com/*",
     "https://*.vercel.app/*"
