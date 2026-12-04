@@ -56,6 +56,14 @@
         </div>
 
         <div class="field">
+          <label for="in-layout">📐 Layout (Secciones en Composer)</label>
+          <select id="in-layout" style="width:100%; background:#060b16; border:1px solid var(--border); border-radius:7px; color:#fff; padding:0.55rem 0.72rem; font-size:0.84rem; outline:none;">
+            <option value="srp_basic_1_no_images" selected>SRP Basic 1/No images (Inventory → Content Centered → Lead Form → Contact and Map)</option>
+            <option value="content_centered_only">Solo Content Centered (1 bloque HTML)</option>
+          </select>
+        </div>
+
+        <div class="field">
           <label for="in-instructions">Instrucciones / Notas del Ticket (opcional)</label>
           <textarea id="in-instructions" rows="3" placeholder="ej. New Chevrolet Equinox landing page, add filtered inventory, grid layout, add xml and html sitemap..."></textarea>
         </div>
@@ -143,6 +151,12 @@
               <span class="crit-k">Max Price</span>
               <strong id="crit-price">—</strong>
             </div>
+          </div>
+
+          <!-- Layout & Ordered Sections -->
+          <div class="result-block">
+            <div class="block-label">📐 Layout Asignado: <span id="crit-layout-name" style="color:#6ee7b7;">SRP Basic 1/No images</span></div>
+            <div id="layout-sections-wrap" class="tags-wrap"></div>
           </div>
 
           <!-- Filtered Inventory & Media Library Folder -->

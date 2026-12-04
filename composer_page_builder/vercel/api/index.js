@@ -21,6 +21,43 @@ let latestProcessedPlan = null;
 let latestReadyPlan = null;
 let pendingPcRequest = null;
 
+// Pre-defined Page Layouts (future Phase: auto-detect layout from an example DDC URL!)
+const LAYOUT_PRESETS = {
+  srp_basic_1_no_images: {
+    id: 'srp_basic_1_no_images',
+    name: 'SRP Basic 1/No images',
+    description: 'SRP estándar sin imágenes: todo el contenido SEO en un bloque HTML junto dentro de Content Centered.',
+    sections: [
+      'Inventory Search Results',
+      'Content Centered',
+      'Lead Form',
+      'Contact and Map'
+    ]
+  },
+  content_centered_only: {
+    id: 'content_centered_only',
+    name: 'Solo Content Centered',
+    description: 'Landing básica de 1 sola sección (Content Centered con el bloque SEO HTML).',
+    sections: [
+      'Content Centered'
+    ]
+  }
+};
+
+const US_STATE_CODES = new Set([
+  'al','ak','az','ar','ca','co','ct','de','fl','ga','hi','id','il','in',
+  'ia','ks','ky','la','me','md','ma','mi','mn','ms','mo','mt','ne','nv',
+  'nh','nj','nm','ny','nc','nd','oh','ok','or','pa','ri','sc','sd','tn',
+  'tx','ut','vt','va','wa','wv','wi','wy','dc'
+]);
+
+const BRAND_EXCLUSIVE_SHORT_MODELS = {
+  Lexus: new Set(['es', 'is', 'tx', 'nx', 'rx', 'ux', 'rz', 'gx', 'lx']),
+  Audi: new Set(['a3', 'a5', 'a6', 'a8', 's3', 's8', 'q3', 'q5', 'q7', 'q8']),
+  Genesis: new Set(['g70', 'g80', 'g90']),
+  Lincoln: new Set(['mkc', 'mkx', 'mkz'])
+};
+
 // Pre-sort dictionary keys longest-first so multi-word entries match before short substrings
 // e.g. "silverado 2500 hd" before "silverado", "corolla cross hybrid" before "corolla", "cargo van" before "van"
 function sortDictEntries(obj) {
@@ -167,18 +204,46 @@ function analyzePageRequest(input = {}) {
     }
   }
 
-  // 4. Model (using QA Tool's 425+ LOCAL_MODELS + inventory_patterns dictionary)
+  // Strip trailing US state abbreviations (e.g. "Corpus Christi, TX" or "-corpus-christi-tx")
+  // BEFORE matching models so "TX" (Texas) is NEVER mistaken for Lexus TX!
+  const titleNoState = title.replace(/,\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b/gi, '');
+  const pathWordsNoState = pathWords.replace(/\s+(?:al|ak|az|ar|ca|co|ct|de|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mi|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy|dc)$/i, '');
+  const modelSearchLower = `${titleNoState} ${pathWordsNoState} ${instructions}`.toLowerCase();
+
+  // 4. Model (using QA Tool's 425+ LOCAL_MODELS with strict Brand-Model ownership & US State guard!)
   let model = null;
   let modelParam = null;
   for (const [slug, meta] of QA_MODELS) {
-    // Skip super-short numeric/2-char slugs unless Make is already matched (avoids false positives like "es", "is", "300")
+    // Never match US state codes alone unless make explicitly owns that model (e.g. Lexus TX)
+    if (US_STATE_CODES.has(slug) && (!make || !(meta.makes || []).some(m => m.toLowerCase() === make.toLowerCase()))) {
+      continue;
+    }
+
+    // Enforce brand-exclusive short codes (e.g. TX/ES/IS/NX/RX -> Lexus only; A3/Q5 -> Audi only)
+    let blockedByExclusiveBrand = false;
+    for (const [ownerBrand, codeSet] of Object.entries(BRAND_EXCLUSIVE_SHORT_MODELS)) {
+      if (codeSet.has(slug) && (!make || make.toLowerCase() !== ownerBrand.toLowerCase())) {
+        blockedByExclusiveBrand = true;
+        break;
+      }
+    }
+    if (blockedByExclusiveBrand) continue;
+
+    // Enforce Brand-to-Model ownership: if Make is known (e.g. Toyota) and model belongs to specific makes (e.g. TX -> Lexus), skip mismatch!
+    if (make && Array.isArray(meta.makes) && meta.makes.length > 0) {
+      const makeMatchesOwner = meta.makes.some(m => m.toLowerCase() === make.toLowerCase());
+      if (!makeMatchesOwner) continue;
+    }
+
+    // Skip super-short numeric/2-char slugs unless Make is already matched
     if (slug.length <= 2 && !make) continue;
     if (/^\d{3,4}$/.test(slug) && !make) continue;
-    if (matchWord(primaryLower, slug)) {
+
+    if (matchWord(modelSearchLower, slug)) {
       model = meta.label;
       modelParam = meta.param;
       if (!make) {
-        const inferred = MODEL_TO_MAKE.get(model.toLowerCase());
+        const inferred = (Array.isArray(meta.makes) && meta.makes.length === 1 ? meta.makes[0] : null) || MODEL_TO_MAKE.get(model.toLowerCase());
         if (inferred) {
           make = inferred;
           makeParam = inferred.replace(/ /g, '%20');
@@ -306,15 +371,27 @@ function analyzePageRequest(input = {}) {
     finalPath = '/' + finalPath;
   }
 
+  // Resolve Layout Preset (default: "SRP Basic 1/No images")
+  const layoutId = input.layout_id && LAYOUT_PRESETS[input.layout_id]
+    ? input.layout_id
+    : 'srp_basic_1_no_images';
+  const layout = {
+    ...LAYOUT_PRESETS[layoutId],
+    sections: Array.isArray(input.layout_sections) && input.layout_sections.length
+      ? input.layout_sections
+      : [...LAYOUT_PRESETS[layoutId].sections]
+  };
+  reasoning.push(`Layout seleccionado: "${layout.name}" (${layout.sections.length} sections en orden).`);
+
   const executionSteps = [
     { step: 1, action: 'open_add_page', label: 'Abrir "Add Page" → "Create New Page"' },
     { step: 2, action: 'fill_page_info', label: `Llenar Title ("${title || folderTitle}") y Path ("${finalPath}") en todos los idiomas (EN/ES/FR)` },
     { step: 3, action: 'set_sitemaps', label: `Configurar Sitemaps (HTML: ${input.add_html_sitemap !== false ? 'Sí' : 'No'}, XML: ${input.add_xml_sitemap !== false ? 'Sí' : 'No'})` },
-    { step: 4, action: 'create_page', label: 'Crear página en Composer y cargar canvas' }
+    { step: 4, action: 'create_page', label: 'Crear página en Composer y cargar canvas' },
+    { step: 5, action: 'apply_layout', label: `Aplicar Layout "${layout.name}": ${layout.sections.map((s, i) => `${i + 1}) ${s}`).join(' → ')}` }
   ];
   if (seoContent) {
-    executionSteps.push({ step: 5, action: 'add_content_centered', label: 'Agregar sección "Content Centered" (Section Library)' });
-    executionSteps.push({ step: 6, action: 'inject_html', label: 'Abrir ícono HTML, inyectar código SEO literal y guardar (Save)' });
+    executionSteps.push({ step: 6, action: 'inject_html', label: 'Abrir ícono HTML de "Content Centered", inyectar bloque SEO completo y guardar (Save)' });
   }
 
   return {
@@ -323,6 +400,7 @@ function analyzePageRequest(input = {}) {
     created_at: new Date().toISOString(),
     processor: 'qa_knowledge_engine',
     status: 'processed',
+    layout,
     page: {
       title: title || folderTitle,
       path: finalPath,

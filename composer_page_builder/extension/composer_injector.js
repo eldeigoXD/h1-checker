@@ -830,91 +830,125 @@
                    findClickableByText(/^Done$/i, '#cmsc-footer button, #cmsc-page-editor-ct button, button');
         };
 
-        if (!config.seoContent) {
-            reportStep(5, 'skipped', 'Omitido (no se ingresó SEO Content).');
-            reportStep(6, 'skipped', 'Omitido (no se ingresó SEO Content).');
-        } else {
-            // PASO 5: Add Section -> Buscar "Content Centered" -> clic en su botón "Add" -> Done -> Cerrar ventana
-            reportStep(5, 'running', 'Buscando botón real "+ Add Section" en Page Designer...', 'Clic Add Section');
-            const findAddSectionBtn = () => {
-                for (const doc of getAllDocs()) {
-                    const btns = Array.from(doc.querySelectorAll('#cmsc-footer button, button.MuiButton-root'));
-                    for (const b of btns) {
-                        if (!isVisible(b)) continue;
-                        const t = (b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim();
-                        if (/^\+?\s*Add Section$/i.test(t) || /Add Section/i.test(t)) {
-                            return { el: b, doc };
-                        }
+        const layoutSections = Array.isArray(config.layoutSections)
+            ? config.layoutSections
+            : (config.seoContent ? ['Inventory Search Results', 'Content Centered', 'Lead Form', 'Contact and Map'] : []);
+        const layoutName = config.layoutName || 'SRP Basic 1/No images';
+
+        // Build exact & flexible regexes for a section name (e.g. "Contact and Map" matches "Contact & Map" too!)
+        const buildSectionMatchers = (rawName) => {
+            const clean = rawName.trim();
+            const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const flexPattern = esc(clean)
+                .replace(/\\s\+| /g, '\\s+')
+                .replace(/\b(?:and|&)\b/gi, '(?:and|&)');
+            const exactRx = new RegExp(`^${flexPattern}$`, 'i');
+            const looseRx = new RegExp(flexPattern, 'i');
+            // Search query variants for "Search All..." (in case Composer titles it "Contact & Map" instead of "Contact and Map")
+            const queries = [clean];
+            if (/\band\b/i.test(clean)) queries.push(clean.replace(/\band\b/gi, '&'));
+            else if (/&/.test(clean)) queries.push(clean.replace(/&/g, 'and'));
+            // Short fallback query if full phrase returns nothing (e.g. "Contact" or "Lead Form")
+            const firstTwo = clean.split(/\s+/).slice(0, 2).join(' ');
+            if (firstTwo && !queries.includes(firstTwo)) queries.push(firstTwo);
+            return { exactRx, looseRx, queries };
+        };
+
+        const findAddSectionBtn = () => {
+            for (const doc of getAllDocs()) {
+                const btns = Array.from(doc.querySelectorAll('#cmsc-footer button, button.MuiButton-root'));
+                for (const b of btns) {
+                    if (!isVisible(b)) continue;
+                    const t = (b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (/^\+?\s*Add Section$/i.test(t) || /Add Section/i.test(t)) {
+                        return { el: b, doc };
                     }
                 }
-                return findClickableByText(/^\+?\s*Add Section$/i, 'button');
-            };
+            }
+            return findClickableByText(/^\+?\s*Add Section$/i, 'button');
+        };
 
+        const isSectionLibraryOpen = () => Boolean(
+            findDoneBtn() ||
+            findSectionSearchInput()
+        );
+
+        const ensureSectionLibraryOpen = async () => {
+            if (isSectionLibraryOpen()) return;
             const addSectionHit = await waitForReady(findAddSectionBtn, 'botón real "+ Add Section"', { timeout: 15000, stableMs: 500 });
             await humanClick(addSectionHit.el, 'botón "+ Add Section"');
             await waitUntilIdle(STEP_DELAY);
-
-            // Verify Section Library actually opened
-            const isSectionLibraryOpen = () => Boolean(
-                findDoneBtn() ||
-                findSectionSearchInput() ||
-                findSectionAddButton(/^Content\s*Centered$/i)
-            );
 
             if (!isSectionLibraryOpen()) {
                 await sleep(1000);
                 const retryBtn = findAddSectionBtn();
                 if (!isSectionLibraryOpen() && retryBtn) {
-                    sendMsg('La librería de secciones aún no abre; reintentando clic en <button> Add Section...', 'warn');
+                    sendMsg('La librería de secciones aún no abre; reintentando clic en "+ Add Section"...', 'warn');
                     await humanClick(retryBtn.el, 'botón "+ Add Section" (reintento)');
                     await waitUntilIdle(STEP_DELAY);
                 }
             }
+        };
 
-            reportStep(5, 'running', 'Filtrando y buscando tarjeta exacta "Content Centered"...', 'Buscar Content Centered');
+        // ── PASO 5: Aplicar Layout (múltiples sections en orden exacto) ──
+        if (!layoutSections.length) {
+            reportStep(5, 'skipped', 'Omitido (Layout sin secciones).');
+        } else {
+            reportStep(5, 'running', `Abriendo Section Library para Layout "${layoutName}" (${layoutSections.length} sections)...`, 'Abrir Add Section');
+            await ensureSectionLibraryOpen();
 
-            // 1. Check if "Content Centered" card + its "Add" button is already visible
-            let addContentCenteredHit = findSectionAddButton(/^Content\s*Centered$/i);
+            const addedNames = [];
+            for (let i = 0; i < layoutSections.length; i++) {
+                const secName = layoutSections[i];
+                const stepTag = `[${i + 1}/${layoutSections.length}]`;
+                reportStep(5, 'running', `${stepTag} Buscando y añadiendo "${secName}"...`, `${stepTag} ${secName}`);
 
-            // 2. If not visible yet, use the "Search All..." search box in Section Library to bring it right to the top!
-            if (!addContentCenteredHit) {
+                // Make sure Section Library is still open (re-open if Composer closed it after previous Add)
+                await ensureSectionLibraryOpen();
+
+                const { exactRx, looseRx, queries } = buildSectionMatchers(secName);
+                let addCardHit = null;
+
+                // Try each search query variant inside "Search All..."
                 const searchHit = findSectionSearchInput();
-                if (searchHit) {
-                    sendMsg('Escribiendo "Content Centered" en el buscador de Section Library...', 'info');
-                    await humanType(searchHit.el, 'Content Centered', 'Buscador Section Library');
-                    await waitUntilIdle(Math.max(1000, STEP_DELAY * 0.8));
-                    addContentCenteredHit = findSectionAddButton(/^Content\s*Centered$/i);
+                for (let qIdx = 0; qIdx < queries.length; qIdx++) {
+                    const qText = queries[qIdx];
+                    if (searchHit) {
+                        sendMsg(`${stepTag} Buscando "${qText}" en Section Library...`, 'info');
+                        await humanType(searchHit.el, qText, `Buscador (${qText})`);
+                        await waitUntilIdle(Math.max(900, STEP_DELAY * 0.7));
+                    }
+
+                    // Strict exact match first (crucial so "Content Centered" NEVER matches "Content Centered Over Background")
+                    addCardHit = findSectionAddButton(exactRx);
+                    if (addCardHit) break;
+
+                    // Allow loose match ONLY when not "Content Centered" (which has similarly-prefixed cards)
+                    if (!/^content\s*centered$/i.test(secName)) {
+                        addCardHit = findSectionAddButton(looseRx);
+                        if (addCardHit) break;
+                    }
                 }
-            }
 
-            // 3. If still not visible, click the "Content & CTAs" category on the left and wait
-            if (!addContentCenteredHit) {
-                const contentCat = findSectionCategory(/^Content\s*&\s*CTAs$/i) || findSectionCategory(/^Content$/i);
-                if (contentCat) {
-                    sendMsg('Abriendo categoría "Content & CTAs" en Section Library...', 'info');
-                    await humanClick(contentCat.el, 'Categoría "Content & CTAs"');
-                    await waitUntilIdle(STEP_DELAY);
-                    addContentCenteredHit = findSectionAddButton(/^Content\s*Centered$/i);
+                // Final waitForReady check
+                if (!addCardHit) {
+                    addCardHit = await waitForReady(
+                        () => findSectionAddButton(exactRx) || (!/^content\s*centered$/i.test(secName) ? findSectionAddButton(looseRx) : null),
+                        `botón "Add" de la sección "${secName}"`,
+                        { timeout: 8000, stableMs: 450 }
+                    );
                 }
+
+                sendMsg(`${stepTag} Encontrado: ${addCardHit.matchedBy}. Añadiendo "${secName}"...`, 'success');
+                await humanClick(addCardHit.el, `botón "Add" de "${secName}"`);
+                addedNames.push(secName);
+                await waitUntilIdle(STEP_DELAY);
             }
 
-            // 4. Wait up to 10s for the exact "Add" button of "Content Centered"
-            if (!addContentCenteredHit) {
-                addContentCenteredHit = await waitForReady(
-                    () => findSectionAddButton(/^Content\s*Centered$/i),
-                    'botón "Add" de la sección "Content Centered"',
-                    { timeout: 10000, stableMs: 500 }
-                );
-            }
-
-            sendMsg(`Encontrado: ${addContentCenteredHit.matchedBy}. Haciendo clic en "Add"...`, 'success');
-            await humanClick(addContentCenteredHit.el, 'botón "Add" de "Content Centered"');
-            await waitUntilIdle(STEP_DELAY);
-
-            // Click "Done" in Section Library footer
+            // Click "Done" in Section Library footer after all layout sections are added
             const doneHit = await waitForReady(findDoneBtn, 'botón "Done"', { timeout: 8000, stableMs: 450 }).catch(() => null);
             if (doneHit) {
-                reportStep(5, 'running', 'Confirmando con botón "Done"...', 'Confirmar Done');
+                reportStep(5, 'running', 'Confirmando todas las secciones con "Done"...', 'Confirmar Done');
                 await humanClick(doneHit.el, '"Done"');
                 await waitUntilIdle(STEP_DELAY);
             }
@@ -928,7 +962,13 @@
                 await waitUntilIdle(STEP_DELAY);
             }
 
-            reportStep(5, 'done', 'Sección "Content Centered" añadida y panel cerrado.');
+            reportStep(5, 'done', `Layout "${layoutName}" aplicado (${addedNames.length}/${layoutSections.length}): ${addedNames.join(' → ')}`);
+        }
+
+        // ── PASO 6: Inyectar SEO Content HTML en "Content Centered" y Guardar ──
+        if (!config.seoContent) {
+            reportStep(6, 'skipped', 'Omitido (no se ingresó SEO Content).');
+        } else {
 
             // PASO 6: Hover sobre el bloque "Content Centered" ([ Click to Edit ]), clic en ícono HTML, pegar SEO Content y Guardar
             reportStep(6, 'running', 'Buscando bloque "Content Centered" ([ Click to Edit ]) en el cuerpo de la página...', 'Ubicar Content Centered');

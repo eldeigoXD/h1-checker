@@ -112,6 +112,23 @@ function renderPlan(plan) {
   $('crit-inventory-url').textContent = c.inventory_filter_url || '—';
   $('crit-media-folder').textContent = c.media_library_folder || '—';
 
+  // Layout & ordered sections
+  const lay = plan.layout || { name: 'SRP Basic 1/No images', sections: ['Inventory Search Results', 'Content Centered', 'Lead Form', 'Contact and Map'] };
+  if ($('crit-layout-name')) $('crit-layout-name').textContent = lay.name;
+  const layWrap = $('layout-sections-wrap');
+  if (layWrap) {
+    layWrap.innerHTML = '';
+    (lay.sections || []).forEach((sec, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'tag-chip';
+      chip.style.background = 'rgba(16, 185, 129, 0.16)';
+      chip.style.borderColor = 'rgba(16, 185, 129, 0.48)';
+      chip.style.color = '#d1fae5';
+      chip.textContent = `${idx + 1}. ${sec}`;
+      layWrap.appendChild(chip);
+    });
+  }
+
   // Reasoning
   const rList = $('reasoning-list');
   rList.innerHTML = '';
@@ -194,6 +211,7 @@ async function processInfo() {
       case_id: $('in-case-id').value.trim(),
       title,
       path,
+      layout_id: $('in-layout') ? $('in-layout').value : 'srp_basic_1_no_images',
       instructions: $('in-instructions').value.trim(),
       seo_content: $('in-seo').value.trim(),
       add_html_sitemap: $('cb-html-sm').checked,

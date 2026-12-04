@@ -1,5 +1,5 @@
 {
-  "source": "QA Tool (app.py + inventory_patterns.json)",
+  "source": "QA Tool (app.py + inventory_patterns.json + image_bank.db)",
   "makes": {
     "chevrolet": {
       "label": "Chevrolet",
@@ -149,1703 +149,3211 @@
   "models": {
     "mustang mach-e": {
       "label": "Mustang Mach-E",
-      "param": "Mustang%20Mach-E"
+      "param": "Mustang%20Mach-E",
+      "makes": [
+        "Ford"
+      ]
     },
     "mustang": {
       "label": "Mustang",
-      "param": "Mustang"
+      "param": "Mustang",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-150": {
       "label": "F-150",
-      "param": "F-150"
+      "param": "F-150",
+      "makes": [
+        "Ford"
+      ]
     },
     "f150": {
       "label": "F-150",
-      "param": "F-150"
+      "param": "F-150",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-250sd": {
       "label": "F-250SD",
-      "param": "F-250SD"
+      "param": "F-250SD",
+      "makes": [
+        "Chevrolet",
+        "Ford"
+      ]
     },
     "f-250 sd": {
       "label": "F-250SD",
-      "param": "F-250SD"
+      "param": "F-250SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-250": {
       "label": "F-250SD",
-      "param": "F-250SD"
+      "param": "F-250SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f250sd": {
       "label": "F-250SD",
-      "param": "F-250SD"
+      "param": "F-250SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f250": {
       "label": "F-250SD",
-      "param": "F-250SD"
+      "param": "F-250SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "super duty": {
       "label": "F-250SD",
-      "param": "F-250SD"
+      "param": "F-250SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-350sd": {
       "label": "F-350SD",
-      "param": "F-350SD"
+      "param": "F-350SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-350 sd": {
       "label": "F-350SD",
-      "param": "F-350SD"
+      "param": "F-350SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-350": {
       "label": "F-350SD",
-      "param": "F-350SD"
+      "param": "F-350SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f350sd": {
       "label": "F-350SD",
-      "param": "F-350SD"
+      "param": "F-350SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f350": {
       "label": "F-350SD",
-      "param": "F-350SD"
+      "param": "F-350SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-450sd": {
       "label": "F-450SD",
-      "param": "F-450SD"
+      "param": "F-450SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-450 sd": {
       "label": "F-450SD",
-      "param": "F-450SD"
+      "param": "F-450SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-450": {
       "label": "F-450SD",
-      "param": "F-450SD"
+      "param": "F-450SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f450sd": {
       "label": "F-450SD",
-      "param": "F-450SD"
+      "param": "F-450SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f450": {
       "label": "F-450SD",
-      "param": "F-450SD"
+      "param": "F-450SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-550sd": {
       "label": "F-550SD",
-      "param": "F-550SD"
+      "param": "F-550SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-550": {
       "label": "F-550SD",
-      "param": "F-550SD"
+      "param": "F-550SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f550": {
       "label": "F-550SD",
-      "param": "F-550SD"
+      "param": "F-550SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-600sd": {
       "label": "F-600SD",
-      "param": "F-600SD"
+      "param": "F-600SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "f-650sd": {
       "label": "F-650SD",
-      "param": "F-650SD"
+      "param": "F-650SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "e-450sd": {
       "label": "E-450SD",
-      "param": "E-450SD"
+      "param": "E-450SD",
+      "makes": [
+        "Ford"
+      ]
     },
     "bronco sport": {
       "label": "Bronco Sport",
-      "param": "Bronco%20Sport"
+      "param": "Bronco%20Sport",
+      "makes": [
+        "Ford"
+      ]
     },
     "bronco": {
       "label": "Bronco",
-      "param": "Bronco"
+      "param": "Bronco",
+      "makes": [
+        "Ford"
+      ]
     },
     "expedition max": {
       "label": "Expedition Max",
-      "param": "Expedition%20Max"
+      "param": "Expedition%20Max",
+      "makes": [
+        "Ford"
+      ]
     },
     "expedition": {
       "label": "Expedition",
-      "param": "Expedition"
+      "param": "Expedition",
+      "makes": [
+        "Ford"
+      ]
     },
     "escape hybrid": {
       "label": "Escape Hybrid",
-      "param": "Escape%20Hybrid"
+      "param": "Escape%20Hybrid",
+      "makes": [
+        "Ford"
+      ]
     },
     "escape plug-in hybrid": {
       "label": "Escape Plug-In Hybrid",
-      "param": "Escape%20Plug-In%20Hybrid"
+      "param": "Escape%20Plug-In%20Hybrid",
+      "makes": [
+        "Ford"
+      ]
     },
     "escape": {
       "label": "Escape",
-      "param": "Escape"
+      "param": "Escape",
+      "makes": [
+        "Ford"
+      ]
     },
     "explorer": {
       "label": "Explorer",
-      "param": "Explorer"
+      "param": "Explorer",
+      "makes": [
+        "Ford"
+      ]
     },
     "edge": {
       "label": "Edge",
-      "param": "Edge"
+      "param": "Edge",
+      "makes": [
+        "Ford"
+      ]
     },
     "ranger": {
       "label": "Ranger",
-      "param": "Ranger"
+      "param": "Ranger",
+      "makes": [
+        "Ford"
+      ]
     },
     "maverick": {
       "label": "Maverick",
-      "param": "Maverick"
+      "param": "Maverick",
+      "makes": [
+        "Ford"
+      ]
     },
     "transit-150": {
       "label": "Transit-150",
-      "param": "Transit-150"
+      "param": "Transit-150",
+      "makes": [
+        "Ford"
+      ]
     },
     "transit-250": {
       "label": "Transit-250",
-      "param": "Transit-250"
+      "param": "Transit-250",
+      "makes": [
+        "Ford"
+      ]
     },
     "transit-350": {
       "label": "Transit-350",
-      "param": "Transit-350"
+      "param": "Transit-350",
+      "makes": [
+        "Ford"
+      ]
     },
     "transit 150": {
       "label": "Transit-150",
-      "param": "Transit-150"
+      "param": "Transit-150",
+      "makes": [
+        "Ford"
+      ]
     },
     "transit 250": {
       "label": "Transit-250",
-      "param": "Transit-250"
+      "param": "Transit-250",
+      "makes": [
+        "Ford"
+      ]
     },
     "transit 350": {
       "label": "Transit-350",
-      "param": "Transit-350"
+      "param": "Transit-350",
+      "makes": [
+        "Ford"
+      ]
     },
     "transit150": {
       "label": "Transit-150",
-      "param": "Transit-150"
+      "param": "Transit-150",
+      "makes": [
+        "Ford"
+      ]
     },
     "transit250": {
       "label": "Transit-250",
-      "param": "Transit-250"
+      "param": "Transit-250",
+      "makes": [
+        "Ford"
+      ]
     },
     "transit350": {
       "label": "Transit-350",
-      "param": "Transit-350"
+      "param": "Transit-350",
+      "makes": [
+        "Ford"
+      ]
     },
     "silverado 1500": {
       "label": "Silverado 1500",
-      "param": "Silverado%201500"
+      "param": "Silverado%201500",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "silverado 2500 hd": {
       "label": "Silverado 2500 HD",
-      "param": "Silverado%202500%20HD"
+      "param": "Silverado%202500%20HD",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "silverado 2500": {
       "label": "Silverado 2500 HD",
-      "param": "Silverado%202500%20HD"
+      "param": "Silverado%202500%20HD",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "silverado 3500 hd chassis cab": {
       "label": "Silverado 3500 HD Chassis Cab",
-      "param": "Silverado%203500%20HD%20Chassis%20Cab"
+      "param": "Silverado%203500%20HD%20Chassis%20Cab",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "silverado 3500 hd": {
       "label": "Silverado 3500 HD",
-      "param": "Silverado%203500%20HD"
+      "param": "Silverado%203500%20HD",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "silverado 3500": {
       "label": "Silverado 3500 HD",
-      "param": "Silverado%203500%20HD"
+      "param": "Silverado%203500%20HD",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "silverado 5500 hd": {
       "label": "Silverado 5500 HD",
-      "param": "Silverado%205500%20HD"
+      "param": "Silverado%205500%20HD",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "silverado ev": {
       "label": "Silverado EV",
-      "param": "Silverado%20EV"
+      "param": "Silverado%20EV",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "silverado": {
       "label": "Silverado",
-      "param": "Silverado"
+      "param": "Silverado",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "tahoe special service vehicle": {
       "label": "Tahoe Special Service Vehicle",
-      "param": "Tahoe%20Special%20Service%20Vehicle"
+      "param": "Tahoe%20Special%20Service%20Vehicle",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "tahoe": {
       "label": "Tahoe",
-      "param": "Tahoe"
+      "param": "Tahoe",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "suburban": {
       "label": "Suburban",
-      "param": "Suburban"
+      "param": "Suburban",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "equinox ev": {
       "label": "Equinox EV",
-      "param": "Equinox%20EV"
+      "param": "Equinox%20EV",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "equinox": {
       "label": "Equinox",
-      "param": "Equinox"
+      "param": "Equinox",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "blazer ev": {
       "label": "Blazer EV",
-      "param": "Blazer%20EV"
+      "param": "Blazer%20EV",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "blazer": {
       "label": "Blazer",
-      "param": "Blazer"
+      "param": "Blazer",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "traverse": {
       "label": "Traverse",
-      "param": "Traverse"
+      "param": "Traverse",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "trailblazer": {
       "label": "Trailblazer",
-      "param": "Trailblazer"
+      "param": "Trailblazer",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "trax": {
       "label": "Trax",
-      "param": "Trax"
+      "param": "Trax",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "colorado": {
       "label": "Colorado",
-      "param": "Colorado"
+      "param": "Colorado",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "corvette stingray": {
       "label": "Corvette Stingray",
-      "param": "Corvette%20Stingray"
+      "param": "Corvette%20Stingray",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "corvette z06": {
       "label": "Corvette Z06",
-      "param": "Corvette%20Z06"
+      "param": "Corvette%20Z06",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "bolt": {
       "label": "Bolt",
-      "param": "Bolt"
+      "param": "Bolt",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "malibu": {
       "label": "Malibu",
-      "param": "Malibu"
+      "param": "Malibu",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "express passenger": {
       "label": "Express Passenger",
-      "param": "Express%20Passenger"
+      "param": "Express%20Passenger",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "express cargo": {
       "label": "Express Cargo",
-      "param": "Express%20Cargo"
+      "param": "Express%20Cargo",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "express cutaway 3500": {
       "label": "Express Cutaway 3500",
-      "param": "Express%20Cutaway%203500"
+      "param": "Express%20Cutaway%203500",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "express cutaway 4500": {
       "label": "Express Cutaway 4500",
-      "param": "Express%20Cutaway%204500"
+      "param": "Express%20Cutaway%204500",
+      "makes": [
+        "Chevrolet",
+        "GMC"
+      ]
     },
     "sierra 1500": {
       "label": "Sierra 1500",
-      "param": "Sierra%201500"
+      "param": "Sierra%201500",
+      "makes": [
+        "GMC"
+      ]
     },
     "sierra 2500 hd": {
       "label": "Sierra 2500 HD",
-      "param": "Sierra%202500%20HD"
+      "param": "Sierra%202500%20HD",
+      "makes": [
+        "GMC"
+      ]
     },
     "sierra 2500": {
       "label": "Sierra 2500 HD",
-      "param": "Sierra%202500%20HD"
+      "param": "Sierra%202500%20HD",
+      "makes": [
+        "GMC"
+      ]
     },
     "sierra 3500 hd chassis cab": {
       "label": "Sierra 3500 HD Chassis Cab",
-      "param": "Sierra%203500%20HD%20Chassis%20Cab"
+      "param": "Sierra%203500%20HD%20Chassis%20Cab",
+      "makes": [
+        "GMC"
+      ]
     },
     "sierra 3500 hd": {
       "label": "Sierra 3500 HD",
-      "param": "Sierra%203500%20HD"
+      "param": "Sierra%203500%20HD",
+      "makes": [
+        "GMC"
+      ]
     },
     "sierra 3500": {
       "label": "Sierra 3500 HD",
-      "param": "Sierra%203500%20HD"
+      "param": "Sierra%203500%20HD",
+      "makes": [
+        "GMC"
+      ]
     },
     "sierra": {
       "label": "Sierra",
-      "param": "Sierra"
+      "param": "Sierra",
+      "makes": [
+        "GMC"
+      ]
     },
     "yukon xl": {
       "label": "Yukon XL",
-      "param": "Yukon%20XL"
+      "param": "Yukon%20XL",
+      "makes": [
+        "GMC"
+      ]
     },
     "yukon": {
       "label": "Yukon",
-      "param": "Yukon"
+      "param": "Yukon",
+      "makes": [
+        "GMC"
+      ]
     },
     "acadia": {
       "label": "Acadia",
-      "param": "Acadia"
+      "param": "Acadia",
+      "makes": [
+        "GMC"
+      ]
     },
     "canyon": {
       "label": "Canyon",
-      "param": "Canyon"
+      "param": "Canyon",
+      "makes": [
+        "GMC"
+      ]
     },
     "terrain": {
       "label": "Terrain",
-      "param": "Terrain"
+      "param": "Terrain",
+      "makes": [
+        "GMC"
+      ]
     },
     "hummer ev pickup": {
       "label": "HUMMER EV Pickup",
-      "param": "HUMMER%20EV%20Pickup"
+      "param": "HUMMER%20EV%20Pickup",
+      "makes": [
+        "GMC"
+      ]
     },
     "hummer ev suv": {
       "label": "HUMMER EV SUV",
-      "param": "HUMMER%20EV%20SUV"
+      "param": "HUMMER%20EV%20SUV",
+      "makes": [
+        "GMC"
+      ]
     },
     "savana cargo": {
       "label": "Savana Cargo",
-      "param": "Savana%20Cargo"
+      "param": "Savana%20Cargo",
+      "makes": [
+        "GMC"
+      ]
     },
     "enclave": {
       "label": "Enclave",
-      "param": "Enclave"
+      "param": "Enclave",
+      "makes": [
+        "Buick"
+      ]
     },
     "encore gx": {
       "label": "Encore GX",
-      "param": "Encore%20GX"
+      "param": "Encore%20GX",
+      "makes": [
+        "Buick"
+      ]
     },
     "envision": {
       "label": "Envision",
-      "param": "Envision"
+      "param": "Envision",
+      "makes": [
+        "Buick"
+      ]
     },
     "envista": {
       "label": "Envista",
-      "param": "Envista"
+      "param": "Envista",
+      "makes": [
+        "Buick"
+      ]
     },
     "grand wagoneer": {
       "label": "Grand Wagoneer",
-      "param": "Grand%20Wagoneer"
+      "param": "Grand%20Wagoneer",
+      "makes": [
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "grand-wagoneer": {
       "label": "Grand Wagoneer",
-      "param": "Grand%20Wagoneer"
+      "param": "Grand%20Wagoneer",
+      "makes": [
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "wagoneer": {
       "label": "Wagoneer",
-      "param": "Wagoneer"
+      "param": "Wagoneer",
+      "makes": [
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ct4-v": {
       "label": "CT4-V",
-      "param": "CT4-V"
+      "param": "CT4-V",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ct4": {
       "label": "CT4",
-      "param": "CT4"
+      "param": "CT4",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "ct5-v": {
       "label": "CT5-V",
-      "param": "CT5-V"
+      "param": "CT5-V",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ct5": {
       "label": "CT5",
-      "param": "CT5"
+      "param": "CT5",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "escalade esv": {
       "label": "Escalade ESV",
-      "param": "Escalade%20ESV"
+      "param": "Escalade%20ESV",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "escalade": {
       "label": "Escalade",
-      "param": "Escalade"
+      "param": "Escalade",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "lyriq": {
       "label": "LYRIQ",
-      "param": "LYRIQ"
+      "param": "LYRIQ",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "optiq": {
       "label": "OPTIQ",
-      "param": "OPTIQ"
+      "param": "OPTIQ",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "vistiq": {
       "label": "VISTIQ",
-      "param": "VISTIQ"
+      "param": "VISTIQ",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "xt4": {
       "label": "XT4",
-      "param": "XT4"
+      "param": "XT4",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "xt5": {
       "label": "XT5",
-      "param": "XT5"
+      "param": "XT5",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "xt6": {
       "label": "XT6",
-      "param": "XT6"
+      "param": "XT6",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "grand cherokee": {
       "label": "Grand Cherokee",
-      "param": "Grand%20Cherokee"
+      "param": "Grand%20Cherokee",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "cherokee": {
       "label": "Cherokee",
-      "param": "Cherokee"
+      "param": "Cherokee",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "wrangler": {
       "label": "Wrangler",
-      "param": "Wrangler"
+      "param": "Wrangler",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Honda",
+        "Jeep",
+        "Ram"
+      ]
     },
     "gladiator": {
       "label": "Gladiator",
-      "param": "Gladiator"
+      "param": "Gladiator",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "grand-cherokee": {
       "label": "Grand Cherokee",
-      "param": "Grand%20Cherokee"
+      "param": "Grand%20Cherokee",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "compass": {
       "label": "Compass",
-      "param": "Compass"
+      "param": "Compass",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "renegade": {
       "label": "Renegade",
-      "param": "Renegade"
+      "param": "Renegade",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram 1500 classic": {
       "label": "1500 Classic",
-      "param": "1500%20Classic"
+      "param": "1500%20Classic",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram-1500-classic": {
       "label": "1500 Classic",
-      "param": "1500%20Classic"
+      "param": "1500%20Classic",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram 1500": {
       "label": "1500",
-      "param": "1500"
+      "param": "1500",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram-1500": {
       "label": "1500",
-      "param": "1500"
+      "param": "1500",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram 2500": {
       "label": "2500",
-      "param": "2500"
+      "param": "2500",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram-2500": {
       "label": "2500",
-      "param": "2500"
+      "param": "2500",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram 3500 chassis": {
       "label": "3500 Chassis",
-      "param": "3500%20Chassis"
+      "param": "3500%20Chassis",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram-3500-chassis": {
       "label": "3500 Chassis",
-      "param": "3500%20Chassis"
+      "param": "3500%20Chassis",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram 3500": {
       "label": "3500",
-      "param": "3500"
+      "param": "3500",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram-3500": {
       "label": "3500",
-      "param": "3500"
+      "param": "3500",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram 4500": {
       "label": "4500",
-      "param": "4500"
+      "param": "4500",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "ram 5500": {
       "label": "5500",
-      "param": "5500"
+      "param": "5500",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "promaster city": {
       "label": "ProMaster City",
-      "param": "ProMaster%20City"
+      "param": "ProMaster%20City",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "promaster": {
       "label": "ProMaster",
-      "param": "ProMaster"
+      "param": "ProMaster",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "charger": {
       "label": "Charger",
-      "param": "Charger"
+      "param": "Charger",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "challenger": {
       "label": "Challenger",
-      "param": "Challenger"
+      "param": "Challenger",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "durango": {
       "label": "Durango",
-      "param": "Durango"
+      "param": "Durango",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "pacifica": {
       "label": "Pacifica",
-      "param": "Pacifica"
+      "param": "Pacifica",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "voyager": {
       "label": "Voyager",
-      "param": "Voyager"
+      "param": "Voyager",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "300": {
       "label": "300",
-      "param": "300"
+      "param": "300",
+      "makes": [
+        "Cadillac",
+        "Chrysler",
+        "Dodge",
+        "Jeep",
+        "Ram"
+      ]
     },
     "4runner i-force max": {
       "label": "4Runner i-FORCE MAX",
-      "param": "4Runner%20i-FORCE%20MAX"
+      "param": "4Runner%20i-FORCE%20MAX",
+      "makes": [
+        "Toyota"
+      ]
     },
     "4runner": {
       "label": "4Runner",
-      "param": "4Runner"
+      "param": "4Runner",
+      "makes": [
+        "Toyota"
+      ]
     },
     "bz4x": {
       "label": "bZ4X",
-      "param": "bZ4X"
+      "param": "bZ4X",
+      "makes": [
+        "Toyota"
+      ]
     },
     "bz woodland": {
       "label": "bZ Woodland",
-      "param": "bZ%20Woodland"
+      "param": "bZ%20Woodland",
+      "makes": [
+        "Toyota"
+      ]
     },
     "c-hr": {
       "label": "C-HR",
-      "param": "C-HR"
+      "param": "C-HR",
+      "makes": [
+        "Toyota"
+      ]
     },
     "camry": {
       "label": "Camry",
-      "param": "Camry"
+      "param": "Camry",
+      "makes": [
+        "Toyota"
+      ]
     },
     "corolla cross hybrid": {
       "label": "Corolla Cross Hybrid",
-      "param": "Corolla%20Cross%20Hybrid"
+      "param": "Corolla%20Cross%20Hybrid",
+      "makes": [
+        "Toyota"
+      ]
     },
     "corolla cross": {
       "label": "Corolla Cross",
-      "param": "Corolla%20Cross"
+      "param": "Corolla%20Cross",
+      "makes": [
+        "Toyota"
+      ]
     },
     "corolla hatchback": {
       "label": "Corolla Hatchback",
-      "param": "Corolla%20Hatchback"
+      "param": "Corolla%20Hatchback",
+      "makes": [
+        "Toyota"
+      ]
     },
     "corolla hybrid": {
       "label": "Corolla Hybrid",
-      "param": "Corolla%20Hybrid"
+      "param": "Corolla%20Hybrid",
+      "makes": [
+        "Toyota"
+      ]
     },
     "corolla": {
       "label": "Corolla",
-      "param": "Corolla"
+      "param": "Corolla",
+      "makes": [
+        "Toyota"
+      ]
     },
     "crown signia": {
       "label": "Crown Signia",
-      "param": "Crown%20Signia"
+      "param": "Crown%20Signia",
+      "makes": [
+        "Toyota"
+      ]
     },
     "gr supra": {
       "label": "GR Supra",
-      "param": "GR%20Supra"
+      "param": "GR%20Supra",
+      "makes": [
+        "Toyota"
+      ]
     },
     "gr86": {
       "label": "GR86",
-      "param": "GR86"
+      "param": "GR86",
+      "makes": [
+        "Toyota"
+      ]
     },
     "grand highlander hybrid": {
       "label": "Grand Highlander Hybrid",
-      "param": "Grand%20Highlander%20Hybrid"
+      "param": "Grand%20Highlander%20Hybrid",
+      "makes": [
+        "Toyota"
+      ]
     },
     "grand highlander": {
       "label": "Grand Highlander",
-      "param": "Grand%20Highlander"
+      "param": "Grand%20Highlander",
+      "makes": [
+        "Toyota"
+      ]
     },
     "highlander hybrid": {
       "label": "Highlander Hybrid",
-      "param": "Highlander%20Hybrid"
+      "param": "Highlander%20Hybrid",
+      "makes": [
+        "Toyota"
+      ]
     },
     "highlander": {
       "label": "Highlander",
-      "param": "Highlander"
+      "param": "Highlander",
+      "makes": [
+        "Toyota"
+      ]
     },
     "land cruiser": {
       "label": "Land Cruiser",
-      "param": "Land%20Cruiser"
+      "param": "Land%20Cruiser",
+      "makes": [
+        "Toyota"
+      ]
     },
     "prius plug-in hybrid": {
       "label": "Prius Plug-in Hybrid",
-      "param": "Prius%20Plug-in%20Hybrid"
+      "param": "Prius%20Plug-in%20Hybrid",
+      "makes": [
+        "Toyota"
+      ]
     },
     "prius": {
       "label": "Prius",
-      "param": "Prius"
+      "param": "Prius",
+      "makes": [
+        "Toyota"
+      ]
     },
     "rav4 plug-in hybrid": {
       "label": "RAV4 Plug-in Hybrid",
-      "param": "RAV4%20Plug-in%20Hybrid"
+      "param": "RAV4%20Plug-in%20Hybrid",
+      "makes": [
+        "Toyota"
+      ]
     },
     "rav4 hybrid": {
       "label": "RAV4 Plug-in Hybrid",
-      "param": "RAV4%20Plug-in%20Hybrid"
+      "param": "RAV4%20Plug-in%20Hybrid",
+      "makes": [
+        "Toyota"
+      ]
     },
     "rav4": {
       "label": "RAV4",
-      "param": "RAV4"
+      "param": "RAV4",
+      "makes": [
+        "Toyota"
+      ]
     },
     "sequoia": {
       "label": "Sequoia",
-      "param": "Sequoia"
+      "param": "Sequoia",
+      "makes": [
+        "Toyota"
+      ]
     },
     "sienna": {
       "label": "Sienna",
-      "param": "Sienna"
+      "param": "Sienna",
+      "makes": [
+        "Toyota"
+      ]
     },
     "tacoma i-force max": {
       "label": "Tacoma i-FORCE MAX",
-      "param": "Tacoma%20i-FORCE%20MAX"
+      "param": "Tacoma%20i-FORCE%20MAX",
+      "makes": [
+        "Toyota"
+      ]
     },
     "tacoma": {
       "label": "Tacoma",
-      "param": "Tacoma"
+      "param": "Tacoma",
+      "makes": [
+        "Ford",
+        "Toyota"
+      ]
     },
     "tundra i-force max": {
       "label": "Tundra i-FORCE MAX",
-      "param": "Tundra%20i-FORCE%20MAX"
+      "param": "Tundra%20i-FORCE%20MAX",
+      "makes": [
+        "Toyota"
+      ]
     },
     "tundra": {
       "label": "Tundra",
-      "param": "Tundra"
+      "param": "Tundra",
+      "makes": [
+        "Toyota"
+      ]
     },
     "venza": {
       "label": "Venza",
-      "param": "Venza"
+      "param": "Venza",
+      "makes": [
+        "Toyota"
+      ]
     },
     "accord hybrid": {
       "label": "Accord Hybrid",
-      "param": "Accord%20Hybrid"
+      "param": "Accord%20Hybrid",
+      "makes": [
+        "Honda"
+      ]
     },
     "accord": {
       "label": "Accord",
-      "param": "Accord"
+      "param": "Accord",
+      "makes": [
+        "Honda"
+      ]
     },
     "civic hybrid": {
       "label": "Civic Hybrid",
-      "param": "Civic%20Hybrid"
+      "param": "Civic%20Hybrid",
+      "makes": [
+        "Honda"
+      ]
     },
     "civic si": {
       "label": "Civic Si",
-      "param": "Civic%20Si"
+      "param": "Civic%20Si",
+      "makes": [
+        "Honda"
+      ]
     },
     "civic": {
       "label": "Civic",
-      "param": "Civic"
+      "param": "Civic",
+      "makes": [
+        "Honda"
+      ]
     },
     "cr-v hybrid": {
       "label": "CR-V Hybrid",
-      "param": "CR-V%20Hybrid"
+      "param": "CR-V%20Hybrid",
+      "makes": [
+        "Honda"
+      ]
     },
     "cr-v": {
       "label": "CR-V",
-      "param": "CR-V"
+      "param": "CR-V",
+      "makes": [
+        "Honda"
+      ]
     },
     "crv hybrid": {
       "label": "CR-V Hybrid",
-      "param": "CR-V%20Hybrid"
+      "param": "CR-V%20Hybrid",
+      "makes": [
+        "Honda"
+      ]
     },
     "crv": {
       "label": "CR-V",
-      "param": "CR-V"
+      "param": "CR-V",
+      "makes": [
+        "Honda"
+      ]
     },
     "hr-v": {
       "label": "HR-V",
-      "param": "HR-V"
+      "param": "HR-V",
+      "makes": [
+        "Honda"
+      ]
     },
     "hrv": {
       "label": "HR-V",
-      "param": "HR-V"
+      "param": "HR-V",
+      "makes": [
+        "Honda"
+      ]
     },
     "odyssey": {
       "label": "Odyssey",
-      "param": "Odyssey"
+      "param": "Odyssey",
+      "makes": [
+        "Honda"
+      ]
     },
     "ridgeline": {
       "label": "Ridgeline",
-      "param": "Ridgeline"
+      "param": "Ridgeline",
+      "makes": [
+        "Honda"
+      ]
     },
     "passport": {
       "label": "Passport",
-      "param": "Passport"
+      "param": "Passport",
+      "makes": [
+        "Honda"
+      ]
     },
     "pilot": {
       "label": "Pilot",
-      "param": "Pilot"
+      "param": "Pilot",
+      "makes": [
+        "Honda"
+      ]
     },
     "prologue": {
       "label": "Prologue",
-      "param": "Prologue"
+      "param": "Prologue",
+      "makes": [
+        "Honda"
+      ]
     },
     "tucson plug-in hybrid": {
       "label": "Tucson Plug-in Hybrid",
-      "param": "Tucson%20Plug-in%20Hybrid"
+      "param": "Tucson%20Plug-in%20Hybrid",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "tucson phev": {
       "label": "Tucson Plug-in Hybrid",
-      "param": "Tucson%20Plug-in%20Hybrid"
+      "param": "Tucson%20Plug-in%20Hybrid",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "tucson hybrid": {
       "label": "Tucson Hybrid",
-      "param": "Tucson%20Hybrid"
+      "param": "Tucson%20Hybrid",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "tucson n": {
       "label": "Tucson N",
-      "param": "Tucson%20N"
+      "param": "Tucson%20N",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "tucson": {
       "label": "Tucson",
-      "param": "Tucson"
+      "param": "Tucson",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "santa fe plug-in hybrid": {
       "label": "Santa Fe Plug-in Hybrid",
-      "param": "Santa%20Fe%20Plug-in%20Hybrid"
+      "param": "Santa%20Fe%20Plug-in%20Hybrid",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "santa fe phev": {
       "label": "Santa Fe Plug-in Hybrid",
-      "param": "Santa%20Fe%20Plug-in%20Hybrid"
+      "param": "Santa%20Fe%20Plug-in%20Hybrid",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "santa fe hybrid": {
       "label": "Santa Fe Hybrid",
-      "param": "Santa%20Fe%20Hybrid"
+      "param": "Santa%20Fe%20Hybrid",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "santa fe": {
       "label": "Santa Fe",
-      "param": "Santa%20Fe"
+      "param": "Santa%20Fe",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "elantra hybrid": {
       "label": "Elantra Hybrid",
-      "param": "Elantra%20Hybrid"
+      "param": "Elantra%20Hybrid",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "elantra n": {
       "label": "Elantra N",
-      "param": "Elantra%20N"
+      "param": "Elantra%20N",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "elantra": {
       "label": "Elantra",
-      "param": "Elantra"
+      "param": "Elantra",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "sonata hybrid": {
       "label": "Sonata Hybrid",
-      "param": "Sonata%20Hybrid"
+      "param": "Sonata%20Hybrid",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "sonata": {
       "label": "Sonata",
-      "param": "Sonata"
+      "param": "Sonata",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "kona electric": {
       "label": "Kona Electric",
-      "param": "Kona%20Electric"
+      "param": "Kona%20Electric",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "kona ev": {
       "label": "Kona Electric",
-      "param": "Kona%20Electric"
+      "param": "Kona%20Electric",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "kona": {
       "label": "Kona",
-      "param": "Kona"
+      "param": "Kona",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "ioniq 9": {
       "label": "IONIQ 9",
-      "param": "IONIQ%209"
+      "param": "IONIQ%209",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "ioniq 6": {
       "label": "IONIQ 6",
-      "param": "IONIQ%206"
+      "param": "IONIQ%206",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "ioniq 5 n": {
       "label": "IONIQ 5 N",
-      "param": "IONIQ%205%20N"
+      "param": "IONIQ%205%20N",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "ioniq 5": {
       "label": "IONIQ 5",
-      "param": "IONIQ%205"
+      "param": "IONIQ%205",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "ioniq": {
       "label": "IONIQ",
-      "param": "IONIQ"
+      "param": "IONIQ",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "palisade": {
       "label": "Palisade",
-      "param": "Palisade"
+      "param": "Palisade",
+      "makes": [
+        "Ford",
+        "Hyundai"
+      ]
     },
     "nexo": {
       "label": "NEXO",
-      "param": "NEXO"
+      "param": "NEXO",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "venue": {
       "label": "Venue",
-      "param": "Venue"
+      "param": "Venue",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "accent": {
       "label": "Accent",
-      "param": "Accent"
+      "param": "Accent",
+      "makes": [
+        "Hyundai"
+      ]
     },
     "carnival hybrid": {
       "label": "Carnival Hybrid",
-      "param": "Carnival%20Hybrid"
+      "param": "Carnival%20Hybrid",
+      "makes": [
+        "Kia"
+      ]
     },
     "carnival": {
       "label": "Carnival",
-      "param": "Carnival"
+      "param": "Carnival",
+      "makes": [
+        "Kia"
+      ]
     },
     "ev9": {
       "label": "EV9",
-      "param": "EV9"
+      "param": "EV9",
+      "makes": [
+        "Kia"
+      ]
     },
     "k4": {
       "label": "K4",
-      "param": "K4"
+      "param": "K4",
+      "makes": [
+        "Kia"
+      ]
     },
     "k5": {
       "label": "K5",
-      "param": "K5"
+      "param": "K5",
+      "makes": [
+        "Kia"
+      ]
     },
     "niro ev": {
       "label": "Niro EV",
-      "param": "Niro%20EV"
+      "param": "Niro%20EV",
+      "makes": [
+        "Kia"
+      ]
     },
     "niro": {
       "label": "Niro",
-      "param": "Niro"
+      "param": "Niro",
+      "makes": [
+        "Kia"
+      ]
     },
     "seltos": {
       "label": "Seltos",
-      "param": "Seltos"
+      "param": "Seltos",
+      "makes": [
+        "Kia"
+      ]
     },
     "sorento plug-in hybrid": {
       "label": "Sorento Plug-In Hybrid",
-      "param": "Sorento%20Plug-In%20Hybrid"
+      "param": "Sorento%20Plug-In%20Hybrid",
+      "makes": [
+        "Kia"
+      ]
     },
     "sorento phev": {
       "label": "Sorento Plug-In Hybrid",
-      "param": "Sorento%20Plug-In%20Hybrid"
+      "param": "Sorento%20Plug-In%20Hybrid",
+      "makes": [
+        "Kia"
+      ]
     },
     "sorento hybrid": {
       "label": "Sorento Hybrid",
-      "param": "Sorento%20Hybrid"
+      "param": "Sorento%20Hybrid",
+      "makes": [
+        "Kia"
+      ]
     },
     "sorento": {
       "label": "Sorento",
-      "param": "Sorento"
+      "param": "Sorento",
+      "makes": [
+        "Kia"
+      ]
     },
     "sportage plug-in hybrid": {
       "label": "Sportage Plug-In Hybrid",
-      "param": "Sportage%20Plug-In%20Hybrid"
+      "param": "Sportage%20Plug-In%20Hybrid",
+      "makes": [
+        "Kia"
+      ]
     },
     "sportage phev": {
       "label": "Sportage Plug-In Hybrid",
-      "param": "Sportage%20Plug-In%20Hybrid"
+      "param": "Sportage%20Plug-In%20Hybrid",
+      "makes": [
+        "Kia"
+      ]
     },
     "sportage hybrid": {
       "label": "Sportage Hybrid",
-      "param": "Sportage%20Hybrid"
+      "param": "Sportage%20Hybrid",
+      "makes": [
+        "Kia"
+      ]
     },
     "sportage": {
       "label": "Sportage",
-      "param": "Sportage"
+      "param": "Sportage",
+      "makes": [
+        "Kia"
+      ]
     },
     "telluride hybrid": {
       "label": "Telluride Hybrid",
-      "param": "Telluride%20Hybrid"
+      "param": "Telluride%20Hybrid",
+      "makes": [
+        "Kia"
+      ]
     },
     "telluride": {
       "label": "Telluride",
-      "param": "Telluride"
+      "param": "Telluride",
+      "makes": [
+        "Kia"
+      ]
     },
     "ev6": {
       "label": "EV6",
-      "param": "EV6"
+      "param": "EV6",
+      "makes": [
+        "Kia"
+      ]
     },
     "forte": {
       "label": "Forte",
-      "param": "Forte"
+      "param": "Forte",
+      "makes": [
+        "Kia"
+      ]
     },
     "soul": {
       "label": "Soul",
-      "param": "Soul"
+      "param": "Soul",
+      "makes": [
+        "Kia"
+      ]
     },
     "stinger": {
       "label": "Stinger",
-      "param": "Stinger"
+      "param": "Stinger",
+      "makes": [
+        "Kia"
+      ]
     },
     "altima": {
       "label": "Altima",
-      "param": "Altima"
+      "param": "Altima",
+      "makes": [
+        "Nissan"
+      ]
     },
     "rogue": {
       "label": "Rogue",
-      "param": "Rogue"
+      "param": "Rogue",
+      "makes": [
+        "Nissan"
+      ]
     },
     "frontier": {
       "label": "Frontier",
-      "param": "Frontier"
+      "param": "Frontier",
+      "makes": [
+        "Nissan"
+      ]
     },
     "pathfinder": {
       "label": "Pathfinder",
-      "param": "Pathfinder"
+      "param": "Pathfinder",
+      "makes": [
+        "Nissan"
+      ]
     },
     "sentra": {
       "label": "Sentra",
-      "param": "Sentra"
+      "param": "Sentra",
+      "makes": [
+        "Nissan"
+      ]
     },
     "maxima": {
       "label": "Maxima",
-      "param": "Maxima"
+      "param": "Maxima",
+      "makes": [
+        "Nissan"
+      ]
     },
     "armada": {
       "label": "Armada",
-      "param": "Armada"
+      "param": "Armada",
+      "makes": [
+        "Nissan"
+      ]
     },
     "murano": {
       "label": "Murano",
-      "param": "Murano"
+      "param": "Murano",
+      "makes": [
+        "Nissan"
+      ]
     },
     "outback": {
       "label": "Outback",
-      "param": "Outback"
+      "param": "Outback",
+      "makes": [
+        "Subaru"
+      ]
     },
     "forester": {
       "label": "Forester",
-      "param": "Forester"
+      "param": "Forester",
+      "makes": [
+        "Subaru"
+      ]
     },
     "impreza": {
       "label": "Impreza",
-      "param": "Impreza"
+      "param": "Impreza",
+      "makes": [
+        "Subaru"
+      ]
     },
     "crosstrek": {
       "label": "Crosstrek",
-      "param": "Crosstrek"
+      "param": "Crosstrek",
+      "makes": [
+        "Subaru"
+      ]
     },
     "ascent": {
       "label": "Ascent",
-      "param": "Ascent"
+      "param": "Ascent",
+      "makes": [
+        "Subaru"
+      ]
     },
     "legacy": {
       "label": "Legacy",
-      "param": "Legacy"
+      "param": "Legacy",
+      "makes": [
+        "Subaru"
+      ]
     },
     "wrx": {
       "label": "WRX",
-      "param": "WRX"
+      "param": "WRX",
+      "makes": [
+        "Subaru"
+      ]
     },
     "brz": {
       "label": "BRZ",
-      "param": "BRZ"
+      "param": "BRZ",
+      "makes": [
+        "Subaru"
+      ]
     },
     "solterra": {
       "label": "Solterra",
-      "param": "Solterra"
+      "param": "Solterra",
+      "makes": [
+        "Subaru"
+      ]
     },
     "trailseeker": {
       "label": "Trailseeker",
-      "param": "Trailseeker"
+      "param": "Trailseeker",
+      "makes": [
+        "Subaru"
+      ]
     },
     "uncharted": {
       "label": "Uncharted",
-      "param": "Uncharted"
+      "param": "Uncharted",
+      "makes": [
+        "Subaru"
+      ]
     },
     "adx": {
       "label": "ADX",
-      "param": "ADX"
+      "param": "ADX",
+      "makes": [
+        "Acura"
+      ]
     },
     "integra": {
       "label": "Integra",
-      "param": "Integra"
+      "param": "Integra",
+      "makes": [
+        "Acura"
+      ]
     },
     "mdx": {
       "label": "MDX",
-      "param": "MDX"
+      "param": "MDX",
+      "makes": [
+        "Acura"
+      ]
     },
     "rdx": {
       "label": "RDX",
-      "param": "RDX"
+      "param": "RDX",
+      "makes": [
+        "Acura"
+      ]
     },
     "tlx": {
       "label": "TLX",
-      "param": "TLX"
+      "param": "TLX",
+      "makes": [
+        "Acura"
+      ]
     },
     "zdx": {
       "label": "ZDX",
-      "param": "ZDX"
+      "param": "ZDX",
+      "makes": [
+        "Acura"
+      ]
     },
     "nautilus": {
       "label": "Nautilus",
-      "param": "Nautilus"
+      "param": "Nautilus",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "corsair": {
       "label": "Corsair",
-      "param": "Corsair"
+      "param": "Corsair",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "aviator": {
       "label": "Aviator",
-      "param": "Aviator"
+      "param": "Aviator",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "navigator": {
       "label": "Navigator",
-      "param": "Navigator"
+      "param": "Navigator",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "mkc": {
       "label": "MKC",
-      "param": "MKC"
+      "param": "MKC",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "mkx": {
       "label": "MKX",
-      "param": "MKX"
+      "param": "MKX",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "mkz": {
       "label": "MKZ",
-      "param": "MKZ"
+      "param": "MKZ",
+      "makes": [
+        "Cadillac",
+        "Lincoln"
+      ]
     },
     "es 350e": {
       "label": "ES 350e",
-      "param": "ES%20350e"
+      "param": "ES%20350e",
+      "makes": [
+        "Lexus"
+      ]
     },
     "es": {
       "label": "ES",
-      "param": "ES"
+      "param": "ES",
+      "makes": [
+        "Lexus"
+      ]
     },
     "gx 550": {
       "label": "GX 550",
-      "param": "GX%20550"
+      "param": "GX%20550",
+      "makes": [
+        "Lexus"
+      ]
     },
     "gx": {
       "label": "GX",
-      "param": "GX"
+      "param": "GX",
+      "makes": [
+        "Lexus"
+      ]
     },
     "is 350": {
       "label": "IS 350",
-      "param": "IS%20350"
+      "param": "IS%20350",
+      "makes": [
+        "Lexus"
+      ]
     },
     "is": {
       "label": "IS",
-      "param": "IS"
+      "param": "IS",
+      "makes": [
+        "Lexus"
+      ]
     },
     "nx 450h plus": {
       "label": "NX 450h Plus",
-      "param": "NX%20450h%20Plus"
+      "param": "NX%20450h%20Plus",
+      "makes": [
+        "Lexus"
+      ]
     },
     "nx 350h": {
       "label": "NX 350h",
-      "param": "NX%20350h"
+      "param": "NX%20350h",
+      "makes": [
+        "Lexus"
+      ]
     },
     "nx 350": {
       "label": "NX 350",
-      "param": "NX%20350"
+      "param": "NX%20350",
+      "makes": [
+        "Lexus"
+      ]
     },
     "nx": {
       "label": "NX",
-      "param": "NX"
+      "param": "NX",
+      "makes": [
+        "Lexus"
+      ]
     },
     "rx 450h plus": {
       "label": "RX 450h Plus",
-      "param": "RX%20450h%20Plus"
+      "param": "RX%20450h%20Plus",
+      "makes": [
+        "Lexus"
+      ]
     },
     "rx 500h": {
       "label": "RX 500h",
-      "param": "RX%20500h"
+      "param": "RX%20500h",
+      "makes": [
+        "Lexus"
+      ]
     },
     "rx 350h": {
       "label": "RX 350h",
-      "param": "RX%20350h"
+      "param": "RX%20350h",
+      "makes": [
+        "Lexus"
+      ]
     },
     "rx 350": {
       "label": "RX 350",
-      "param": "RX%20350"
+      "param": "RX%20350",
+      "makes": [
+        "Lexus"
+      ]
     },
     "rx": {
       "label": "RX",
-      "param": "RX"
+      "param": "RX",
+      "makes": [
+        "Lexus"
+      ]
     },
     "rz 350e": {
       "label": "RZ 350e",
-      "param": "RZ%20350e"
+      "param": "RZ%20350e",
+      "makes": [
+        "Lexus"
+      ]
     },
     "rz": {
       "label": "RZ",
-      "param": "RZ"
+      "param": "RZ",
+      "makes": [
+        "Lexus"
+      ]
     },
     "tx 500h": {
       "label": "TX 500h",
-      "param": "TX%20500h"
+      "param": "TX%20500h",
+      "makes": [
+        "Lexus"
+      ]
     },
     "tx 350": {
       "label": "TX 350",
-      "param": "TX%20350"
+      "param": "TX%20350",
+      "makes": [
+        "Lexus"
+      ]
     },
     "tx": {
       "label": "TX",
-      "param": "TX"
+      "param": "TX",
+      "makes": [
+        "Lexus"
+      ]
     },
     "ux 300h": {
       "label": "UX 300h",
-      "param": "UX%20300h"
+      "param": "UX%20300h",
+      "makes": [
+        "Lexus"
+      ]
     },
     "ux": {
       "label": "UX",
-      "param": "UX"
+      "param": "UX",
+      "makes": [
+        "Lexus"
+      ]
     },
     "spectre": {
       "label": "Spectre",
-      "param": "Spectre"
+      "param": "Spectre",
+      "makes": [
+        "Rolls-Royce"
+      ]
     },
     "phantom": {
       "label": "Phantom",
-      "param": "Phantom"
+      "param": "Phantom",
+      "makes": [
+        "Rolls-Royce"
+      ]
     },
     "ghost": {
       "label": "Ghost",
-      "param": "Ghost"
+      "param": "Ghost",
+      "makes": [
+        "Rolls-Royce"
+      ]
     },
     "cullinan": {
       "label": "Cullinan",
-      "param": "Cullinan"
+      "param": "Cullinan",
+      "makes": [
+        "Rolls-Royce"
+      ]
     },
     "cx-70 plug-in hybrid": {
       "label": "CX-70 Plug-In Hybrid",
-      "param": "CX-70%20Plug-In%20Hybrid"
+      "param": "CX-70%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-70 phev": {
       "label": "CX-70 Plug-In Hybrid",
-      "param": "CX-70%20Plug-In%20Hybrid"
+      "param": "CX-70%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx70 phev": {
       "label": "CX-70 Plug-In Hybrid",
-      "param": "CX-70%20Plug-In%20Hybrid"
+      "param": "CX-70%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx70 plug-in hybrid": {
       "label": "CX-70 Plug-In Hybrid",
-      "param": "CX-70%20Plug-In%20Hybrid"
+      "param": "CX-70%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-70 hybrid": {
       "label": "CX-70 Plug-In Hybrid",
-      "param": "CX-70%20Plug-In%20Hybrid"
+      "param": "CX-70%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-70": {
       "label": "CX-70",
-      "param": "CX-70"
+      "param": "CX-70",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx70": {
       "label": "CX-70",
-      "param": "CX-70"
+      "param": "CX-70",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-90 plug-in hybrid": {
       "label": "CX-90 Plug-In Hybrid",
-      "param": "CX-90%20Plug-In%20Hybrid"
+      "param": "CX-90%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-90 phev": {
       "label": "CX-90 Plug-In Hybrid",
-      "param": "CX-90%20Plug-In%20Hybrid"
+      "param": "CX-90%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx90 phev": {
       "label": "CX-90 Plug-In Hybrid",
-      "param": "CX-90%20Plug-In%20Hybrid"
+      "param": "CX-90%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx90 plug-in hybrid": {
       "label": "CX-90 Plug-In Hybrid",
-      "param": "CX-90%20Plug-In%20Hybrid"
+      "param": "CX-90%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-90 hybrid": {
       "label": "CX-90 Plug-In Hybrid",
-      "param": "CX-90%20Plug-In%20Hybrid"
+      "param": "CX-90%20Plug-In%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-90": {
       "label": "CX-90",
-      "param": "CX-90"
+      "param": "CX-90",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx90": {
       "label": "CX-90",
-      "param": "CX-90"
+      "param": "CX-90",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-50 hybrid": {
       "label": "CX-50 Hybrid",
-      "param": "CX-50%20Hybrid"
+      "param": "CX-50%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx50 hybrid": {
       "label": "CX-50 Hybrid",
-      "param": "CX-50%20Hybrid"
+      "param": "CX-50%20Hybrid",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-50": {
       "label": "CX-50",
-      "param": "CX-50"
+      "param": "CX-50",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx50": {
       "label": "CX-50",
-      "param": "CX-50"
+      "param": "CX-50",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-5": {
       "label": "CX-5",
-      "param": "CX-5"
+      "param": "CX-5",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx5": {
       "label": "CX-5",
-      "param": "CX-5"
+      "param": "CX-5",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx-30": {
       "label": "CX-30",
-      "param": "CX-30"
+      "param": "CX-30",
+      "makes": [
+        "Mazda"
+      ]
     },
     "cx30": {
       "label": "CX-30",
-      "param": "CX-30"
+      "param": "CX-30",
+      "makes": [
+        "Mazda"
+      ]
     },
     "mazda3 hatchback": {
       "label": "Mazda3 Hatchback",
-      "param": "Mazda3%20Hatchback"
+      "param": "Mazda3%20Hatchback",
+      "makes": [
+        "Mazda"
+      ]
     },
     "mazda3 hatch": {
       "label": "Mazda3 Hatchback",
-      "param": "Mazda3%20Hatchback"
+      "param": "Mazda3%20Hatchback",
+      "makes": [
+        "Mazda"
+      ]
     },
     "mazda3 sedan": {
       "label": "Mazda3 Sedan",
-      "param": "Mazda3%20Sedan"
+      "param": "Mazda3%20Sedan",
+      "makes": [
+        "Mazda"
+      ]
     },
     "mazda3": {
       "label": "Mazda3",
-      "param": "Mazda3"
+      "param": "Mazda3",
+      "makes": [
+        "Mazda"
+      ]
     },
     "mx-5 miata rf": {
       "label": "MX-5 Miata RF",
-      "param": "MX-5%20Miata%20RF"
+      "param": "MX-5%20Miata%20RF",
+      "makes": [
+        "Mazda"
+      ]
     },
     "mx-5 miata": {
       "label": "MX-5 Miata",
-      "param": "MX-5%20Miata"
+      "param": "MX-5%20Miata",
+      "makes": [
+        "Mazda"
+      ]
     },
     "mx5 miata": {
       "label": "MX-5 Miata",
-      "param": "MX-5%20Miata"
+      "param": "MX-5%20Miata",
+      "makes": [
+        "Mazda"
+      ]
     },
     "mx-5": {
       "label": "MX-5 Miata",
-      "param": "MX-5%20Miata"
+      "param": "MX-5%20Miata",
+      "makes": [
+        "Mazda"
+      ]
     },
     "mazda6": {
       "label": "Mazda6",
-      "param": "Mazda6"
+      "param": "Mazda6",
+      "makes": [
+        "Mazda"
+      ]
     },
     "g70": {
       "label": "G70",
-      "param": "G70"
+      "param": "G70",
+      "makes": [
+        "Genesis"
+      ]
     },
     "g80": {
       "label": "G80",
-      "param": "G80"
+      "param": "G80",
+      "makes": [
+        "Genesis"
+      ]
     },
     "g90": {
       "label": "G90",
-      "param": "G90"
+      "param": "G90",
+      "makes": [
+        "Genesis"
+      ]
     },
     "gv60": {
       "label": "GV60",
-      "param": "GV60"
+      "param": "GV60",
+      "makes": [
+        "Genesis"
+      ]
     },
     "gv70": {
       "label": "GV70",
-      "param": "GV70"
+      "param": "GV70",
+      "makes": [
+        "Genesis"
+      ]
     },
     "gv80": {
       "label": "GV80",
-      "param": "GV80"
+      "param": "GV80",
+      "makes": [
+        "Genesis"
+      ]
     },
     "gv80 coupe": {
       "label": "GV80 Coupe",
-      "param": "GV80%20Coupe"
+      "param": "GV80%20Coupe",
+      "makes": [
+        "Genesis"
+      ]
     },
     "atlas cross sport": {
       "label": "Atlas Cross Sport",
-      "param": "Atlas%20Cross%20Sport"
+      "param": "Atlas%20Cross%20Sport",
+      "makes": [
+        "Volkswagen"
+      ]
     },
     "atlas": {
       "label": "Atlas",
-      "param": "Atlas"
+      "param": "Atlas",
+      "makes": [
+        "Volkswagen"
+      ]
     },
     "golf gti": {
       "label": "Golf GTI",
-      "param": "Golf%20GTI"
+      "param": "Golf%20GTI",
+      "makes": [
+        "Volkswagen"
+      ]
     },
     "golf r": {
       "label": "Golf R",
-      "param": "Golf%20R"
+      "param": "Golf%20R",
+      "makes": [
+        "Volkswagen"
+      ]
     },
     "id. buzz": {
       "label": "ID. Buzz",
-      "param": "ID.%20Buzz"
+      "param": "ID.%20Buzz",
+      "makes": [
+        "Volkswagen"
+      ]
     },
     "id buzz": {
       "label": "ID. Buzz",
-      "param": "ID.%20Buzz"
+      "param": "ID.%20Buzz",
+      "makes": [
+        "Volkswagen"
+      ]
     },
     "jetta": {
       "label": "Jetta",
-      "param": "Jetta"
+      "param": "Jetta",
+      "makes": [
+        "Volkswagen"
+      ]
     },
     "taos": {
       "label": "Taos",
-      "param": "Taos"
+      "param": "Taos",
+      "makes": [
+        "Volkswagen"
+      ]
     },
     "tiguan": {
       "label": "Tiguan",
-      "param": "Tiguan"
+      "param": "Tiguan",
+      "makes": [
+        "Volkswagen"
+      ]
     },
     "ex30 cross country": {
       "label": "EX30 Cross Country",
-      "param": "EX30%20Cross%20Country"
+      "param": "EX30%20Cross%20Country",
+      "makes": [
+        "Volvo"
+      ]
     },
     "ex30": {
       "label": "EX30",
-      "param": "EX30"
+      "param": "EX30",
+      "makes": [
+        "Volvo"
+      ]
     },
     "ex40": {
       "label": "EX40",
-      "param": "EX40"
+      "param": "EX40",
+      "makes": [
+        "Volvo"
+      ]
     },
     "ex90": {
       "label": "EX90",
-      "param": "EX90"
+      "param": "EX90",
+      "makes": [
+        "Volvo"
+      ]
     },
     "v60 cross country": {
       "label": "V60 Cross Country",
-      "param": "V60%20Cross%20Country"
+      "param": "V60%20Cross%20Country",
+      "makes": [
+        "Volvo"
+      ]
     },
     "xc60 plug-in hybrid": {
       "label": "XC60 plug-in hybrid",
-      "param": "XC60%20plug-in%20hybrid"
+      "param": "XC60%20plug-in%20hybrid",
+      "makes": [
+        "Volvo"
+      ]
     },
     "xc60": {
       "label": "XC60",
-      "param": "XC60"
+      "param": "XC60",
+      "makes": [
+        "Volvo"
+      ]
     },
     "xc90 plug-in hybrid": {
       "label": "XC90 plug-in hybrid",
-      "param": "XC90%20plug-in%20hybrid"
+      "param": "XC90%20plug-in%20hybrid",
+      "makes": [
+        "Volvo"
+      ]
     },
     "xc90": {
       "label": "XC90",
-      "param": "XC90"
+      "param": "XC90",
+      "makes": [
+        "Volvo"
+      ]
     },
     "xc40": {
       "label": "XC40",
-      "param": "XC40"
+      "param": "XC40",
+      "makes": [
+        "Volvo"
+      ]
     },
     "q3": {
       "label": "Q3",
-      "param": "Q3"
+      "param": "Q3",
+      "makes": [
+        "Audi"
+      ]
     },
     "q5": {
       "label": "Q5",
-      "param": "Q5"
+      "param": "Q5",
+      "makes": [
+        "Audi"
+      ]
     },
     "q5 sportback": {
       "label": "Q5 Sportback",
-      "param": "Q5%20Sportback"
+      "param": "Q5%20Sportback",
+      "makes": [
+        "Audi"
+      ]
     },
     "q7": {
       "label": "Q7",
-      "param": "Q7"
+      "param": "Q7",
+      "makes": [
+        "Audi"
+      ]
     },
     "q8 e-tron": {
       "label": "Q8 e-tron",
-      "param": "Q8%20e-tron"
+      "param": "Q8%20e-tron",
+      "makes": [
+        "Audi"
+      ]
     },
     "q8": {
       "label": "Q8",
-      "param": "Q8"
+      "param": "Q8",
+      "makes": [
+        "Audi"
+      ]
     },
     "sq5 sportback": {
       "label": "SQ5 Sportback",
-      "param": "SQ5%20Sportback"
+      "param": "SQ5%20Sportback",
+      "makes": [
+        "Audi"
+      ]
     },
     "sq5": {
       "label": "SQ5",
-      "param": "SQ5"
+      "param": "SQ5",
+      "makes": [
+        "Audi"
+      ]
     },
     "sq7": {
       "label": "SQ7",
-      "param": "SQ7"
+      "param": "SQ7",
+      "makes": [
+        "Audi"
+      ]
     },
     "sq8": {
       "label": "SQ8",
-      "param": "SQ8"
+      "param": "SQ8",
+      "makes": [
+        "Audi"
+      ]
     },
     "rs 3": {
       "label": "RS 3",
-      "param": "RS%203"
+      "param": "RS%203",
+      "makes": [
+        "Audi"
+      ]
     },
     "rs 5": {
       "label": "RS 5",
-      "param": "RS%205"
+      "param": "RS%205",
+      "makes": [
+        "Audi"
+      ]
     },
     "rs 6": {
       "label": "RS 6",
-      "param": "RS%206"
+      "param": "RS%206",
+      "makes": [
+        "Audi"
+      ]
     },
     "rs 7": {
       "label": "RS 7",
-      "param": "RS%207"
+      "param": "RS%207",
+      "makes": [
+        "Audi"
+      ]
     },
     "rs q8": {
       "label": "RS Q8",
-      "param": "RS%20Q8"
+      "param": "RS%20Q8",
+      "makes": [
+        "Audi"
+      ]
     },
     "s e-tron gt": {
       "label": "S e-tron GT",
-      "param": "S%20e-tron%20GT"
+      "param": "S%20e-tron%20GT",
+      "makes": [
+        "Audi"
+      ]
     },
     "a3": {
       "label": "A3",
-      "param": "A3"
+      "param": "A3",
+      "makes": [
+        "Audi"
+      ]
     },
     "a5": {
       "label": "A5",
-      "param": "A5"
+      "param": "A5",
+      "makes": [
+        "Audi"
+      ]
     },
     "a6": {
       "label": "A6",
-      "param": "A6"
+      "param": "A6",
+      "makes": [
+        "Audi"
+      ]
     },
     "a8": {
       "label": "A8",
-      "param": "A8"
+      "param": "A8",
+      "makes": [
+        "Audi"
+      ]
     },
     "s3": {
       "label": "S3",
-      "param": "S3"
+      "param": "S3",
+      "makes": [
+        "Audi"
+      ]
     },
     "s8": {
       "label": "S8",
-      "param": "S8"
+      "param": "S8",
+      "makes": [
+        "Audi"
+      ]
     },
     "amg e 53 e": {
       "label": "AMG E 53 E",
-      "param": "AMG%20E%2053%20E"
+      "param": "AMG%20E%2053%20E",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg e 53": {
       "label": "AMG E 53 E",
-      "param": "AMG%20E%2053%20E"
+      "param": "AMG%20E%2053%20E",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg cle 53": {
       "label": "AMG CLE 53",
-      "param": "AMG%20CLE%2053"
+      "param": "AMG%20CLE%2053",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg c 43": {
       "label": "AMG C 43",
-      "param": "AMG%20C%2043"
+      "param": "AMG%20C%2043",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg g 63": {
       "label": "AMG G 63",
-      "param": "AMG%20G%2063"
+      "param": "AMG%20G%2063",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg gla 35": {
       "label": "AMG GLA 35",
-      "param": "AMG%20GLA%2035"
+      "param": "AMG%20GLA%2035",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg glb 35": {
       "label": "AMG GLB 35",
-      "param": "AMG%20GLB%2035"
+      "param": "AMG%20GLB%2035",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg glc 43": {
       "label": "AMG GLC 43",
-      "param": "AMG%20GLC%2043"
+      "param": "AMG%20GLC%2043",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg gle 53": {
       "label": "AMG GLE 53",
-      "param": "AMG%20GLE%2053"
+      "param": "AMG%20GLE%2053",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg gle 63": {
       "label": "AMG GLE 63",
-      "param": "AMG%20GLE%2063"
+      "param": "AMG%20GLE%2063",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg gls 63": {
       "label": "AMG GLS 63",
-      "param": "AMG%20GLS%2063"
+      "param": "AMG%20GLS%2063",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg gt 43 4-door": {
       "label": "AMG GT 43 4-Door",
-      "param": "AMG%20GT%2043%204-Door"
+      "param": "AMG%20GT%2043%204-Door",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg gt 53 4-door": {
       "label": "AMG GT 53 4-Door",
-      "param": "AMG%20GT%2053%204-Door"
+      "param": "AMG%20GT%2053%204-Door",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg gt 63 4-door": {
       "label": "AMG GT 63 4-Door",
-      "param": "AMG%20GT%2063%204-Door"
+      "param": "AMG%20GT%2063%204-Door",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg gt 43": {
       "label": "AMG GT 43",
-      "param": "AMG%20GT%2043"
+      "param": "AMG%20GT%2043",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg gt 55": {
       "label": "AMG GT 55",
-      "param": "AMG%20GT%2055"
+      "param": "AMG%20GT%2055",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "amg sl 43": {
       "label": "AMG SL 43",
-      "param": "AMG%20SL%2043"
+      "param": "AMG%20SL%2043",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "cla 250+ sedan": {
       "label": "CLA 250+ Sedan",
-      "param": "CLA%20250+%20Sedan"
+      "param": "CLA%20250+%20Sedan",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "cla 250": {
       "label": "CLA 250",
-      "param": "CLA%20250"
+      "param": "CLA%20250",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "cla 350 sedan": {
       "label": "CLA 350 Sedan",
-      "param": "CLA%20350%20Sedan"
+      "param": "CLA%20350%20Sedan",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "cle 300": {
       "label": "CLE 300",
-      "param": "CLE%20300"
+      "param": "CLE%20300",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "cle 450": {
       "label": "CLE 450",
-      "param": "CLE%20450"
+      "param": "CLE%20450",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "eqe 320+": {
       "label": "EQE 320+",
-      "param": "EQE%20320+"
+      "param": "EQE%20320+",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "eqs 400 suv": {
       "label": "EQS 400 SUV",
-      "param": "EQS%20400%20SUV"
+      "param": "EQS%20400%20SUV",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "eqs 450+ sedan": {
       "label": "EQS 450+ Sedan",
-      "param": "EQS%20450+%20Sedan"
+      "param": "EQS%20450+%20Sedan",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "eqs 450 sedan": {
       "label": "EQS 450 Sedan",
-      "param": "EQS%20450%20Sedan"
+      "param": "EQS%20450%20Sedan",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "eqs 550": {
       "label": "EQS 550",
-      "param": "EQS%20550"
+      "param": "EQS%20550",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "eqs 580": {
       "label": "EQS 580",
-      "param": "EQS%20580"
+      "param": "EQS%20580",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "gla 250": {
       "label": "GLA 250",
-      "param": "GLA%20250"
+      "param": "GLA%20250",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "glb 250": {
       "label": "GLB 250",
-      "param": "GLB%20250"
+      "param": "GLB%20250",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "glc 300": {
       "label": "GLC 300",
-      "param": "GLC%20300"
+      "param": "GLC%20300",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "glc 350e": {
       "label": "GLC 350e",
-      "param": "GLC%20350e"
+      "param": "GLC%20350e",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "gle 350": {
       "label": "GLE 350",
-      "param": "GLE%20350"
+      "param": "GLE%20350",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "gle 450": {
       "label": "GLE 450",
-      "param": "GLE%20450"
+      "param": "GLE%20450",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "gle 580": {
       "label": "GLE 580",
-      "param": "GLE%20580"
+      "param": "GLE%20580",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "gls 450": {
       "label": "GLS 450",
-      "param": "GLS%20450"
+      "param": "GLS%20450",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "gls 580": {
       "label": "GLS 580",
-      "param": "GLS%20580"
+      "param": "GLS%20580",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "maybach gls 600": {
       "label": "Maybach GLS 600",
-      "param": "Maybach%20GLS%20600"
+      "param": "Maybach%20GLS%20600",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "maybach s 580": {
       "label": "Maybach S 580",
-      "param": "Maybach%20S%20580"
+      "param": "Maybach%20S%20580",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "c-class": {
       "label": "C-Class",
-      "param": "C-Class"
+      "param": "C-Class",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "e-class": {
       "label": "E-Class",
-      "param": "E-Class"
+      "param": "E-Class",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "g-class": {
       "label": "G-Class",
-      "param": "G-Class"
+      "param": "G-Class",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "s-class": {
       "label": "S-Class",
-      "param": "S-Class"
+      "param": "S-Class",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "giulia": {
       "label": "Giulia",
-      "param": "Giulia"
+      "param": "Giulia",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "stelvio": {
       "label": "Stelvio",
-      "param": "Stelvio"
+      "param": "Stelvio",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "tonale": {
       "label": "Tonale",
-      "param": "Tonale"
+      "param": "Tonale",
+      "makes": [
+        "Alfa Romeo",
+        "Mercedes-Benz"
+      ]
     },
     "eclipse cross": {
       "label": "Eclipse Cross",
-      "param": "Eclipse%20Cross"
+      "param": "Eclipse%20Cross",
+      "makes": [
+        "Mitsubishi"
+      ]
     },
     "outlander sport": {
       "label": "Outlander Sport",
-      "param": "Outlander%20Sport"
+      "param": "Outlander%20Sport",
+      "makes": [
+        "Mitsubishi"
+      ]
     },
     "outlander": {
       "label": "Outlander",
-      "param": "Outlander"
+      "param": "Outlander",
+      "makes": [
+        "Mitsubishi"
+      ]
     },
     "1500": {
       "label": "1500",
-      "param": "1500"
+      "param": "1500",
+      "makes": [
+        "Ram"
+      ]
     },
     "5500 chassis cab": {
       "label": "5500 Chassis Cab",
-      "param": "5500%20Chassis%20Cab"
+      "param": "5500%20Chassis%20Cab",
+      "makes": [
+        "Ram"
+      ]
     },
     "5500": {
       "label": "5500",
-      "param": "5500"
+      "param": "5500",
+      "makes": [
+        "Ram"
+      ]
     },
     "2500": {
       "label": "2500",
-      "param": "2500"
+      "param": "2500",
+      "makes": [
+        "Ford",
+        "Ram"
+      ]
     },
     "3500": {
       "label": "3500",
-      "param": "3500"
+      "param": "3500",
+      "makes": [
+        "Ram"
+      ]
     },
     "3500 chassis": {
       "label": "3500 Chassis",
-      "param": "3500%20Chassis"
+      "param": "3500%20Chassis",
+      "makes": [
+        "Ram"
+      ]
     },
     "silverado 1500 ltd": {
       "label": "Silverado 1500 LTD",
-      "param": "Silverado%201500%20LTD"
+      "param": "Silverado%201500%20LTD",
+      "makes": [
+        "Chevrolet"
+      ]
     },
     "silverado 3500hd": {
       "label": "Silverado 3500HD",
-      "param": "Silverado%203500HD"
+      "param": "Silverado%203500HD",
+      "makes": [
+        "Chevrolet"
+      ]
     },
     "silverado 3500hd cc": {
       "label": "Silverado 3500HD CC",
-      "param": "Silverado%203500HD%20CC"
+      "param": "Silverado%203500HD%20CC",
+      "makes": [
+        "Chevrolet"
+      ]
     }
   },
   "body_styles": {

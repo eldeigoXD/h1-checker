@@ -8,6 +8,25 @@ let runStartTime = null;
 let timerInterval = null;
 const TOTAL_STEPS = 6;
 const stepStates = {};
+let activeCustomLayout = null;
+
+const LAYOUT_PRESETS = {
+    srp_basic_1_no_images: {
+        id: 'srp_basic_1_no_images',
+        name: 'SRP Basic 1/No images',
+        sections: ['Inventory Search Results', 'Content Centered', 'Lead Form', 'Contact and Map']
+    },
+    content_centered_only: {
+        id: 'content_centered_only',
+        name: 'Solo Content Centered',
+        sections: ['Content Centered']
+    },
+    none: {
+        id: 'none',
+        name: 'Sin secciones',
+        sections: []
+    }
+};
 
 // Helper to log to UI console
 function addLog(text, level = 'info') {
@@ -214,12 +233,20 @@ function applyBuildPlan(plan) {
     if (typeof page.add_html_sitemap === 'boolean') document.getElementById('cb-html-sitemap').checked = page.add_html_sitemap;
     if (typeof page.add_xml_sitemap === 'boolean') document.getElementById('cb-xml-sitemap').checked = page.add_xml_sitemap;
 
+    if (plan.layout && Array.isArray(plan.layout.sections)) {
+        activeCustomLayout = plan.layout;
+        const sel = document.getElementById('select-layout');
+        if (sel && plan.layout.id && LAYOUT_PRESETS[plan.layout.id]) {
+            sel.value = plan.layout.id;
+        }
+    }
+
     const c = plan.criteria;
     const card = document.getElementById('criteria-card');
     if (c && card) {
         card.classList.add('visible');
         document.getElementById('crit-source-badge').textContent =
-            plan.processor === 'home_pc_ollama' ? '🤖 Ollama PC' : '⚡ Vercel Portal';
+            (plan.processor === 'home_pc_ollama' || plan.processor === 'home_pc_qa_ollama') ? '🤖 Ollama PC' : '⚡ QA Engine';
 
         const tagsRow = document.getElementById('ext-tags-row');
         tagsRow.innerHTML = '';
@@ -231,6 +258,9 @@ function applyBuildPlan(plan) {
             tagsRow.appendChild(pill);
         });
 
+        const lay = plan.layout || LAYOUT_PRESETS.srp_basic_1_no_images;
+        const layEl = document.getElementById('ext-layout-name');
+        if (layEl) layEl.textContent = `${lay.name} (${(lay.sections || []).join(' → ')})`;
         document.getElementById('ext-inv-url').textContent = c.inventory_filter_url || '—';
         document.getElementById('ext-media-folder').textContent = c.media_library_folder || '—';
 
@@ -359,6 +389,10 @@ async function buildPage() {
     const addHtmlSitemap = document.getElementById('cb-html-sitemap').checked;
     const addXmlSitemap = document.getElementById('cb-xml-sitemap').checked;
     const stepDelayMs = parseInt(document.getElementById('select-step-delay')?.value || '1500', 10);
+    const layoutKey = document.getElementById('select-layout')?.value || 'srp_basic_1_no_images';
+    const selectedLayout = (activeCustomLayout && activeCustomLayout.id === layoutKey)
+        ? activeCustomLayout
+        : (LAYOUT_PRESETS[layoutKey] || LAYOUT_PRESETS.srp_basic_1_no_images);
 
     if (!title) {
         alert('Ingresa un Page Title.');
@@ -389,7 +423,9 @@ async function buildPage() {
         seoContent,
         addHtmlSitemap,
         addXmlSitemap,
-        stepDelayMs
+        stepDelayMs,
+        layoutName: selectedLayout.name,
+        layoutSections: selectedLayout.sections || []
     };
 
     const buildBtn = document.getElementById('btn-build-page');
