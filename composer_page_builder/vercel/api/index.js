@@ -139,8 +139,8 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
   const bsLow = (bodyStyle || '').toLowerCase();
   const fuelsLow = fuelTypes.map(f => f.toLowerCase());
 
-  const normalScored = [];
-  const jellyScored = [];
+  const exactBuckets = { dbcreative: [], id: [], jellybean: [] };
+  const generalBuckets = { dbcreative: [], id: [], jellybean: [] };
 
   for (const item of imageBank) {
     let score = 0;
@@ -157,22 +157,19 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
     // Skip service-center / oil-change stock photos in main vehicle gallery
     if ((item.cat || '').toLowerCase() === 'service') continue;
 
-    let modelMatched = false;
+    let isExactModel = false;
     if (mdLow) {
-      if (iMd === mdLow || (mdBase && iMd === mdBase)) {
-        score += 140;
-        modelMatched = true;
-      } else if (iMd && (iMd.includes(mdLow) || mdLow.includes(iMd))) {
-        score += 110;
-        modelMatched = true;
-      } else if (isSiblingModelFamily(mdLow, iMd)) {
-        score += 45;
-        modelMatched = true;
-      } else if (mdBase && (iU.includes(mdBase.replace(/\s+/g, '')) || iU.includes(mdBase.replace(/\s+/g, '-')))) {
-        score += 90;
-        modelMatched = true;
+      // STRICT MODEL LOCK: When a specific model is requested (e.g. F-350), ONLY accept that exact model!
+      // Never substitute a different model (e.g. F-250 for F-350) just because it has dbcreative photos!
+      if (
+        iMd === mdLow ||
+        (mdBase && iMd === mdBase) ||
+        (iMd && (iMd.includes(mdLow) || mdLow.includes(iMd))) ||
+        (mdBase && (iU.includes(mdBase.replace(/\s+/g, '')) || iU.includes(mdBase.replace(/\s+/g, '-'))))
+      ) {
+        score += 100;
+        isExactModel = true;
       } else {
-        // When a specific model is requested, do NOT pollute the gallery with unrelated models (e.g. Explorer/Escape for F-350)
         continue;
       }
     }
@@ -199,11 +196,7 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
       else score += 5;
     }
 
-    // Strict Source Priority: 1) dbcreative (+120), 2) id normal (+40), 3) jellybean (separate fallback bucket!)
-    if (src === 'dbcreative') score += 120;
-    else if (src === 'id') score += 40;
-
-    if (score >= 40 || (!mkLow && score >= 15) || modelMatched) {
+    if (score >= 40 || (!mkLow && score >= 15) || isExactModel) {
       const entry = {
         url: item.u,
         year: item.y || '',
@@ -214,23 +207,23 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
         source: src,
         score
       };
-      if (src === 'jellybean') jellyScored.push(entry);
-      else normalScored.push(entry);
+      const targetBuckets = mdLow ? exactBuckets : generalBuckets;
+      (targetBuckets[src] || targetBuckets.id).push(entry);
     }
   }
 
-  normalScored.sort((a, b) => b.score - a.score);
-  jellyScored.sort((a, b) => b.score - a.score);
+  const buckets = mdLow ? exactBuckets : generalBuckets;
+  buckets.dbcreative.sort((a, b) => b.score - a.score);
+  buckets.id.sort((a, b) => b.score - a.score);
+  buckets.jellybean.sort((a, b) => b.score - a.score);
 
-  // ONLY use jellybeans if normal images (dbcreative + ID) are not enough (strictly last resort!)
-  if (normalScored.length >= limit) {
-    return normalScored.slice(0, limit);
+  // Strict source priority WITHIN the exact model (or Make/BodyStyle when no model):
+  // 1) dbcreative -> 2) id normal -> 3) jellybean (only if dbcreative + id don't fill the list!)
+  const normal = [...buckets.dbcreative, ...buckets.id];
+  if (normal.length >= limit) {
+    return normal.slice(0, limit);
   }
-  if (normalScored.length >= 4) {
-    // We already have enough clean normal photos — don't mix jellybeans in!
-    return normalScored;
-  }
-  return [...normalScored, ...jellyScored].slice(0, limit);
+  return [...normal, ...buckets.jellybean].slice(0, limit);
 }
 
 // ---------------------------------------------------------------------------
@@ -420,8 +413,14 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
   const tag3Low = (tag3 || '').toLowerCase();
   const wantsService = tag1Low === 'service' || tag3Low === 'service';
 
-  const normalCandidates = [];
-  const jellyCandidates = [];
+  // Strict Tiered Buckets:
+  // When a specific model is requested (e.g. F-350), NEVER pick a different model (e.g. F-250)!
+  // Exact-Model Priority Order: 1) exact + dbcreative -> 2) exact + id -> 3) exact + jellybean.
+  const buckets = {
+    dbcreative: [],
+    id: [],
+    jellybean: []
+  };
 
   for (const item of imageBank) {
     const iMk = (item.mk || '').toLowerCase();
@@ -432,6 +431,8 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
     if (iCat === 'service' && !wantsService) continue;
 
     const iMd = normalizeModelCompare(item.md);
+    const iU = String(item.u || '').toLowerCase();
+    const mdBase = mdLow.replace(/\s*super duty$/, '').trim();
     const iTags = Array.isArray(item.t) ? item.t.map(x => String(x).toLowerCase()) : [];
     const tagPool = new Set([iCat, ...iTags]);
     if (iMd) tagPool.add(iMd);
@@ -441,29 +442,23 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
     const matchedTags = [];
     let score = 0;
 
-    // 1. Model / Vehicle Tag Evaluation (exact model strongly preferred over sibling family)
+    // 1. STRICT Model / Vehicle Evaluation
     let modelTier = 'brand_general';
     if (mdLow) {
-      if (iMd === mdLow || (vehTagLow && iTags.includes(vehTagLow))) {
-        score += 110;
-        modelTier = 'exact_model';
-        matchedTags.push(vehicleTag);
-      } else if (isSiblingModelFamily(mdLow, iMd)) {
-        score += 55;
-        modelTier = 'sibling_family';
-        matchedTags.push(vehicleTag);
-      } else if (!iMd) {
-        score += 10;
-        modelTier = 'brand_general';
-      } else if (
-        (/f-[234]50|super duty|truck/.test(mdLow) && (iMd === 'f-150' || tagPool.has('truck')))
-      ) {
-        score += 18;
-        modelTier = 'same_body_style';
-      } else {
-        // Different unrelated model of same make (e.g. Escape/Explorer/Mustang when F-350 requested) -> skip!
+      const exactMatch = (
+        iMd === mdLow ||
+        (mdBase && iMd === mdBase) ||
+        (iMd && (iMd.includes(mdLow) || mdLow.includes(iMd))) ||
+        (vehTagLow && iTags.includes(vehTagLow)) ||
+        (mdBase && (iU.includes(mdBase.replace(/\s+/g, '')) || iU.includes(mdBase.replace(/\s+/g, '-'))))
+      );
+      if (!exactMatch) {
+        // Strictly reject other models (e.g. F-250 when F-350 is requested)!
         continue;
       }
+      score += 100;
+      modelTier = 'exact_model';
+      matchedTags.push(vehicleTag);
     } else if (mkLow && iMk === mkLow) {
       score += 25;
       if (vehTagLow && (vehTagLow.includes(mkLow) || Array.from(tagPool).some(t => vehTagLow.includes(t)))) {
@@ -506,18 +501,12 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
     const hasThemeMatch = matchedTags.includes(tag1) || matchedTags.includes(tag3);
     if (hasThemeMatch) score += 20;
 
-    // Strict Source Priority: 1) dbcreative (+110), 2) id normal (+45), 3) jellybean (separate fallback bucket!)
-    if (src === 'dbcreative') score += 110;
-    else if (src === 'id') score += 45;
-
     // Year bonus
     const iY = String(item.y || '');
     if (yrStr && iY === yrStr) score += 12;
     else if (iY === '2026' || iY === '2027') score += 6;
 
-    // Strongly prefer images not yet used in another block on the same page
     const alreadyUsed = usedUrls.has(item.u);
-    if (alreadyUsed) score -= 400;
 
     const entry = {
       url: item.u,
@@ -533,23 +522,32 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
       already_used: alreadyUsed,
       score
     };
-    if (src === 'jellybean') jellyCandidates.push(entry);
-    else normalCandidates.push(entry);
+    (buckets[src] || buckets.id).push(entry);
   }
 
-  normalCandidates.sort((a, b) => b.score - a.score);
-  jellyCandidates.sort((a, b) => b.score - a.score);
+  for (const k of ['dbcreative', 'id', 'jellybean']) {
+    buckets[k].sort((a, b) => b.score - a.score);
+  }
 
-  // Strict Priority: Pick unused normal (dbcreative > id) FIRST. Only touch jellybean if ZERO unused normal photos exist!
-  const unusedNormal = normalCandidates.filter(c => !c.already_used);
-  const unusedJelly = jellyCandidates.filter(c => !c.already_used);
-  const selected = unusedNormal[0] || unusedJelly[0] || normalCandidates[0] || jellyCandidates[0] || null;
+  // Strict Priority within the EXACT model:
+  // 1) unused dbcreative -> 2) unused id -> 3) unused jellybean -> 4) already-used fallback if bank has fewer total photos than blocks
+  const unusedOrdered = [
+    ...buckets.dbcreative.filter(c => !c.already_used),
+    ...buckets.id.filter(c => !c.already_used),
+    ...buckets.jellybean.filter(c => !c.already_used)
+  ];
+  const allOrdered = [
+    ...buckets.dbcreative,
+    ...buckets.id,
+    ...buckets.jellybean
+  ];
+
+  const selected = unusedOrdered[0] || allOrdered[0] || null;
   if (selected && selected.url) {
     usedUrls.add(selected.url);
   }
 
-  const altPool = unusedNormal.length > 0 ? unusedNormal : [...unusedNormal, ...unusedJelly];
-  const alternatives = altPool.slice(0, 6);
+  const alternatives = allOrdered.slice(0, 6);
 
   return {
     selected,
