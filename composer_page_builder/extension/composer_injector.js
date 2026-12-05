@@ -1160,8 +1160,10 @@
             // Pick the visible HTML toolbar icon closest to `targetWidgetEl` when multiple content widgets exist on the page!
             const findWidgetHtmlIcon = (targetWidgetEl = null) => {
                 const htmlSelectors = [
+                    '[title="View HTML Source"]',
                     '[title="Edit HTML"]',
                     '[title="HTML"]',
+                    '[title*="HTML Source" i]',
                     '[title*="Edit HTML" i]',
                     '[title*="HTML" i]',
                     '[data-qtip*="HTML" i]',
@@ -1226,10 +1228,10 @@
                 return null;
             };
 
+            // Only match real HTML Source / modal editors (NEVER match arbitrary inline [contenteditable="true"] on the page canvas!)
             const findRichEditor = () => {
                 return queryAcrossDocs('#contentWrap', false) ||
-                       queryAcrossDocs('body.cke_editable', false) ||
-                       queryAcrossDocs('[contenteditable="true"]');
+                       queryAcrossDocs('body.cke_editable', false);
             };
 
             const isAnyEditorOpen = () => Boolean(findRawHtmlTextarea() || findCodeMirror() || findRichEditor());
@@ -1257,17 +1259,18 @@
                     if (!isVisible(el)) return false;
                     const r = el.getBoundingClientRect();
                     if (r.width < 6 || r.width > 44 || r.height < 6 || r.height > 44) return false;
-                    if (Math.abs((r.top + r.height / 2) - hMidY) > 9) return false;
+                    if (Math.abs((r.top + r.height / 2) - hMidY) > 10) return false;
                     const dx = r.left - hRect.right;
-                    return dx >= -3 && dx <= 45;
+                    return dx >= -2 && dx <= 65;
                 };
                 const explicit = Array.from(doc.querySelectorAll(
-                    '[class*="config" i], [class*="pref" i], [class*="setting" i], [title*="Preference" i], [title*="Config" i], [title*="Setting" i], [data-qtip*="Preference" i], [data-qtip*="Config" i]'
+                    '[class*="pref" i], [class*="config" i], [class*="setting" i], [class*="gear" i], [class*="wrench" i], [title*="Preference" i], [title*="Properties" i], [title*="Config" i], [title*="Setting" i], [data-qtip*="Preference" i], [data-qtip*="Config" i]'
                 )).filter(sameRowRight);
                 const generic = Array.from(doc.querySelectorAll('a, button, img, i, span, div, [role="button"]')).filter(sameRowRight);
                 const seen = new Set();
                 const ordered = [];
-                for (const el of [...explicit, ...generic.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)]) {
+                // Sort RIGHT-TO-LEFT so the rightmost icon (Edit Preferences) is tried FIRST (avoiding middle icon)!
+                for (const el of [...explicit, ...generic.sort((a, b) => b.getBoundingClientRect().left - a.getBoundingClientRect().left)]) {
                     const key = Math.round(el.getBoundingClientRect().left);
                     if (seen.has(key)) continue;
                     seen.add(key);
@@ -1292,8 +1295,8 @@
                 if (!row) {
                     const scroller = prefWin.querySelector('.x-grid3-scroller, .x-window-body');
                     if (scroller) {
-                        for (let s = 1; s <= 8 && !row; s++) {
-                            scroller.scrollTop = (scroller.scrollHeight / 8) * s;
+                        for (let s = 1; s <= 10 && !row; s++) {
+                            scroller.scrollTop = (scroller.scrollHeight / 10) * s;
                             await sleep(250);
                             row = findRow();
                         }
@@ -1305,12 +1308,22 @@
                 highlightEl(row, '#f59e0b');
                 await sleep(350);
 
-                const valueCell = row.querySelector('.x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)') || row.querySelectorAll('td')[1] || row;
+                // Match exact ExtJS value cell div (td.x-grid3-td-grid-value > div) from Composer DevTools recording
+                const valueCell = row.querySelector('td.x-grid3-td-grid-value > div, td.x-grid3-td-grid-value, .x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)') || row.querySelectorAll('td')[1] || row;
+
+                if (cellText(valueCell) === value) {
+                    sendMsg(`Preferencia ${prefKey} ya estaba en "${value}". Cerrando Preference Editor...`, 'info');
+                    const cancelBtn = Array.from(prefWin.querySelectorAll('button')).find(b => isVisible(b) && /^Cancel$/i.test((b.innerText || b.textContent || '').trim()));
+                    if (cancelBtn) await humanClick(cancelBtn, 'Cancel (ya estaba BLANK)');
+                    await sleep(500);
+                    return;
+                }
+
                 let input = valueCell.querySelector('input');
                 if (!input || !isVisible(input)) {
                     await humanClick(valueCell, `celda Value de ${prefKey}`);
                     valueCell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: prefDoc.defaultView || window }));
-                    await sleep(450);
+                    await sleep(500);
                     const floating = Array.from(prefDoc.querySelectorAll('.x-editor input, .x-grid-editor input, input.x-form-text, input.x-form-field')).filter(isVisible);
                     input = valueCell.querySelector('input') ||
                             (prefDoc.activeElement && prefDoc.activeElement.tagName === 'INPUT' ? prefDoc.activeElement : null) ||
@@ -1327,7 +1340,7 @@
                 await sleep(350);
                 highlightEl(row, '#10b981');
 
-                const committed = cellText(findRow()?.querySelector('.x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)'));
+                const committed = cellText(findRow()?.querySelector('td.x-grid3-td-grid-value > div, td.x-grid3-td-grid-value, .x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)'));
                 sendMsg(`Preferencia ${prefKey} = "${committed || value}"`, committed === value ? 'success' : 'info');
 
                 const saveBtn = Array.from(prefWin.querySelectorAll('button')).find(b => isVisible(b) && /^Save$/i.test((b.innerText || b.textContent || '').trim()));
@@ -1343,6 +1356,14 @@
                 await waitUntilIdle(STEP_DELAY);
             };
 
+            const hoverWidgetForToolbar = async (widgetHit) => {
+                await hoverElement(widgetHit.el);
+                if (widgetHit.leafEl && widgetHit.leafEl !== widgetHit.el) {
+                    await hoverElement(widgetHit.leafEl);
+                }
+                await sleep(650);
+            };
+
             const clearWidgetHeading = async (blockIdx, blkTag) => {
                 reportStep(6, 'running', `${blkTag}Quitando header del Content w/ Image (widgetHeading = BLANK)...`, `${blkTag}widgetHeading`);
                 const widgetHit = await waitForReady(
@@ -1351,14 +1372,12 @@
                     { timeout: 10000, requireEnabled: false, stableMs: 400 }
                 );
 
-                await hoverElement(widgetHit.el);
-                await sleep(700);
+                // NEVER click inside the widget body (clicking enters inline text edit!); ONLY hover to surface the toolbar!
+                await hoverWidgetForToolbar(widgetHit);
                 let htmlIconHit = findWidgetHtmlIcon(widgetHit.el);
                 if (!htmlIconHit) {
-                    await humanClick(widgetHit.leafEl || widgetHit.el, `${blkTag}Widget Content`);
-                    await sleep(700);
-                    await hoverElement(widgetHit.el);
                     await sleep(500);
+                    await hoverWidgetForToolbar(widgetHit);
                     htmlIconHit = findWidgetHtmlIcon(widgetHit.el);
                 }
                 if (!htmlIconHit) throw new Error('No apareció la barra de íconos del widget (HTML / config).');
@@ -1368,26 +1387,26 @@
 
                 for (let c = 0; c < candidates.length; c++) {
                     // Re-hover para asegurar que la barra siga visible
-                    await hoverElement(widgetHit.el);
-                    await sleep(400);
+                    await hoverWidgetForToolbar(widgetHit);
                     await humanClick(candidates[c], `${blkTag}Ícono config widget (${c + 1}/${candidates.length})`);
 
                     const t0 = Date.now();
                     let prefHit = null;
                     while (Date.now() - t0 < 6000 && !prefHit) {
                         await sleep(300);
-                        prefHit = findPrefEditorWindow('widgetheading');
+                        // Detect Preference Editor immediately (do NOT require 'widgetheading' in innerText yet since row 19 may be scrolled below the fold!)
+                        prefHit = findPrefEditorWindow();
                         if (!prefHit && isAnyEditorOpen()) break; // abrió el editor HTML por error
                     }
 
                     if (prefHit) {
-                        sendMsg(`${blkTag}Preference Editor abierto. Buscando "widgetHeading"...`, 'info');
+                        sendMsg(`${blkTag}Preference Editor abierto. Buscando fila "widgetHeading"...`, 'info');
                         await setPreferenceValue(prefHit.el, prefHit.doc, 'widgetHeading', 'BLANK');
                         sendMsg(`${blkTag}✅ Header eliminado (widgetHeading = BLANK).`, 'success');
                         return true;
                     }
 
-                    // Si se abrió otra cosa (editor HTML), cancelarla y probar el siguiente ícono
+                    // Si se abrió el editor HTML por error, cancelarlo y probar el siguiente ícono
                     if (isAnyEditorOpen()) {
                         const cancelHit = findClickableByText(/^Cancel$/i, 'button, a, [role="button"]');
                         if (cancelHit) await humanClick(cancelHit.el, 'Cancel (editor equivocado)');
@@ -1443,26 +1462,24 @@
                     }
                     await sleep(700);
 
-                    // Click top-right HTML icon of this specific widget
+                    // Click top-right HTML icon of this specific widget (NEVER click inside widget text, which opens inline WYSIWYG!)
                     reportStep(6, 'running', `${blkTag}Abriendo ícono "HTML" para "${blkTitle}"...`, `${blkTag}Ícono HTML`);
                     let htmlIconHit = findWidgetHtmlIcon(widgetHit.el);
 
                     if (!htmlIconHit) {
-                        sendMsg(`${blkTag}Ícono HTML no apareció solo con hover; activando el widget y rebuscando...`, 'info');
-                        await humanClick(widgetHit.leafEl || widgetHit.el, `${blkTag}Widget Content`);
-                        await sleep(800);
-                        await hoverElement(widgetHit.el);
-                        await sleep(500);
+                        sendMsg(`${blkTag}Ícono HTML no apareció en el primer hover; re-posicionando cursor sobre el widget (sin clic)...`, 'info');
+                        await sleep(450);
+                        await hoverWidgetForToolbar(widgetHit);
                         htmlIconHit = findWidgetHtmlIcon(widgetHit.el);
                     }
 
-                    if (htmlIconHit) {
-                        sendMsg(`${blkTag}Ícono HTML encontrado (${htmlIconHit.matchedBy}). Abriendo editor HTML...`, 'success');
-                        await humanClick(htmlIconHit.el, `${blkTag}Ícono "HTML"`);
-                        await waitUntilIdle(STEP_DELAY);
-                    } else {
-                        sendMsg(`${blkTag}No se detectó el ícono "HTML" flotante; verificando si ya abrió el editor...`, 'warn');
+                    if (!htmlIconHit) {
+                        throw new Error(`${blkTag}No se detectó el ícono "HTML" flotante sobre el widget #${bIdx + 1}.`);
                     }
+
+                    sendMsg(`${blkTag}Ícono HTML encontrado (${htmlIconHit.matchedBy}). Abriendo editor HTML...`, 'success');
+                    await humanClick(htmlIconHit.el, `${blkTag}Ícono "HTML"`);
+                    await waitUntilIdle(STEP_DELAY);
                 }
 
                 // Inject block HTML into editor
