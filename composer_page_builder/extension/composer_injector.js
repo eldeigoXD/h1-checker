@@ -1353,7 +1353,7 @@
                     if (!prefWin.isConnected || !isVisible(prefWin)) break;
                     await sleep(250);
                 }
-                await waitUntilIdle(STEP_DELAY);
+                await sleep(Math.min(STEP_DELAY, 1200));
             };
 
             const hoverWidgetForToolbar = async (widgetHit) => {
@@ -1746,7 +1746,7 @@
                     if (!prefWin.isConnected || !isVisible(prefWin)) break;
                     await sleep(250);
                 }
-                await waitUntilIdle(STEP_DELAY);
+                await sleep(Math.min(STEP_DELAY, 1200));
             };
 
             // 1. Open right-hand "Edit Page" drawer if the sections tree isn't already open
@@ -1892,7 +1892,18 @@
 
                 await humanClick(settingsHit.el, `${imgTag}Tuerquita (Edit Preferences ⚙️)`);
 
-                const prefHit = await waitForReady(findPrefWinForImage, `${imgTag}Preference Editor de imagen`, { timeout: 10000, requireEnabled: false, stableMs: 400 });
+                // Poll directly for Preference Editor (do NOT use waitForReady, since the open Edit Preferences panel can keep isComposerBusy() true!)
+                const prefDeadline = Date.now() + 10000;
+                let prefHit = null;
+                while (Date.now() < prefDeadline && !prefHit) {
+                    prefHit = findPrefWinForImage();
+                    if (prefHit) break;
+                    await sleep(250);
+                }
+                if (!prefHit) {
+                    throw new Error(`${imgTag}No se abrió la ventana "Preference Editor" tras hacer clic en la tuerquita.`);
+                }
+                await sleep(400);
 
                 const prefUpdates = [{ key: 'backgroundImageUrl', value: imgObj.url, isCombo: false }];
                 if (isJelly) {
