@@ -1788,12 +1788,21 @@
                 sectionLi.scrollIntoView({ block: 'center' });
                 await sleep(250);
 
-                // Expand section + nested containers until `background-image-left-*` or `background-image-right-*` is visible
+                // Expand section + nested containers until exact leaf `<bdi>background-image-left-*</bdi>` or `background-image-right-*` is visible
                 const findBgImageNode = (container) => {
-                    return Array.from(container.querySelectorAll('bdi, span, div')).find(el => {
+                    const exactRx = /^background-image-(?:left|right)(?:-\d+)?$/i;
+                    // Priority 1: Exact <bdi> node (matches Composer Page Designer tree item directly!)
+                    const bdiHit = Array.from(container.querySelectorAll('bdi')).find(el => {
                         if (!isVisible(el)) return false;
                         const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-                        return /^background-image-(?:left|right)/i.test(t);
+                        return exactRx.test(t);
+                    });
+                    if (bdiHit) return bdiHit;
+                    // Priority 2: Leaf span/div with exact text (NEVER an outer wrapper div containing sibling nodes!)
+                    return Array.from(container.querySelectorAll('span, div')).find(el => {
+                        if (!isVisible(el) || el.children.length > 0) return false;
+                        const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                        return exactRx.test(t);
                     }) || null;
                 };
 

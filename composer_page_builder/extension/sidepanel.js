@@ -1,4 +1,4 @@
-﻿let currentTabId = null;
+let currentTabId = null;
 let currentSiteId = null;
 let currentTabUrl = '';
 let runLogs = [];
