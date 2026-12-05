@@ -1915,14 +1915,31 @@
                 sendMsg(`${imgTag}✅ Imagen aplicada (${isJelly ? 'backgroundSize = contain' : 'backgroundSize = cover'}).`, 'success');
             }
 
-            // Close the right-hand Edit Page drawer(s) cleanly
-            for (let closeTry = 0; closeTry < 2; closeTry++) {
-                const closeIcon = queryAcrossDocs('#cmsc-page-editor-ct [data-testid="CloseIcon"]') ||
-                                  queryAcrossDocs('[data-testid="cmsc-header"] [data-testid="CloseIcon"]');
-                if (!closeIcon) break;
-                await humanClick(closeIcon.el.closest('button') || closeIcon.el, 'Cerrar panel Edit Page');
-                await sleep(500);
+            // Close BOTH the floating "Edit Preferences" submenu AND the right-hand "Page Designer" (Edit Page) drawer completely before Step 8!
+            const findAnyDrawerCloseBtn = () => {
+                for (const doc of getAllDocs()) {
+                    const roots = [doc];
+                    try {
+                        doc.querySelectorAll('*').forEach(n => { if (n.shadowRoot) roots.push(n.shadowRoot); });
+                    } catch (e) {}
+                    for (const root of roots) {
+                        const icons = Array.from(root.querySelectorAll('[data-testid="CloseIcon"]')).filter(el => isVisible(el));
+                        if (icons.length > 0) {
+                            const lastIcon = icons[icons.length - 1];
+                            return { el: lastIcon.closest('button, [role="button"]') || lastIcon, doc };
+                        }
+                    }
+                }
+                return null;
+            };
+
+            for (let closeTry = 0; closeTry < 4; closeTry++) {
+                const closeHit = findAnyDrawerCloseBtn();
+                if (!closeHit) break;
+                await humanClick(closeHit.el, `Cerrar panel lateral (${closeTry + 1})`);
+                await sleep(600);
             }
+            await sleep(500);
 
             reportStep(7, 'done', `${updatedImagesCount}/${imageBlocksToInject.length} imágenes insertadas en Content w/ Image.`);
         }
@@ -1967,7 +1984,20 @@
                 return null;
             };
 
-            const topEditHit = await waitForReady(findTopEditPageBtn, 'botón superior "Edit Page"', { timeout: 10000, stableMs: 350 });
+            const pollDirect = async (fn, desc, timeout = 10000) => {
+                const end = Date.now() + timeout;
+                while (Date.now() < end) {
+                    try {
+                        const hit = fn();
+                        if (hit && hit.el && isVisible(hit.el)) return hit;
+                    } catch (e) {}
+                    await sleep(250);
+                }
+                throw new Error(`Timeout (${timeout / 1000}s) esperando: ${desc}`);
+            };
+
+            // 1. Click top-toolbar "Edit Page" dropdown button
+            const topEditHit = await pollDirect(findTopEditPageBtn, 'botón superior "Edit Page"', 10000);
             await humanClick(topEditHit.el, 'botón superior "Edit Page"');
             await sleep(700);
 
@@ -1987,10 +2017,10 @@
             }
 
             // 2. Hover over "Edit Hidden Preferences" to expand cascading submenu
-            const hiddenPrefsHit = await waitForReady(
+            const hiddenPrefsHit = await pollDirect(
                 () => findMenuItem(/Edit Hidden Preferences/i),
                 'opción "Edit Hidden Preferences"',
-                { timeout: 8000, requireEnabled: false, stableMs: 250 }
+                8000
             );
 
             highlightEl(hiddenPrefsHit.el, '#f59e0b');
@@ -2011,13 +2041,13 @@
 
             // 3. Click "...:inventory-data-bus... - ws-inv-data"
             reportStep(8, 'running', 'Seleccionando "inventory-data-bus - ws-inv-data"...', 'Abrir ws-inv-data');
-            const invDataBusHit = await waitForReady(
+            const invDataBusHit = await pollDirect(
                 () => findMenuItem(/inventory-data-bus|ws-inv-data/i),
                 'opción "inventory-data-bus - ws-inv-data" (asegúrate que la página tenga la sección Inventory Search Results)',
-                { timeout: 8000, requireEnabled: false, stableMs: 250 }
+                8000
             );
             await humanClick(invDataBusHit.el, '"inventory-data-bus - ws-inv-data"');
-            await waitUntilIdle(STEP_DELAY);
+            await sleep(Math.min(STEP_DELAY, 1200));
 
             // 4. Inside Preference Editor window, locate row "listing.config.id" and set value to finalAutoId
             reportStep(8, 'running', `Configurando listing.config.id = "${finalAutoId}"...`, `Set ${finalAutoId}`);
@@ -2034,7 +2064,8 @@
                 return null;
             };
 
-            const prefWinHit = await waitForReady(findPreferenceEditorWindow, 'ventana "Preference Editor"', { timeout: 10000, requireEnabled: false, stableMs: 400 });
+            const prefWinHit = await pollDirect(findPreferenceEditorWindow, 'ventana "Preference Editor"', 10000);
+            await sleep(350);
             const prefWin = prefWinHit.el;
             const prefDoc = prefWinHit.doc;
 
