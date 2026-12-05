@@ -407,45 +407,72 @@
         await sleep(600);
 
         // 5. Click bottom-right "Save" -> wait for confirmation dialog -> click "Save" again
-        updateHud(`🦎 [4/4] Guardando inventario "${configName}"...`, 'busy');
+        // NOTE: If this inventory config ALREADY existed with the exact same filters, Cox keeps the "Save" button disabled (gray).
+        // Detect that cleanly and continue without stalling the page build!
+        updateHud(`🦎 [4/4] Verificando / guardando inventario "${configName}"...`, 'busy');
         window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
         await sleep(600);
 
-        const mainSaveBtn = await waitFor(() => {
+        const findMainSaveBtn = () => {
             const btns = [...document.querySelectorAll('button')].filter(b => {
-                if (!isVisible(b) || !isEnabled(b) || b.closest('[role="dialog"]')) return false;
+                if (!isVisible(b) || b.closest('[role="dialog"]')) return false;
                 return /^Save$/i.test(normText(b));
             });
             return btns[btns.length - 1] || null;
-        }, 'botón "Save" inferior derecho', 8000);
+        };
 
-        await clickHuman(mainSaveBtn, 'Botón "Save" principal');
-        await sleep(800);
+        const mainSaveBtn = await waitFor(findMainSaveBtn, 'botón "Save" inferior derecho', 8000);
 
-        // Wait for the small confirmation popup and click its "Save" button
-        const confirmSaveBtn = await waitFor(() => {
-            const dialogs = [...document.querySelectorAll('[role="dialog"], [class*="modal" i], [class*="Dialog" i]')].filter(isVisible);
-            for (const d of dialogs) {
-                const btns = [...d.querySelectorAll('button')].filter(b => isVisible(b) && isEnabled(b) && /^(Save|Confirm|Yes|OK)$/i.test(normText(b)));
-                if (btns.length >= 1) return btns[btns.length - 1];
+        // Give React a brief window (up to 2s) in case Save is just finishing enabling after blur
+        let saveEnabled = isEnabled(mainSaveBtn);
+        if (!saveEnabled) {
+            const waitEnd = Date.now() + 2000;
+            while (Date.now() < waitEnd) {
+                await sleep(250);
+                const refreshed = findMainSaveBtn();
+                if (refreshed && isEnabled(refreshed)) {
+                    saveEnabled = true;
+                    break;
+                }
             }
-            return null;
-        }, 'ventanita de confirmación "Save"', 8000).catch(() => null);
-
-        if (confirmSaveBtn) {
-            await sleep(400);
-            await clickHuman(confirmSaveBtn, 'Botón "Save" en ventana de confirmación');
-            await sleep(1800);
-        } else {
-            sendLog('No apareció modal extra de confirmación (guardado directo).', 'info');
-            await sleep(1200);
         }
 
-        updateHud(`🦎 ✅ Inventario "${configName}" guardado (${appliedFilters.join(', ') || 'copia exacta'})!`, 'success');
-        sendLog(`✅ Inventario "${configName}" guardado con éxito. Listo para usar como "auto-${configName}".`, 'success');
+        let unchanged = false;
+        if (!saveEnabled) {
+            unchanged = true;
+            updateHud(`🦎 ✅ Inventario "${configName}" ya existía sin cambios pendientes. Continuando...`, 'success');
+            sendLog(`ℹ️ El inventario "${configName}" ya existía con esta misma configuración (botón Save deshabilitado/gris). Continuando con Composer sin trabar el flujo.`, 'info');
+            await sleep(700);
+        } else {
+            await clickHuman(findMainSaveBtn() || mainSaveBtn, 'Botón "Save" principal');
+            await sleep(800);
+
+            // Wait for the small confirmation popup and click its "Save" button
+            const confirmSaveBtn = await waitFor(() => {
+                const dialogs = [...document.querySelectorAll('[role="dialog"], [class*="modal" i], [class*="Dialog" i]')].filter(isVisible);
+                for (const d of dialogs) {
+                    const btns = [...d.querySelectorAll('button')].filter(b => isVisible(b) && isEnabled(b) && /^(Save|Confirm|Yes|OK)$/i.test(normText(b)));
+                    if (btns.length >= 1) return btns[btns.length - 1];
+                }
+                return null;
+            }, 'ventanita de confirmación "Save"', 8000).catch(() => null);
+
+            if (confirmSaveBtn) {
+                await sleep(400);
+                await clickHuman(confirmSaveBtn, 'Botón "Save" en ventana de confirmación');
+                await sleep(1800);
+            } else {
+                sendLog('No apareció modal extra de confirmación (guardado directo).', 'info');
+                await sleep(1200);
+            }
+
+            updateHud(`🦎 ✅ Inventario "${configName}" guardado (${appliedFilters.join(', ') || 'copia exacta'})!`, 'success');
+            sendLog(`✅ Inventario "${configName}" guardado con éxito. Listo para usar como "auto-${configName}".`, 'success');
+        }
 
         const resultPayload = {
             success: true,
+            unchanged,
             configName,
             autoConfigId: `auto-${configName}`,
             appliedFilters
