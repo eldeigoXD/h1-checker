@@ -902,9 +902,15 @@ function analyzePageRequest(input = {}) {
     return s;
   };
 
+  // Only filter Cox inventory by Year (Year Floor / Year Cap + year in config slug) when explicitly required,
+  // e.g. "Remaining 2026 Vehicles", "Leftover 2025", "Clearance 2025", "2026 only".
+  // Standard "New 2026 Ford F-350" requests should include ALL New F-350s regardless of model year!
+  const explicitYearFilterRx = /\b(?:remaining|leftover|clearance|clearout|closeout|last\s+chance|model\s+year\s+202\d|202\d\s+(?:only|models?\s+only|vehicles?\s+only)|only\s+202\d|filter\s+by\s+year)\b/i;
+  const filterInventoryByYear = Boolean(vehicleYear && explicitYearFilterRx.test(primaryLower));
+
   const sourceConfig = condition === 'Used' ? 'used' : (condition === 'Certified' ? 'certified' : 'new');
   const slugParts = [sourceConfig];
-  if (vehicleYear) slugParts.push(vehicleYear);
+  if (filterInventoryByYear) slugParts.push(vehicleYear);
   if (make) slugParts.push(make.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
   if (model) slugParts.push(model.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
   if (trim) slugParts.push(trim.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
@@ -917,7 +923,7 @@ function analyzePageRequest(input = {}) {
   if (maxPrice) slugParts.push(`under-${maxPrice}`);
 
   const customConfigName = (input.inventory_config_name || '').trim().toLowerCase().replace(/^auto-/, '').replace(/[^a-z0-9-_]+/g, '-').replace(/^-|-$/g, '');
-  const hasSpecificFilters = Boolean(make || model || trim || fuelTypes.length || bodyStyle || maxPrice || vehicleYear);
+  const hasSpecificFilters = Boolean(make || model || trim || fuelTypes.length || bodyStyle || maxPrice || filterInventoryByYear);
   const generatedConfigName = customConfigName || (hasSpecificFilters ? slugParts.filter(Boolean).join('-') : sourceConfig);
   const autoConfigId = `auto-${generatedConfigName}`;
 
@@ -935,11 +941,11 @@ function analyzePageRequest(input = {}) {
       trim: trim || '',
       body_style: (!model && bodyStyle) ? bodyStyle : '',
       fuel_type: fuelTypes.join(','),
-      year: vehicleYear || '',
+      year: filterInventoryByYear ? vehicleYear : '',
       max_price: maxPrice ? String(maxPrice) : ''
     }
   };
-  reasoning.push(`Inventory Config ID generado: "${generatedConfigName}" (origen: "${sourceConfig}" → Composer: "${autoConfigId}").`);
+  reasoning.push(`Inventory Config ID generado: "${generatedConfigName}" (origen: "${sourceConfig}" → Composer: "${autoConfigId}"${filterInventoryByYear ? ` · Año estricto: ${vehicleYear}` : ' · Sin filtro de año'}).`);
 
   // 13. Media Library Folder Path
   const folderTitle = title || [condition !== 'General' ? condition : '', vehicleYear || '', make || '', model || '', fuelTypeDisplay || ''].filter(Boolean).join(' ') || 'Landing Page';
