@@ -1,4 +1,4 @@
-let currentTabId = null;
+﻿let currentTabId = null;
 let currentSiteId = null;
 let currentTabUrl = '';
 let runLogs = [];
@@ -169,7 +169,7 @@ const DEFAULT_STEP_DETAILS = {
     3: 'Completando formulario del modal',
     4: 'Creando página y esperando carga del canvas',
     5: 'Add Section → Insertar secciones en orden → Done',
-    6: 'Escribiendo HTML en editor y Save',
+    6: 'HTML por bloque en orden (sin Inventory) + widgetHeading BLANK en Content w/ Image',
     7: 'Edit Page → Hidden Preferences → ws-inv-data → Save'
 };
 

@@ -1006,8 +1006,83 @@
                 return el.getAttribute('data-widget-id') || el.id || null;
             };
 
-            // Both "Content Centered" AND "Content w/ Image Left/Right" render a single `content-default` widget in main body!
-            // Querying top-level `content-default` widgets in DOM order guarantees strict top-to-bottom filling (Intro -> Body 1..N -> Closing).
+            // ── v2.4.0: Mapeo ORDINAL estricto de widgets de contenido ──
+            // "Content Centered" y "Content w/ Image Left/Right" tienen 1 widget `content-default` cada uno.
+            // Los Content w/ Image traen texto de ejemplo (NO muestran "[ Click to Edit ]"), así que NO se puede
+            // buscar por ese texto. Además, la sección "Inventory Search Results" tiene su propio content que NO se usa
+            // y debe excluirse. Bloque SEO #k → k-ésimo widget content-default del cuerpo (fuera de Inventory).
+            const INVENTORY_HINT_RX = /inventory-search-results|inventory-listing|ws-inv-|srp-/i;
+
+            const getInventorySectionRoot = (doc, contentWidgets) => {
+                const invEls = Array.from(doc.querySelectorAll(
+                    '[data-widget-name^="ws-inv"], .ws-inv-listing, .ws-inv-facets, .ws-inv-filters, .ws-inv-paging'
+                )).filter(el => !isInHeaderOrFooter(el));
+                if (!invEls.length || !contentWidgets.length) return null;
+                const invEl = invEls[0];
+                const all = [invEl, ...contentWidgets];
+                // Lowest common ancestor between inventory widget and ALL body content widgets = contenedor de secciones
+                let lca = invEl.parentElement;
+                while (lca && !all.every(n => lca.contains(n))) lca = lca.parentElement;
+                if (!lca) return null;
+                // Section root de Inventory = hijo directo del contenedor que contiene al widget de inventario
+                let root = invEl;
+                while (root.parentElement && root.parentElement !== lca) root = root.parentElement;
+                return root === lca ? null : root;
+            };
+
+            const isInsideInventoryByHint = (el) => {
+                let curr = el.parentElement;
+                for (let i = 0; i < 12 && curr && curr !== curr.ownerDocument.body; i++) {
+                    const sig = `${curr.id || ''} ${(curr.className && curr.className.toString) ? curr.className.toString() : ''} ${curr.getAttribute ? (curr.getAttribute('data-name') || curr.getAttribute('data-section-name') || curr.getAttribute('data-widget-name') || '') : ''}`;
+                    if (INVENTORY_HINT_RX.test(sig)) return true;
+                    curr = curr.parentElement;
+                }
+                return false;
+            };
+
+            const getBodyContentWidgets = (doc) => {
+                const raw = Array.from(
+                    doc.querySelectorAll('[data-widget-name="content-default"], [data-widget-name*="content-default" i], .ddc-content.content-default')
+                ).filter(el => {
+                    if (!isVisible(el) || isInHeaderOrFooter(el)) return false;
+                    if (el.parentElement && el.parentElement.closest('[data-widget-name="content-default"], .ddc-content.content-default')) return false;
+                    return true;
+                });
+                const invRoot = getInventorySectionRoot(doc, raw);
+                return raw.filter(el => !(invRoot && invRoot.contains(el)) && !isInsideInventoryByHint(el));
+            };
+
+            const getSectionSignature = (el) => {
+                let curr = el.parentElement;
+                const parts = [];
+                for (let i = 0; i < 10 && curr && curr !== curr.ownerDocument.body; i++) {
+                    parts.push(`${curr.id || ''} ${(curr.className && curr.className.toString) ? curr.className.toString() : ''}`);
+                    curr = curr.parentElement;
+                }
+                return parts.join(' ').toLowerCase();
+            };
+
+            const findContentWidgetByOrdinal = (blockIdx) => {
+                let best = null;
+                for (const doc of getAllDocs()) {
+                    const list = getBodyContentWidgets(doc);
+                    if (!best || list.length > best.list.length) best = { doc, list };
+                }
+                if (!best || best.list.length <= blockIdx) return null;
+                const w = best.list[blockIdx];
+                const clickToEditLeaf = Array.from(w.querySelectorAll('p, span, div')).reverse().find(ch => isVisible(ch) && /Click to Edit/i.test(ch.innerText || ''));
+                const bodyLeaf = Array.from(w.querySelectorAll('p, .content-body, [class*="editable" i], [class*="body" i]')).find(ch => isVisible(ch) && (ch.innerText || '').trim().length > 10);
+                const leaf = clickToEditLeaf || bodyLeaf || w;
+                return {
+                    el: w,
+                    leafEl: leaf,
+                    doc: best.doc,
+                    total: best.list.length,
+                    matchedBy: `content #${blockIdx + 1}/${best.list.length} (excluyendo Inventory)`
+                };
+            };
+
+            // (legacy, ya no se usa para mapear bloques)
             const findNextUnfilledContentWidget = (blockIdx) => {
                 for (const doc of getAllDocs()) {
                     // Priority 1: Top-to-bottom main-body `content-default` widgets not yet filled in this run
@@ -1159,6 +1234,169 @@
 
             const isAnyEditorOpen = () => Boolean(findRawHtmlTextarea() || findCodeMirror() || findRichEditor());
 
+            // ── Preference Editor helpers (ícono "config widget" a la derecha del ícono HTML) ──
+            const findPrefEditorWindow = (mustContain = '') => {
+                for (const doc of getAllDocs()) {
+                    const wins = Array.from(doc.querySelectorAll('.x-window, [role="dialog"]')).filter(w => {
+                        if (!isVisible(w)) return false;
+                        const t = (w.innerText || '').toLowerCase();
+                        if (!t.includes('preference editor')) return false;
+                        return !mustContain || t.includes(mustContain.toLowerCase());
+                    });
+                    if (wins.length > 0) return { el: wins[wins.length - 1], doc };
+                }
+                return null;
+            };
+
+            const findConfigIconCandidates = (htmlIconEl) => {
+                const doc = htmlIconEl.ownerDocument;
+                const hRect = htmlIconEl.getBoundingClientRect();
+                const hMidY = hRect.top + hRect.height / 2;
+                const sameRowRight = (el) => {
+                    if (el === htmlIconEl || el.contains(htmlIconEl) || htmlIconEl.contains(el)) return false;
+                    if (!isVisible(el)) return false;
+                    const r = el.getBoundingClientRect();
+                    if (r.width < 6 || r.width > 44 || r.height < 6 || r.height > 44) return false;
+                    if (Math.abs((r.top + r.height / 2) - hMidY) > 9) return false;
+                    const dx = r.left - hRect.right;
+                    return dx >= -3 && dx <= 45;
+                };
+                const explicit = Array.from(doc.querySelectorAll(
+                    '[class*="config" i], [class*="pref" i], [class*="setting" i], [title*="Preference" i], [title*="Config" i], [title*="Setting" i], [data-qtip*="Preference" i], [data-qtip*="Config" i]'
+                )).filter(sameRowRight);
+                const generic = Array.from(doc.querySelectorAll('a, button, img, i, span, div, [role="button"]')).filter(sameRowRight);
+                const seen = new Set();
+                const ordered = [];
+                for (const el of [...explicit, ...generic.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)]) {
+                    const key = Math.round(el.getBoundingClientRect().left);
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    ordered.push(el);
+                }
+                return ordered.slice(0, 3);
+            };
+
+            const setPreferenceValue = async (prefWin, prefDoc, prefKey, value) => {
+                const cellText = (c) => ((c && (c.innerText || c.textContent)) || '').replace(/\s+/g, ' ').trim();
+                const findRow = () => {
+                    const rows = Array.from(prefWin.querySelectorAll('.x-grid3-row, tr'));
+                    for (const r of rows) {
+                        const firstCell = r.querySelector('.x-grid3-col-0, .x-grid3-td-0, td');
+                        // Coincidencia EXACTA (para no confundir widgetHeading con widgetHeadingElement)
+                        if (firstCell && cellText(firstCell) === prefKey) return r;
+                    }
+                    return null;
+                };
+
+                let row = findRow();
+                if (!row) {
+                    const scroller = prefWin.querySelector('.x-grid3-scroller, .x-window-body');
+                    if (scroller) {
+                        for (let s = 1; s <= 8 && !row; s++) {
+                            scroller.scrollTop = (scroller.scrollHeight / 8) * s;
+                            await sleep(250);
+                            row = findRow();
+                        }
+                    }
+                }
+                if (!row) throw new Error(`No se encontró la fila "${prefKey}" en Preference Editor.`);
+
+                row.scrollIntoView({ block: 'center' });
+                highlightEl(row, '#f59e0b');
+                await sleep(350);
+
+                const valueCell = row.querySelector('.x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)') || row.querySelectorAll('td')[1] || row;
+                let input = valueCell.querySelector('input');
+                if (!input || !isVisible(input)) {
+                    await humanClick(valueCell, `celda Value de ${prefKey}`);
+                    valueCell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: prefDoc.defaultView || window }));
+                    await sleep(450);
+                    const floating = Array.from(prefDoc.querySelectorAll('.x-editor input, .x-grid-editor input, input.x-form-text, input.x-form-field')).filter(isVisible);
+                    input = valueCell.querySelector('input') ||
+                            (prefDoc.activeElement && prefDoc.activeElement.tagName === 'INPUT' ? prefDoc.activeElement : null) ||
+                            floating[floating.length - 1] || null;
+                }
+                if (!input) throw new Error(`No se pudo activar el campo de "${prefKey}".`);
+
+                input.focus();
+                setNativeValue(input, value);
+                input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+                input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+                await sleep(250);
+                input.blur();
+                await sleep(350);
+                highlightEl(row, '#10b981');
+
+                const committed = cellText(findRow()?.querySelector('.x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)'));
+                sendMsg(`Preferencia ${prefKey} = "${committed || value}"`, committed === value ? 'success' : 'info');
+
+                const saveBtn = Array.from(prefWin.querySelectorAll('button')).find(b => isVisible(b) && /^Save$/i.test((b.innerText || b.textContent || '').trim()));
+                if (!saveBtn) throw new Error('No se encontró el botón "Save" en Preference Editor.');
+                await humanClick(saveBtn, 'botón "Save" de Preference Editor');
+
+                // Esperar a que cierre la ventana
+                const t0 = Date.now();
+                while (Date.now() - t0 < 10000) {
+                    if (!prefWin.isConnected || !isVisible(prefWin)) break;
+                    await sleep(250);
+                }
+                await waitUntilIdle(STEP_DELAY);
+            };
+
+            const clearWidgetHeading = async (blockIdx, blkTag) => {
+                reportStep(6, 'running', `${blkTag}Quitando header del Content w/ Image (widgetHeading = BLANK)...`, `${blkTag}widgetHeading`);
+                const widgetHit = await waitForReady(
+                    () => findContentWidgetByOrdinal(blockIdx),
+                    `${blkTag}widget #${blockIdx + 1} para configurar widgetHeading`,
+                    { timeout: 10000, requireEnabled: false, stableMs: 400 }
+                );
+
+                await hoverElement(widgetHit.el);
+                await sleep(700);
+                let htmlIconHit = findWidgetHtmlIcon(widgetHit.el);
+                if (!htmlIconHit) {
+                    await humanClick(widgetHit.leafEl || widgetHit.el, `${blkTag}Widget Content`);
+                    await sleep(700);
+                    await hoverElement(widgetHit.el);
+                    await sleep(500);
+                    htmlIconHit = findWidgetHtmlIcon(widgetHit.el);
+                }
+                if (!htmlIconHit) throw new Error('No apareció la barra de íconos del widget (HTML / config).');
+
+                const candidates = findConfigIconCandidates(htmlIconHit.el);
+                if (!candidates.length) throw new Error('No se encontró el ícono de config a la derecha del ícono HTML.');
+
+                for (let c = 0; c < candidates.length; c++) {
+                    // Re-hover para asegurar que la barra siga visible
+                    await hoverElement(widgetHit.el);
+                    await sleep(400);
+                    await humanClick(candidates[c], `${blkTag}Ícono config widget (${c + 1}/${candidates.length})`);
+
+                    const t0 = Date.now();
+                    let prefHit = null;
+                    while (Date.now() - t0 < 6000 && !prefHit) {
+                        await sleep(300);
+                        prefHit = findPrefEditorWindow('widgetheading');
+                        if (!prefHit && isAnyEditorOpen()) break; // abrió el editor HTML por error
+                    }
+
+                    if (prefHit) {
+                        sendMsg(`${blkTag}Preference Editor abierto. Buscando "widgetHeading"...`, 'info');
+                        await setPreferenceValue(prefHit.el, prefHit.doc, 'widgetHeading', 'BLANK');
+                        sendMsg(`${blkTag}✅ Header eliminado (widgetHeading = BLANK).`, 'success');
+                        return true;
+                    }
+
+                    // Si se abrió otra cosa (editor HTML), cancelarla y probar el siguiente ícono
+                    if (isAnyEditorOpen()) {
+                        const cancelHit = findClickableByText(/^Cancel$/i, 'button, a, [role="button"]');
+                        if (cancelHit) await humanClick(cancelHit.el, 'Cancel (editor equivocado)');
+                        await waitForEditorClosed(6000);
+                    }
+                }
+                throw new Error('El ícono de config no abrió el Preference Editor.');
+            };
+
             const waitForEditorClosed = async (timeout = 10000) => {
                 const start = Date.now();
                 while (Date.now() - start < timeout) {
@@ -1182,14 +1420,23 @@
                 let targetWidgetEl = null;
                 if (!isAnyEditorOpen()) {
                     const widgetHit = await waitForReady(
-                        () => findNextUnfilledContentWidget(bIdx),
-                        `${blkTag}widget de contenido para "${blkTitle}"`,
+                        () => findContentWidgetByOrdinal(bIdx),
+                        `${blkTag}widget de contenido #${bIdx + 1} (fuera de Inventory) para "${blkTitle}"`,
                         { timeout: 12000, requireEnabled: false, stableMs: 400 }
                     );
 
+                    if (bIdx === 0 && widgetHit.total < seoBlocksToInject.length) {
+                        sendMsg(`⚠️ Solo hay ${widgetHit.total} widgets de contenido en el cuerpo pero hay ${seoBlocksToInject.length} bloques SEO. Revisa que el Paso 5 haya insertado todas las secciones.`, 'warn');
+                    }
+                    const expectsImage = /image\s*(left|right)/i.test(blk.section || '');
+                    const sig = getSectionSignature(widgetHit.el);
+                    if (expectsImage && /content-centered/.test(sig) && !/image/.test(sig)) {
+                        sendMsg(`${blkTag}⚠️ El widget #${bIdx + 1} parece ser Content Centered y se esperaba "${blk.section}".`, 'warn');
+                    }
+
                     targetWidgetEl = widgetHit.el;
                     highlightEl(widgetHit.el, '#f59e0b');
-                    sendMsg(`${blkTag}Widget ubicado (${widgetHit.matchedBy}). Posicionando cursor encima...`, 'info');
+                    sendMsg(`${blkTag}Widget ubicado (${widgetHit.matchedBy}) → "${blk.section || 'Content'}". Posicionando cursor encima...`, 'info');
                     await hoverElement(widgetHit.el);
                     if (widgetHit.leafEl && widgetHit.leafEl !== widgetHit.el) {
                         await hoverElement(widgetHit.leafEl);
@@ -1308,6 +1555,21 @@
                 // Crucial when filling multiple blocks: wait until the HTML editor modal closes completely before moving to bIdx + 1!
                 await waitForEditorClosed(10000);
                 await waitUntilIdle(STEP_DELAY);
+
+                // ── v2.4.0: En Content w/ Image Left/Right → quitar el header de ejemplo (widgetHeading = BLANK) ──
+                if (/image\s*(left|right)/i.test(blk.section || '') && config.clearImageWidgetHeading !== false) {
+                    try {
+                        await clearWidgetHeading(bIdx, blkTag);
+                    } catch (hErr) {
+                        sendMsg(`${blkTag}⚠️ No se pudo poner widgetHeading = BLANK: ${hErr.message}. (El contenido sí quedó guardado; ajusta el header manualmente.)`, 'warn');
+                        // Cerrar cualquier Preference Editor que haya quedado abierto para no bloquear el siguiente bloque
+                        const stuck = findPrefEditorWindow();
+                        if (stuck) {
+                            const cancelBtn = Array.from(stuck.el.querySelectorAll('button')).find(b => isVisible(b) && /^Cancel$/i.test((b.innerText || '').trim()));
+                            if (cancelBtn) { await humanClick(cancelBtn, 'Cancel (Preference Editor)'); await sleep(600); }
+                        }
+                    }
+                }
             }
 
             reportStep(
