@@ -1023,11 +1023,19 @@ function analyzePageRequest(input = {}) {
       executionSteps.push({ step: 6, action: 'inject_html', label: 'Abrir ícono HTML de "Content Centered", inyectar bloque SEO completo y guardar (Save)' });
     }
   }
-  if (layout.sections.some(s => /inventory/i.test(s))) {
+  const imgBlocksCount = seoBlocks.filter(b => b.needs_image && b.selected_image && b.selected_image.url).length;
+  if (imgBlocksCount > 0) {
     executionSteps.push({
       step: 7,
+      action: 'inject_images',
+      label: `Abrir "Edit Page" lateral → asignar ${imgBlocksCount} imagen(es) en backgroundImageUrl (y backgroundSize = "contain" solo en Jellybeans) → Save`
+    });
+  }
+  if (layout.sections.some(s => /inventory/i.test(s))) {
+    executionSteps.push({
+      step: 8,
       action: 'configure_and_assign_inventory',
-      label: `Crear/Actualizar filtro "${inventoryConfig.config_name}" (copiando de "${inventoryConfig.source_config}") y asignar "${inventoryConfig.auto_config_id}" en Edit Hidden Preferences → ws-inv-data`
+      label: `Crear/Actualizar filtro "${inventoryConfig.config_name}" (copiando de "${inventoryConfig.source_config}") y asignar "${inventoryConfig.auto_config_id}" en Edit Hidden Preferences → ws-inv-data + refresco final Ctrl+P`
     });
   }
 

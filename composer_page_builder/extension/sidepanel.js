@@ -6,7 +6,7 @@ let lastDiagnostics = null;
 let lastFailedStep = null;
 let runStartTime = null;
 let timerInterval = null;
-const TOTAL_STEPS = 7;
+const TOTAL_STEPS = 8;
 const stepStates = {};
 let activeCustomLayout = null;
 let activeSeoBlocks = null;
@@ -170,7 +170,8 @@ const DEFAULT_STEP_DETAILS = {
     4: 'Creando página y esperando carga del canvas',
     5: 'Add Section → Insertar secciones en orden → Done',
     6: 'HTML por bloque en orden (sin Inventory) + widgetHeading BLANK en Content w/ Image',
-    7: 'Edit Page → Hidden Preferences → ws-inv-data → Save'
+    7: 'Edit Page → backgroundImageUrl (+ contain en Jellybeans)',
+    8: 'Edit Page → Hidden Preferences → ws-inv-data → Save + Ctrl+P'
 };
 
 function resetStepper() {
@@ -711,7 +712,7 @@ async function assignInventoryOnlyInComposer() {
     resetStepper();
     startTimer();
     setStatus(`Vinculando ${autoConfigId}...`, 'busy');
-    addLog(`🔗 Ejecutando Paso 7 en solitario: asignar "${autoConfigId}" en Composer...`, 'info');
+    addLog(`🔗 Ejecutando Paso 8 en solitario: asignar "${autoConfigId}" en Composer...`, 'info');
 
     await chrome.scripting.executeScript({
         target: { tabId: tab.id },

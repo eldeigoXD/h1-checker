@@ -318,7 +318,7 @@
 <body>
   <header>
     <div class="header-title">
-      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.4.2</span>
+      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.5.0</span>
     </div>
     <div id="site-id-badge" class="site-badge">Detectando...</div>
   </header>
@@ -462,7 +462,7 @@
           <input type="checkbox" id="cb-auto-create-inv" checked> Crear/Actualizar filtro en Cox al construir
         </label>
         <label class="checkbox-item" style="font-size:0.75rem;">
-          <input type="checkbox" id="cb-auto-assign-inv" checked> Asignar <code style="color:#93c5fd;">auto-...</code> en Composer (Paso 7)
+          <input type="checkbox" id="cb-auto-assign-inv" checked> Asignar <code style="color:#93c5fd;">auto-...</code> en Composer (Paso 8)
         </label>
       </div>
 
@@ -485,7 +485,7 @@
   <div class="card" id="stepper-card">
     <div class="card-title">
       <span>3. Progreso en Vivo</span>
-      <span id="progress-counter" style="color: #93c5fd; font-weight: 700;">0 / 7</span>
+      <span id="progress-counter" style="color: #93c5fd; font-weight: 700;">0 / 8</span>
     </div>
 
     <div class="progress-track">
@@ -557,10 +557,20 @@
         <span class="step-icon">⏳</span>
         <div class="step-body">
           <div class="step-header">
-            <span class="step-label">7. Vincular Inventario (auto-...)</span>
+            <span class="step-label">7. Insertar Imágenes (Content w/ Image)</span>
             <span class="step-badge">Pendiente</span>
           </div>
-          <div class="step-detail">Edit Page → Hidden Preferences → ws-inv-data → Save</div>
+          <div class="step-detail">Edit Page → backgroundImageUrl (+ contain en Jellybeans)</div>
+        </div>
+      </li>
+      <li class="step-item" id="step-8">
+        <span class="step-icon">⏳</span>
+        <div class="step-body">
+          <div class="step-header">
+            <span class="step-label">8. Vincular Inventario (auto-...) + Ctrl+P</span>
+            <span class="step-badge">Pendiente</span>
+          </div>
+          <div class="step-detail">Edit Page → Hidden Preferences → ws-inv-data → Save + Ctrl+P</div>
         </div>
       </li>
     </ul>

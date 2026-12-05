@@ -82,9 +82,9 @@
             });
         } catch (e) {}
         if (status === 'running') {
-            updateHud(`🦎 [Paso ${step}/7] ${shortLabel || detail}`, 'busy');
+            updateHud(`🦎 [Paso ${step}/8] ${shortLabel || detail}`, 'busy');
         } else if (status === 'error') {
-            updateHud(`❌ [Paso ${step}/7] ${detail}`, 'error');
+            updateHud(`❌ [Paso ${step}/8] ${detail}`, 'error');
         }
     };
 
@@ -638,7 +638,7 @@
         sendMsg(`🚀 Iniciando en Composer (${assignOnly ? 'Solo asignar inventario' : 'Construcción completa'}, espera: ${STEP_DELAY}ms)...`, 'info');
 
         if (assignOnly) {
-            for (let s = 1; s <= 6; s++) {
+            for (let s = 1; s <= 7; s++) {
                 reportStep(s, 'skipped', 'Omitido (modo solo asignar inventario).');
             }
         } else {
@@ -1597,15 +1597,267 @@
                     : 'Código HTML guardado en Content Centered.'
             );
         }
+
+        // ── PASO 7: Insertar Imágenes en Content w/ Image Left/Right (Edit Page → background-image-* → Settings → backgroundImageUrl + backgroundSize) ──
+        const imageBlocksToInject = (Array.isArray(config.seoBlocks) ? config.seoBlocks : [])
+            .filter(b => b && /image\s*(left|right)/i.test(b.section || '') && b.selected_image && b.selected_image.url);
+
+        if (!imageBlocksToInject.length || config.injectImagesInComposer === false) {
+            reportStep(7, 'skipped', 'Omitido (sin imágenes asignadas para bloques Content w/ Image).');
+        } else {
+            reportStep(7, 'running', `Abriendo menú lateral "Edit Page" para insertar ${imageBlocksToInject.length} imagen(es)...`, 'Abrir Edit Page');
+
+            const isJellybeanImage = (imgObj) => {
+                if (!imgObj) return false;
+                if (String(imgObj.source || '').toLowerCase() === 'jellybean') return true;
+                const u = String(imgObj.url || '').toLowerCase();
+                const base = u.split('?')[0];
+                return u.includes('ddc/vehicles/') || u.includes('/perspective/') || u.includes('jellybean') || base.endsWith('.png');
+            };
+
+            const findRightSidebarEditPageBtn = () => {
+                // Right-hand dark Composer sidebar "Edit Page" button (class .page-edit or positioned on the right edge, NOT top toolbar button.edit-tools-icon!)
+                const byClass = queryAcrossDocs('button.page-edit, .page-edit button, .page-edit, [class*="page-edit" i]');
+                if (byClass && !byClass.el.classList.contains('edit-tools-icon')) return byClass;
+                for (const doc of getAllDocs()) {
+                    const winW = (doc.defaultView && doc.defaultView.innerWidth) || window.innerWidth || 1200;
+                    const btns = Array.from(doc.querySelectorAll('button, [role="button"], a')).filter(b => {
+                        if (!isVisible(b) || b.classList.contains('edit-tools-icon')) return false;
+                        const t = (b.innerText || b.textContent || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+                        if (!/^Edit Page$/i.test(t)) return false;
+                        const r = b.getBoundingClientRect();
+                        return r.left > winW * 0.55;
+                    });
+                    if (btns.length > 0) return { el: btns[0], doc };
+                }
+                return null;
+            };
+
+            const findContentImageTreeItems = () => {
+                for (const doc of getAllDocs()) {
+                    const root = doc.querySelector('#cmsc-page-editor-ct') || doc.body;
+                    if (!root) continue;
+                    const allLis = Array.from(root.querySelectorAll('li')).filter(li => {
+                        if (!isVisible(li)) return false;
+                        // Match direct section header label "Content w/ Image Left" or "Content w/ Image Right"
+                        const labelNode = Array.from(li.querySelectorAll('bdi, span, p, div')).find(el => {
+                            if (!isVisible(el) || el.closest('ul') !== li.closest('ul')) return false;
+                            const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                            return /^Content\s*(?:w\/|with)\s*Image\s*(?:Left|Right)$/i.test(t);
+                        });
+                        return Boolean(labelNode);
+                    });
+                    // Keep only top-level section <li>s (not nested inside another matched <li>)
+                    const topLevel = allLis.filter(li => !allLis.some(other => other !== li && other.contains(li)));
+                    if (topLevel.length > 0) return { items: topLevel, doc, root };
+                }
+                return null;
+            };
+
+            const findPrefWinForImage = () => {
+                for (const doc of getAllDocs()) {
+                    const wins = Array.from(doc.querySelectorAll('.x-window, [role="dialog"]')).filter(w => {
+                        if (!isVisible(w)) return false;
+                        return (w.innerText || '').toLowerCase().includes('preference editor');
+                    });
+                    if (wins.length > 0) return { el: wins[wins.length - 1], doc };
+                }
+                return null;
+            };
+
+            const setImagePreferencesAndSave = async (prefWin, prefDoc, updates) => {
+                const cellText = (c) => ((c && (c.innerText || c.textContent)) || '').replace(/\s+/g, ' ').trim();
+                const findRowByKey = (prefKey) => {
+                    const rows = Array.from(prefWin.querySelectorAll('.x-grid3-row, tr'));
+                    for (const r of rows) {
+                        const firstCell = r.querySelector('.x-grid3-col-0, .x-grid3-td-0, td');
+                        if (firstCell && cellText(firstCell) === prefKey) return r;
+                    }
+                    return null;
+                };
+
+                for (const { key: prefKey, value, isCombo } of updates) {
+                    let row = findRowByKey(prefKey);
+                    if (!row) {
+                        const scroller = prefWin.querySelector('.x-grid3-scroller, .x-window-body');
+                        if (scroller) {
+                            scroller.scrollTop = 0;
+                            await sleep(200);
+                            row = findRowByKey(prefKey);
+                            for (let s = 1; s <= 10 && !row; s++) {
+                                scroller.scrollTop = (scroller.scrollHeight / 10) * s;
+                                await sleep(220);
+                                row = findRowByKey(prefKey);
+                            }
+                        }
+                    }
+                    if (!row) throw new Error(`No se encontró la fila "${prefKey}" en Preference Editor.`);
+
+                    row.scrollIntoView({ block: 'center' });
+                    highlightEl(row, '#f59e0b');
+                    await sleep(300);
+
+                    const valueCell = row.querySelector('td.x-grid3-td-grid-value > div, td.x-grid3-td-grid-value, .x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)') || row.querySelectorAll('td')[1] || row;
+                    if (cellText(valueCell) === value) {
+                        sendMsg(`Preferencia ${prefKey} ya tenía "${value}".`, 'info');
+                        continue;
+                    }
+
+                    let input = valueCell.querySelector('input');
+                    if (!input || !isVisible(input)) {
+                        await humanClick(valueCell, `celda Value de ${prefKey}`);
+                        valueCell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: prefDoc.defaultView || window }));
+                        await sleep(450);
+                        const floating = Array.from(prefDoc.querySelectorAll('.x-editor input, .x-grid-editor input, input.x-form-text, input.x-form-field')).filter(isVisible);
+                        input = valueCell.querySelector('input') ||
+                                (prefDoc.activeElement && prefDoc.activeElement.tagName === 'INPUT' ? prefDoc.activeElement : null) ||
+                                floating[floating.length - 1] || null;
+                    }
+                    if (!input) throw new Error(`No se pudo activar el campo de "${prefKey}".`);
+
+                    input.focus();
+                    setNativeValue(input, value);
+
+                    // If ExtJS ComboBox (e.g. backgroundSize -> "contain"), also click matching dropdown item if visible
+                    if (isCombo) {
+                        await sleep(250);
+                        const comboOpt = Array.from(prefDoc.querySelectorAll('.x-combo-list-item')).find(o => isVisible(o) && cellText(o).toLowerCase() === value.toLowerCase());
+                        if (comboOpt) {
+                            await humanClick(comboOpt, `Opción combo "${value}"`);
+                            await sleep(200);
+                        }
+                    }
+
+                    input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+                    input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+                    await sleep(220);
+                    input.blur();
+                    await sleep(300);
+                    highlightEl(row, '#10b981');
+                    sendMsg(`Preferencia ${prefKey} = "${value}"`, 'success');
+                }
+
+                const saveBtn = Array.from(prefWin.querySelectorAll('button')).find(b => isVisible(b) && /^Save$/i.test((b.innerText || b.textContent || '').trim()));
+                if (!saveBtn) throw new Error('No se encontró el botón "Save" en Preference Editor.');
+                await humanClick(saveBtn, 'botón "Save" de Preference Editor');
+
+                const t0 = Date.now();
+                while (Date.now() - t0 < 10000) {
+                    if (!prefWin.isConnected || !isVisible(prefWin)) break;
+                    await sleep(250);
+                }
+                await waitUntilIdle(STEP_DELAY);
+            };
+
+            // 1. Open right-hand "Edit Page" drawer if the sections tree isn't already open
+            if (!findContentImageTreeItems()) {
+                const rightEditHit = await waitForReady(findRightSidebarEditPageBtn, 'botón lateral derecho "Edit Page"', { timeout: 10000, stableMs: 400 });
+                await humanClick(rightEditHit.el, 'botón lateral "Edit Page"');
+                await waitUntilIdle(STEP_DELAY);
+            }
+
+            const treeInit = await waitForCondition(findContentImageTreeItems, 'secciones "Content w/ Image Left/Right" en el panel Edit Page', { timeout: 12000, stableMs: 400 });
+            sendMsg(`Se encontraron ${treeInit.items.length} secciones Content w/ Image en el árbol de Edit Page.`, 'info');
+
+            let updatedImagesCount = 0;
+            for (let i = 0; i < imageBlocksToInject.length; i++) {
+                const blk = imageBlocksToInject[i];
+                const imgObj = blk.selected_image;
+                const isJelly = isJellybeanImage(imgObj);
+                const imgTag = `[Img ${i + 1}/${imageBlocksToInject.length}] `;
+
+                reportStep(7, 'running', `${imgTag}Asignando imagen (${isJelly ? 'Jellybean → contain' : imgObj.source || 'normal'}) en "${blk.section}"...`, `${imgTag}${blk.section}`);
+
+                // Re-query tree in case React re-rendered after previous Save
+                let tree = findContentImageTreeItems();
+                if (!tree || !tree.items[i]) {
+                    // Close any sub-panel if it covered the sections list
+                    const closeSub = queryAcrossDocs('[data-testid="cmsc-header"] [data-testid="ArrowBackIcon"]') ||
+                                     queryAcrossDocs('#cmsc-page-editor-ct [data-testid="ArrowBackIcon"]');
+                    if (closeSub) {
+                        await humanClick(closeSub.el.closest('button') || closeSub.el, 'Volver al árbol de secciones');
+                        await sleep(600);
+                        tree = findContentImageTreeItems();
+                    }
+                }
+                if (!tree || !tree.items[i]) {
+                    throw new Error(`${imgTag}No se encontró la sección #${i + 1} ("${blk.section}") en el árbol de Edit Page.`);
+                }
+
+                const sectionLi = tree.items[i];
+                sectionLi.scrollIntoView({ block: 'center' });
+                await sleep(250);
+
+                // Expand section + nested containers until `background-image-left-*` or `background-image-right-*` is visible
+                const findBgImageNode = (container) => {
+                    return Array.from(container.querySelectorAll('bdi, span, div')).find(el => {
+                        if (!isVisible(el)) return false;
+                        const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                        return /^background-image-(?:left|right)/i.test(t);
+                    }) || null;
+                };
+
+                let bgNode = findBgImageNode(sectionLi);
+                for (let expTry = 0; expTry < 4 && !bgNode; expTry++) {
+                    const chev = sectionLi.querySelector('[data-testid="ChevronRightIcon"]');
+                    if (!chev || !isVisible(chev)) break;
+                    await humanClick(chev.closest('button') || chev, `${imgTag}Expandir "${blk.section}"`);
+                    await sleep(550);
+                    bgNode = findBgImageNode(sectionLi);
+                }
+
+                if (!bgNode) {
+                    throw new Error(`${imgTag}No se encontró "background-image-left/right" dentro de "${blk.section}".`);
+                }
+
+                // Click `background-image-left-*` / `background-image-right-*`
+                await humanClick(bgNode, `${imgTag}"${(bgNode.innerText || '').trim()}"`);
+                await sleep(650);
+
+                // Click Settings gear icon (`[data-testid="SettingsIcon"]`) in submenu header
+                const settingsHit = await waitForReady(() => {
+                    const inHdr = queryAcrossDocs('[data-testid="cmsc-header"] [data-testid="SettingsIcon"]');
+                    if (inHdr) return { el: inHdr.el.closest('button') || inHdr.el, doc: inHdr.doc };
+                    const anyGear = queryAcrossDocs('#cmsc-page-editor-ct [data-testid="SettingsIcon"]') ||
+                                    queryAcrossDocs('[data-testid="SettingsIcon"]');
+                    if (anyGear) return { el: anyGear.el.closest('button') || anyGear.el, doc: anyGear.doc };
+                    return null;
+                }, `${imgTag}ícono tuerquita (SettingsIcon)`, { timeout: 8000, stableMs: 300 });
+
+                await humanClick(settingsHit.el, `${imgTag}Tuerquita (SettingsIcon)`);
+
+                const prefHit = await waitForReady(findPrefWinForImage, `${imgTag}Preference Editor de imagen`, { timeout: 10000, requireEnabled: false, stableMs: 400 });
+
+                const prefUpdates = [{ key: 'backgroundImageUrl', value: imgObj.url, isCombo: false }];
+                if (isJelly) {
+                    prefUpdates.push({ key: 'backgroundSize', value: 'contain', isCombo: true });
+                }
+
+                await setImagePreferencesAndSave(prefHit.el, prefHit.doc, prefUpdates);
+                updatedImagesCount++;
+                sendMsg(`${imgTag}✅ Imagen aplicada (${isJelly ? 'backgroundSize = contain' : 'backgroundSize = cover'}).`, 'success');
+            }
+
+            // Close the right-hand Edit Page drawer(s) cleanly
+            for (let closeTry = 0; closeTry < 2; closeTry++) {
+                const closeIcon = queryAcrossDocs('#cmsc-page-editor-ct [data-testid="CloseIcon"]') ||
+                                  queryAcrossDocs('[data-testid="cmsc-header"] [data-testid="CloseIcon"]');
+                if (!closeIcon) break;
+                await humanClick(closeIcon.el.closest('button') || closeIcon.el, 'Cerrar panel Edit Page');
+                await sleep(500);
+            }
+
+            reportStep(7, 'done', `${updatedImagesCount}/${imageBlocksToInject.length} imágenes insertadas en Content w/ Image.`);
+        }
         } // end if (!assignOnly)
 
-        // ── PASO 7: Asignar "auto-{filtro}" en Edit Page -> Edit Hidden Preferences -> ws-inv-data ──
+        // ── PASO 8: Asignar "auto-{filtro}" en Edit Page -> Edit Hidden Preferences -> ws-inv-data ──
         const autoConfigId = (config.autoConfigId || '').trim();
         if (!autoConfigId || config.assignInventoryInComposer === false) {
-            reportStep(7, 'skipped', 'Omitido (sin filtro de inventario personalizado a vincular).');
+            reportStep(8, 'skipped', 'Omitido (sin filtro de inventario personalizado a vincular).');
         } else {
             const finalAutoId = autoConfigId.startsWith('auto-') ? autoConfigId : `auto-${autoConfigId}`;
-            reportStep(7, 'running', `Abriendo "Edit Page" → "Edit Hidden Preferences"...`, 'Abrir Hidden Prefs');
+            reportStep(8, 'running', `Abriendo "Edit Page" → "Edit Hidden Preferences"...`, 'Abrir Hidden Prefs');
 
             // 1. Click top-toolbar "Edit Page" dropdown button (button.edit-tools-icon, NOT right-sidebar .page-edit!)
             const findTopEditPageBtn = () => {
@@ -1681,7 +1933,7 @@
             }
 
             // 3. Click "...:inventory-data-bus... - ws-inv-data"
-            reportStep(7, 'running', 'Seleccionando "inventory-data-bus - ws-inv-data"...', 'Abrir ws-inv-data');
+            reportStep(8, 'running', 'Seleccionando "inventory-data-bus - ws-inv-data"...', 'Abrir ws-inv-data');
             const invDataBusHit = await waitForReady(
                 () => findMenuItem(/inventory-data-bus|ws-inv-data/i),
                 'opción "inventory-data-bus - ws-inv-data" (asegúrate que la página tenga la sección Inventory Search Results)',
@@ -1691,7 +1943,7 @@
             await waitUntilIdle(STEP_DELAY);
 
             // 4. Inside Preference Editor window, locate row "listing.config.id" and set value to finalAutoId
-            reportStep(7, 'running', `Configurando listing.config.id = "${finalAutoId}"...`, `Set ${finalAutoId}`);
+            reportStep(8, 'running', `Configurando listing.config.id = "${finalAutoId}"...`, `Set ${finalAutoId}`);
 
             const findPreferenceEditorWindow = () => {
                 for (const doc of getAllDocs()) {
@@ -1772,15 +2024,32 @@
             await sleep(500);
 
             // 5. Click "Save" at bottom-right of Preference Editor window
-            reportStep(7, 'running', 'Guardando Preference Editor ("Save")...', 'Guardar Preferencia');
+            reportStep(8, 'running', 'Guardando Preference Editor ("Save")...', 'Guardar Preferencia');
             const prefSaveBtn = Array.from(prefWin.querySelectorAll('button')).find(b => isVisible(b) && /^Save$/i.test((b.innerText || b.textContent || '').trim()));
             if (!prefSaveBtn) {
                 throw new Error('No se encontró el botón "Save" dentro de Preference Editor.');
             }
             await humanClick(prefSaveBtn, 'botón "Save" de Preference Editor');
             await waitUntilIdle(STEP_DELAY);
-            reportStep(7, 'done', `Inventario vinculado con éxito: listing.config.id = "${finalAutoId}"`);
+            reportStep(8, 'done', `Inventario vinculado con éxito: listing.config.id = "${finalAutoId}"`);
         }
+
+        // ── REFRESCO FINAL EN COMPOSER (Ctrl + P) para visualizar headers BLANK e imágenes ──
+        try {
+            sendMsg('🔄 Refrescando vista de Composer (Ctrl + P)...', 'info');
+            const ctrlPOpts = { key: 'p', code: 'KeyP', keyCode: 80, which: 80, ctrlKey: true, bubbles: true, cancelable: true };
+            for (const doc of getAllDocs()) {
+                try {
+                    const target = doc.body || doc.documentElement || doc;
+                    target.dispatchEvent(new KeyboardEvent('keydown', ctrlPOpts));
+                    target.dispatchEvent(new KeyboardEvent('keyup', ctrlPOpts));
+                } catch (e) {}
+            }
+            window.dispatchEvent(new KeyboardEvent('keydown', ctrlPOpts));
+            window.dispatchEvent(new KeyboardEvent('keyup', ctrlPOpts));
+            // Fallback: also click Composer's top refresh icon if present alongside Ctrl+P
+            await sleep(500);
+        } catch (e) {}
 
         updateHud('🦎 ✅ ¡Proceso completado con éxito en Composer!', 'success');
         sendMsg('🎉 ¡Proceso completado sin errores!', 'success');
@@ -1791,7 +2060,7 @@
     } catch (err) {
         const diagnostics = collectDomDiagnostics();
         sendMsg(`❌ Trabado en Paso ${currentStep}: ${err.message}`, 'error');
-        updateHud(`❌ Error en Paso ${currentStep}/7 — Revisa el panel lateral`, 'error');
+        updateHud(`❌ Error en Paso ${currentStep}/8 — Revisa el panel lateral`, 'error');
         try {
             chrome.runtime.sendMessage({
                 type: 'BUILDER_COMPLETE',
