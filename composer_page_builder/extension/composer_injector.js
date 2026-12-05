@@ -1823,17 +1823,74 @@
                 await humanClick(bgNode, `${imgTag}"${(bgNode.innerText || '').trim()}"`);
                 await sleep(650);
 
-                // Click Settings gear icon (`[data-testid="SettingsIcon"]`) in submenu header
-                const settingsHit = await waitForReady(() => {
-                    const inHdr = queryAcrossDocs('[data-testid="cmsc-header"] [data-testid="SettingsIcon"]');
-                    if (inHdr) return { el: inHdr.el.closest('button') || inHdr.el, doc: inHdr.doc };
-                    const anyGear = queryAcrossDocs('#cmsc-page-editor-ct [data-testid="SettingsIcon"]') ||
-                                    queryAcrossDocs('[data-testid="SettingsIcon"]');
-                    if (anyGear) return { el: anyGear.el.closest('button') || anyGear.el, doc: anyGear.doc };
-                    return null;
-                }, `${imgTag}ícono tuerquita (SettingsIcon)`, { timeout: 8000, stableMs: 300 });
+                // Click Settings gear icon (`⚙️`) right next to "Edit Preferences" in the floating submenu header
+                // Supports regular DOM, open Shadow DOM, AND geometric fallback (first non-Close <button> in "Edit Preferences" header bar!)
+                const findEditPrefsGearBtn = () => {
+                    const collectRoots = (doc) => {
+                        const roots = [doc];
+                        try {
+                            doc.querySelectorAll('*').forEach(node => {
+                                if (node.shadowRoot) roots.push(node.shadowRoot);
+                            });
+                        } catch (e) {}
+                        return roots;
+                    };
 
-                await humanClick(settingsHit.el, `${imgTag}Tuerquita (SettingsIcon)`);
+                    for (const doc of getAllDocs()) {
+                        for (const root of collectRoots(doc)) {
+                            // Priority 1: Direct SettingsIcon (anywhere visible, preferring inside cmsc-header)
+                            const gearIcons = Array.from(root.querySelectorAll('[data-testid="SettingsIcon"], [aria-label*="Preference" i], [title*="Preference" i], [aria-label*="Advanced" i]'))
+                                .filter(el => isVisible(el));
+                            if (gearIcons.length > 0) {
+                                const inHdr = gearIcons.find(el => el.closest('[data-testid="cmsc-header"]')) || gearIcons[0];
+                                return { el: inHdr.closest('button, [role="button"]') || inHdr, doc };
+                            }
+
+                            // Priority 2: Find the visible "Edit Preferences" title bar and pick its Gear button (the non-Close button next to "Edit Preferences")
+                            const epTitle = Array.from(root.querySelectorAll('h1, h2, h3, h4, h5, h6, span, p, div')).find(el => {
+                                if (!isVisible(el) || el.children.length > 2) return false;
+                                const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                                return /^Edit Preferences$/i.test(t);
+                            });
+                            if (epTitle) {
+                                let hdr = epTitle.parentElement;
+                                for (let d = 0; d < 4 && hdr; d++) {
+                                    const btns = Array.from(hdr.querySelectorAll('button, [role="button"]')).filter(b => {
+                                        if (!isVisible(b)) return false;
+                                        const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+                                        if (aria.includes('close') || b.querySelector('[data-testid="CloseIcon"]')) return false;
+                                        // Must be on the same horizontal row as "Edit Preferences"
+                                        const br = b.getBoundingClientRect();
+                                        const tr = epTitle.getBoundingClientRect();
+                                        return Math.abs((br.top + br.height / 2) - (tr.top + tr.height / 2)) <= 24;
+                                    });
+                                    if (btns.length > 0) {
+                                        // Pick the button closest to the right edge of "Edit Preferences" text
+                                        const tr = epTitle.getBoundingClientRect();
+                                        btns.sort((a, b) => Math.abs(a.getBoundingClientRect().left - tr.right) - Math.abs(b.getBoundingClientRect().left - tr.right));
+                                        return { el: btns[0], doc };
+                                    }
+                                    hdr = hdr.parentElement;
+                                }
+                            }
+                        }
+                    }
+                    return null;
+                };
+
+                // Wait directly for the Gear button (do not let unrelated background spinners block it!)
+                const gearDeadline = Date.now() + 9000;
+                let settingsHit = null;
+                while (Date.now() < gearDeadline && !settingsHit) {
+                    settingsHit = findEditPrefsGearBtn();
+                    if (settingsHit) break;
+                    await sleep(250);
+                }
+                if (!settingsHit) {
+                    throw new Error(`${imgTag}No se encontró la tuerquita (⚙️) junto a "Edit Preferences".`);
+                }
+
+                await humanClick(settingsHit.el, `${imgTag}Tuerquita (Edit Preferences ⚙️)`);
 
                 const prefHit = await waitForReady(findPrefWinForImage, `${imgTag}Preference Editor de imagen`, { timeout: 10000, requireEnabled: false, stableMs: 400 });
 
