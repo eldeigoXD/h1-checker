@@ -250,6 +250,35 @@
     .error-banner.visible { display: block; }
     .error-banner strong { color: #f87171; display: block; margin-bottom: 0.25rem; }
 
+    /* Success Summary Banner */
+    .success-banner {
+      display: none;
+      margin-top: 0.65rem;
+      padding: 0.7rem;
+      border-radius: 7px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.65);
+      font-size: 0.78rem;
+      color: #d1fae5;
+    }
+    .success-banner.visible { display: block; }
+    .success-banner strong { color: #34d399; font-size: 0.86rem; display: block; margin-bottom: 0.25rem; }
+    .timer-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 0.12rem 0.48rem;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.18);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      color: #93c5fd;
+    }
+    .timer-pill.done {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: rgba(16, 185, 129, 0.6);
+      color: #6ee7b7;
+    }
+
     /* Console */
     .log-box {
       background: #050811;
@@ -318,7 +347,7 @@
 <body>
   <header>
     <div class="header-title">
-      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.6.2</span>
+      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.6.3</span>
     </div>
     <div id="site-id-badge" class="site-badge">Detectando...</div>
   </header>
@@ -499,7 +528,10 @@
   <div class="card" id="stepper-card">
     <div class="card-title">
       <span>3. Progreso en Vivo</span>
-      <span id="progress-counter" style="color: #93c5fd; font-weight: 700;">0 / 8</span>
+      <div style="display:flex; align-items:center; gap:0.45rem;">
+        <span id="live-timer-badge" class="timer-pill">⏱️ 00:00</span>
+        <span id="progress-counter" style="color: #93c5fd; font-weight: 700;">0 / 8</span>
+      </div>
     </div>
 
     <div class="progress-track">
@@ -588,6 +620,14 @@
         </div>
       </li>
     </ul>
+
+    <div id="success-banner" class="success-banner">
+      <strong id="success-banner-title">✅ ¡Caso creado con éxito!</strong>
+      <div id="success-banner-msg" style="line-height:1.45;"></div>
+      <div style="margin-top: 0.5rem;">
+        <button id="btn-copy-summary" class="btn btn-secondary" style="background: #047857;">📋 Copiar Resumen</button>
+      </div>
+    </div>
 
     <div id="error-banner" class="error-banner">
       <strong id="error-banner-title">⚠️ Se trabó en un paso</strong>

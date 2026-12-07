@@ -11,6 +11,8 @@ const stepStates = {};
 let activeCustomLayout = null;
 let activeSeoBlocks = null;
 let activePlanSeoRaw = '';
+let activeCaseId = '';
+let lastSuccessSummary = '';
 let extraInvFilters = { trim: '', year: '', max_price: '' };
 
 const LAYOUT_PRESETS = {
@@ -242,15 +244,29 @@ function setStatus(text, state = 'ready') {
     if (state === 'error') dotEl.classList.add('error');
 }
 
+function formatElapsed(ms) {
+    const totalSec = Math.max(0, ms / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = Math.floor(totalSec % 60);
+    const mmss = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    return { mmss, exact: `${totalSec.toFixed(1)}s`, full: `${mmss} (${totalSec.toFixed(1)}s)` };
+}
+
 function startTimer() {
     stopTimer();
     runStartTime = Date.now();
     const elapsedEl = document.getElementById('elapsed-time');
-    elapsedEl.textContent = '0.0s';
+    const badgeEl = document.getElementById('live-timer-badge');
+    if (elapsedEl) elapsedEl.textContent = '00:00';
+    if (badgeEl) {
+        badgeEl.textContent = '⏱️ 00:00';
+        badgeEl.classList.remove('done');
+    }
     timerInterval = setInterval(() => {
-        const secs = ((Date.now() - runStartTime) / 1000).toFixed(1);
-        elapsedEl.textContent = `${secs}s`;
-    }, 200);
+        const fmt = formatElapsed(Date.now() - runStartTime);
+        if (elapsedEl) elapsedEl.textContent = fmt.mmss;
+        if (badgeEl) badgeEl.textContent = `⏱️ ${fmt.mmss}`;
+    }, 250);
 }
 
 function stopTimer() {
@@ -258,6 +274,15 @@ function stopTimer() {
         clearInterval(timerInterval);
         timerInterval = null;
     }
+    if (runStartTime) {
+        const fmt = formatElapsed(Date.now() - runStartTime);
+        const elapsedEl = document.getElementById('elapsed-time');
+        const badgeEl = document.getElementById('live-timer-badge');
+        if (elapsedEl) elapsedEl.textContent = fmt.mmss;
+        if (badgeEl) badgeEl.textContent = `⏱️ ${fmt.mmss}`;
+        return fmt;
+    }
+    return { mmss: '00:00', exact: '0.0s', full: '00:00 (0.0s)' };
 }
 
 // Stepper UI helpers
@@ -289,6 +314,40 @@ function resetStepper() {
     fill.classList.remove('has-error');
     document.getElementById('progress-counter').textContent = `0 / ${TOTAL_STEPS}`;
     document.getElementById('error-banner').classList.remove('visible');
+    const sBanner = document.getElementById('success-banner');
+    if (sBanner) sBanner.classList.remove('visible');
+    const tBadge = document.getElementById('live-timer-badge');
+    if (tBadge) {
+        tBadge.textContent = '⏱️ 00:00';
+        tBadge.classList.remove('done');
+    }
+}
+
+function showSuccessBanner(elapsedFmt) {
+    const banner = document.getElementById('success-banner');
+    const titleEl = document.getElementById('success-banner-title');
+    const msgEl = document.getElementById('success-banner-msg');
+    const tBadge = document.getElementById('live-timer-badge');
+    if (tBadge) tBadge.classList.add('done');
+
+    const pageTitle = document.getElementById('input-page-title')?.value.trim() || 'Página';
+    const pagePath = document.getElementById('input-page-path')?.value.trim() || '';
+    const siteId = getEffectiveSiteId() || 'composer';
+    const casePrefix = activeCaseId ? `Caso ${activeCaseId}` : 'Caso';
+
+    if (titleEl) titleEl.textContent = `✅ ¡${casePrefix} creado con éxito! — ⏱️ ${elapsedFmt.mmss}`;
+    if (msgEl) {
+        msgEl.innerHTML =
+            `<div><strong>Página:</strong> ${pageTitle.replace(/</g, '&lt;')}</div>` +
+            `<div><strong>Ruta:</strong> <code>${pagePath.replace(/</g, '&lt;')}</code> (${siteId})</div>` +
+            `<div><strong>Tiempo total:</strong> <strong>${elapsedFmt.full}</strong></div>`;
+    }
+    lastSuccessSummary = `✅ ${casePrefix} creado con éxito | Sitio: ${siteId} | Path: ${pagePath} | Tiempo: ${elapsedFmt.full}`;
+    if (banner) {
+        banner.classList.add('visible');
+        banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    addLog(`🏁 ${lastSuccessSummary}`, 'success');
 }
 
 function updateStepUI(stepNum, status, detail = '') {
@@ -456,6 +515,11 @@ function applyBuildPlan(plan) {
     if (typeof page.add_html_sitemap === 'boolean') document.getElementById('cb-html-sitemap').checked = page.add_html_sitemap;
     if (typeof page.add_xml_sitemap === 'boolean') document.getElementById('cb-xml-sitemap').checked = page.add_xml_sitemap;
 
+    if (plan.case_id) {
+        activeCaseId = String(plan.case_id).trim();
+    } else {
+        activeCaseId = '';
+    }
     if (plan.site_id) {
         const sInp = document.getElementById('input-site-id');
         if (sInp) sInp.value = plan.site_id.toLowerCase();
@@ -940,6 +1004,8 @@ async function buildPage() {
         // Phase B: Build Page + Layout + Optional Breadcrumbs + Multi-Block SEO HTML + Images + Step 8 Inventory in Composer
         const buildConfig = {
             mode: 'full',
+            caseId: activeCaseId || '',
+            runStartTime: runStartTime || Date.now(),
             title,
             path: path.startsWith('/') ? path : '/' + path,
             seoContent,
@@ -987,11 +1053,12 @@ chrome.runtime.onMessage.addListener((msg) => {
             setStatus(`Paso ${msg.step}/${TOTAL_STEPS}: ${msg.shortLabel || 'Ejecutando...'}`, 'busy');
         }
     } else if (msg.type === 'BUILDER_COMPLETE') {
-        stopTimer();
+        const elapsedFmt = stopTimer();
         const buildBtn = document.getElementById('btn-build-page');
         buildBtn.disabled = false;
         if (msg.success) {
-            setStatus('¡Página creada con éxito!', 'active');
+            showSuccessBanner(elapsedFmt);
+            setStatus(`¡Caso creado con éxito! (${elapsedFmt.mmss})`, 'active');
         } else {
             if (msg.step) {
                 updateStepUI(msg.step, 'error', msg.error || 'Error en este paso');
@@ -1088,6 +1155,17 @@ document.getElementById('btn-copy-debug').addEventListener('click', async () => 
     btn.textContent = '✅ ¡Copiado! Pégalo en el chat';
     setTimeout(() => { btn.textContent = orig; }, 2500);
 });
+
+const copySumBtn = document.getElementById('btn-copy-summary');
+if (copySumBtn) {
+    copySumBtn.addEventListener('click', async () => {
+        if (!lastSuccessSummary) return;
+        await navigator.clipboard.writeText(lastSuccessSummary);
+        const orig = copySumBtn.textContent;
+        copySumBtn.textContent = '✅ ¡Resumen copiado!';
+        setTimeout(() => { copySumBtn.textContent = orig; }, 2200);
+    });
+}
 
 // Init
 try {

@@ -8,9 +8,30 @@
     const STEP_DELAY = Number(config.stepDelayMs) || 1500;
     let currentStep = 0;
 
-    // Floating visual HUD inside Composer so user sees progress directly on the page
+    const runStartMs = Number(config.runStartTime) || Date.now();
+    let hudTimerInterval = null;
+    let lastHudText = '';
+    let lastHudMode = 'busy';
+
+    const formatHudClock = () => {
+        const totalSec = Math.max(0, Math.floor((Date.now() - runStartMs) / 1000));
+        const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+        const ss = String(totalSec % 60).padStart(2, '0');
+        return `${mm}:${ss}`;
+    };
+
+    const stopHudTimer = () => {
+        if (hudTimerInterval) {
+            clearInterval(hudTimerInterval);
+            hudTimerInterval = null;
+        }
+    };
+
+    // Floating visual HUD inside Composer so user sees progress & live timer directly on the page
     const updateHud = (text, mode = 'busy') => {
         try {
+            lastHudText = text;
+            lastHudMode = mode;
             let hud = document.getElementById('ddc-builder-hud');
             if (!hud) {
                 hud = document.createElement('div');
@@ -28,7 +49,7 @@
                     color: '#fff',
                     boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
                     border: '1px solid rgba(255,255,255,0.2)',
-                    maxWidth: '380px',
+                    maxWidth: '420px',
                     transition: 'all 0.2s ease',
                     pointerEvents: 'none'
                 });
@@ -40,9 +61,19 @@
                 error: 'rgba(153, 27, 27, 0.95)'
             };
             hud.style.background = colors[mode] || colors.busy;
-            hud.textContent = text;
+            hud.textContent = `${text}  ·  ⏱️ ${formatHudClock()}`;
+            if (mode === 'busy' && !hudTimerInterval) {
+                hudTimerInterval = setInterval(() => {
+                    const h = document.getElementById('ddc-builder-hud');
+                    if (h && lastHudMode === 'busy') {
+                        h.textContent = `${lastHudText}  ·  ⏱️ ${formatHudClock()}`;
+                    }
+                }, 1000);
+            } else if (mode !== 'busy') {
+                stopHudTimer();
+            }
             if (mode === 'success') {
-                setTimeout(() => { if (hud && hud.parentNode) hud.remove(); }, 6000);
+                setTimeout(() => { if (hud && hud.parentNode) hud.remove(); }, 10000);
             }
         } catch (e) {}
     };
@@ -2307,8 +2338,10 @@
             await sleep(500);
         } catch (e) {}
 
-        updateHud('🦎 ✅ ¡Proceso completado con éxito en Composer!', 'success');
-        sendMsg('🎉 ¡Proceso completado sin errores!', 'success');
+        const totalClock = formatHudClock();
+        const caseLbl = config.caseId ? `Caso ${config.caseId}` : 'Caso';
+        updateHud(`🦎 ✅ ¡${caseLbl} creado con éxito!`, 'success');
+        sendMsg(`🎉 ¡${caseLbl} creado con éxito en ${totalClock}!`, 'success');
         try {
             chrome.runtime.sendMessage({ type: 'BUILDER_COMPLETE', success: true });
         } catch (e) {}
