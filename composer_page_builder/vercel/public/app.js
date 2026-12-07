@@ -153,6 +153,22 @@ function renderPlan(plan) {
     });
   }
 
+  // Optional Breadcrumbs preview & editable HTML
+  const bc = plan.breadcrumbs || {};
+  const bcCard = $('breadcrumbs-card');
+  if (bcCard) {
+    if (bc.enabled && bc.html) {
+      bcCard.classList.remove('hidden');
+      if ($('cb-add-breadcrumbs')) $('cb-add-breadcrumbs').checked = true;
+      if ($('in-bc-levels') && bc.levels) $('in-bc-levels').value = String(bc.levels);
+      if ($('crit-bc-preview')) $('crit-bc-preview').textContent = (bc.items || []).map(i => i.name).join(' > ');
+      if ($('crit-breadcrumb-html')) $('crit-breadcrumb-html').value = bc.html;
+    } else {
+      bcCard.classList.add('hidden');
+      if ($('crit-breadcrumb-html')) $('crit-breadcrumb-html').value = '';
+    }
+  }
+
   // Per-Block SEO & 3-Tag Image Matcher Panel
   renderSeoBlocks(plan.seo_blocks || []);
 
@@ -357,6 +373,8 @@ async function processInfo() {
       seo_content: $('in-seo').value.trim(),
       add_html_sitemap: $('cb-html-sm').checked,
       add_xml_sitemap: $('cb-xml-sm').checked,
+      add_breadcrumbs: $('cb-add-breadcrumbs') ? $('cb-add-breadcrumbs').checked : false,
+      breadcrumb_levels: $('in-bc-levels') ? Number($('in-bc-levels').value || 2) : 2,
       queue_for_pc: $('cb-queue-pc').checked
     };
 
@@ -392,6 +410,12 @@ async function sendToVdi() {
   currentPlan.page.seo_content = $('in-seo').value.trim();
   currentPlan.page.add_html_sitemap = $('cb-html-sm').checked;
   currentPlan.page.add_xml_sitemap = $('cb-xml-sm').checked;
+  if (currentPlan.breadcrumbs && $('crit-breadcrumb-html')) {
+    const editedBc = $('crit-breadcrumb-html').value.trim();
+    if (currentPlan.breadcrumbs.enabled && editedBc) {
+      currentPlan.breadcrumbs.html = editedBc;
+    }
+  }
   currentPlan.selected_images = Array.from(selectedImageUrls);
   if (currentPlan.inventory_config && $('crit-inv-config-name')) {
     const editedCfg = $('crit-inv-config-name').value.trim().toLowerCase().replace(/^auto-/, '');
@@ -482,6 +506,22 @@ if ($('preset-f350-images')) {
 if ($('in-layout')) {
   $('in-layout').addEventListener('change', () => {
     if ($('in-title').value.trim() || $('in-path').value.trim()) {
+      processInfo();
+    }
+  });
+}
+
+if ($('cb-add-breadcrumbs')) {
+  $('cb-add-breadcrumbs').addEventListener('change', () => {
+    if ($('in-title').value.trim() || $('in-path').value.trim()) {
+      processInfo();
+    }
+  });
+}
+
+if ($('in-bc-levels')) {
+  $('in-bc-levels').addEventListener('change', () => {
+    if ($('cb-add-breadcrumbs')?.checked && ($('in-title').value.trim() || $('in-path').value.trim())) {
       processInfo();
     }
   });

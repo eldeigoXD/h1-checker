@@ -402,6 +402,18 @@ function applyBuildPlan(plan) {
         activePlanSeoRaw = '';
     }
 
+    // Optional Breadcrumbs from Vercel plan (OFF unless plan.breadcrumbs.enabled === true)
+    const bcCb = document.getElementById('cb-add-breadcrumbs');
+    const bcWrap = document.getElementById('breadcrumb-html-wrap');
+    const bcTxt = document.getElementById('input-breadcrumb-html');
+    if (bcCb && bcWrap && bcTxt) {
+        const bc = plan.breadcrumbs || {};
+        const enabled = Boolean(bc.enabled && bc.html);
+        bcCb.checked = enabled;
+        bcWrap.style.display = enabled ? 'block' : 'none';
+        bcTxt.value = enabled ? bc.html : '';
+    }
+
     const c = plan.criteria;
     const card = document.getElementById('criteria-card');
     if (c && card) {
@@ -753,12 +765,26 @@ async function buildPage() {
     );
 
     if (canReuseVercelBlocks) {
-        finalSections = activeCustomLayout.sections || [];
+        finalSections = [...(activeCustomLayout.sections || [])];
         finalSeoBlocks = activeSeoBlocks;
     } else {
         const computed = buildLocalDynamicSeoPlan(seoContent, layoutKey);
-        finalSections = computed.sections;
+        finalSections = [...computed.sections];
         finalSeoBlocks = computed.seoBlocks;
+    }
+
+    // Optional Breadcrumbs (Raw HTML Content right BEFORE Inventory Search Results)
+    const addBreadcrumbs = Boolean(document.getElementById('cb-add-breadcrumbs')?.checked);
+    const breadcrumbHtml = addBreadcrumbs ? (document.getElementById('input-breadcrumb-html')?.value || '').trim() : '';
+    if (addBreadcrumbs && breadcrumbHtml) {
+        if (!finalSections.some(s => /^Raw HTML Content$/i.test(s))) {
+            const invIdx = finalSections.findIndex(s => /inventory/i.test(s));
+            if (invIdx >= 0) finalSections.splice(invIdx, 0, 'Raw HTML Content');
+            else finalSections.unshift('Raw HTML Content');
+        }
+    } else {
+        // Ensure Raw HTML Content is NOT inserted if user unchecked Breadcrumbs!
+        finalSections = finalSections.filter(s => !/^Raw HTML Content$/i.test(s));
     }
 
     const autoCreateInv = document.getElementById('cb-auto-create-inv')?.checked;
@@ -803,13 +829,14 @@ async function buildPage() {
             await runInventoryConfigInCox(composerTab.id);
         }
 
-        // Phase B: Build Page + Layout + Multi-Block SEO HTML + Step 7 (listing.config.id = auto-...) in Composer
+        // Phase B: Build Page + Layout + Optional Breadcrumbs + Multi-Block SEO HTML + Images + Step 8 Inventory in Composer
         const buildConfig = {
             mode: 'full',
             title,
             path: path.startsWith('/') ? path : '/' + path,
             seoContent,
             seoBlocks: finalSeoBlocks,
+            breadcrumbHtml,
             addHtmlSitemap,
             addXmlSitemap,
             stepDelayMs,
@@ -873,6 +900,13 @@ document.getElementById('btn-open-inv-mgr').addEventListener('click', () => open
 document.getElementById('btn-open-media').addEventListener('click', () => openCoxTool('media'));
 document.getElementById('input-inv-config-name').addEventListener('input', syncAutoIdPreview);
 document.getElementById('select-inv-source').addEventListener('change', syncAutoIdPreview);
+const cbBreadcrumbsEl = document.getElementById('cb-add-breadcrumbs');
+if (cbBreadcrumbsEl) {
+    cbBreadcrumbsEl.addEventListener('change', () => {
+        const wrap = document.getElementById('breadcrumb-html-wrap');
+        if (wrap) wrap.style.display = cbBreadcrumbsEl.checked ? 'block' : 'none';
+    });
+}
 
 document.getElementById('btn-only-create-inv').addEventListener('click', async () => {
     const btn = document.getElementById('btn-only-create-inv');

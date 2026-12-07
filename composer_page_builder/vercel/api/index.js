@@ -556,6 +556,108 @@ function matchImageForSeoBlock(blockTags, criteria = {}, usedUrls = new Set()) {
   };
 }
 
+function escapeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildBreadcrumbItems({ condition, make, model, trim, fuelTypes = [], bodyStyle, title, levels = 2 }) {
+  const condLow = (condition || '').toLowerCase();
+  const invHref = condLow === 'used'
+    ? '/used-inventory/index.htm'
+    : condLow === 'certified'
+      ? '/certified-inventory/index.htm'
+      : '/new-inventory/index.htm';
+  const invLabel = condLow === 'used'
+    ? 'Used Inventory'
+    : condLow === 'certified'
+      ? 'Certified Inventory'
+      : 'New Inventory';
+
+  // Build crisp last-item label (e.g. "F-350", "Ford Escape Hybrid & Plug-in Hybrid", "Toyota Hybrids", or "New Inventory")
+  let leafLabel = '';
+  if (model) {
+    const fMatch = model.match(/^(F-\d{3})(?:\s*Super\s*Duty|SD)$/i);
+    const shortModel = fMatch ? fMatch[1].toUpperCase() : model;
+    if (fuelTypes.length > 0 && !shortModel.toLowerCase().includes(fuelTypes[0].toLowerCase())) {
+      leafLabel = `${make ? make + ' ' : ''}${shortModel} ${fuelTypes.join(' & ')}`.trim();
+    } else {
+      leafLabel = shortModel;
+    }
+  } else if (make || fuelTypes.length || bodyStyle) {
+    const parts = [];
+    if (make) parts.push(make);
+    if (fuelTypes.length) parts.push(fuelTypes.join(' & '));
+    else if (bodyStyle) parts.push(bodyStyle);
+    leafLabel = parts.join(' ').trim();
+  } else {
+    leafLabel = title || invLabel;
+  }
+
+  // If the page itself is the top-level New/Used/Certified Inventory page (no make/model/fuel/body), use Home > New Inventory
+  const isTopInventoryPage = !make && !model && !fuelTypes.length && !bodyStyle && /^(new|used|certified)\s+inventory$/i.test(leafLabel.trim());
+  if (isTopInventoryPage) {
+    return [
+      { name: 'Home', href: '/index.htm' },
+      { name: invLabel, href: '#' }
+    ];
+  }
+
+  if (Number(levels) >= 3) {
+    return [
+      { name: 'Home', href: '/index.htm' },
+      { name: invLabel, href: invHref },
+      { name: leafLabel, href: '#' }
+    ];
+  }
+
+  return [
+    { name: invLabel, href: invHref },
+    { name: leafLabel, href: '#' }
+  ];
+}
+
+function generateBreadcrumbHtml(items = []) {
+  if (!Array.isArray(items) || !items.length) return '';
+  const parts = [];
+  items.forEach((it, idx) => {
+    const pos = idx + 1;
+    const isLast = idx === items.length - 1;
+    const href = isLast ? '#' : (it.href || '/index.htm');
+    const safeName = escapeHtmlEntities(it.name || '');
+    parts.push(
+`  <li
+    itemprop="itemListElement"
+    itemscope=""
+    itemtype="https://schema.org/ListItem"
+    style="display:inline;">
+    <a itemprop="item" href="${href}">
+      <span itemprop="name">${safeName}</span>
+    </a><meta itemprop="position" content="${pos}"></li>`
+    );
+    if (!isLast) {
+      parts.push(
+`  <li style="display:inline;">
+    <span>
+      &gt;
+    </span>
+  </li>`
+      );
+    }
+  });
+
+  return `<ul
+  itemscope=""
+  itemtype="https://schema.org/BreadcrumbList"
+  style="list-style-type:none;padding-left:0px;">
+${parts.join('\n')}
+  <li style="display:inline;"></li>
+</ul>`;
+}
+
 function buildSeoBlocksAndSections(seoHtml, layoutId, criteria = {}) {
   const cleanHtml = String(seoHtml || '').trim();
   if (!cleanHtml) {
@@ -988,9 +1090,40 @@ function analyzePageRequest(input = {}) {
   const layout = {
     ...LAYOUT_PRESETS[layoutId],
     sections: Array.isArray(input.layout_sections) && input.layout_sections.length
-      ? input.layout_sections
-      : (dynamicSections || [...LAYOUT_PRESETS[layoutId].sections])
+      ? [...input.layout_sections]
+      : (dynamicSections ? [...dynamicSections] : [...LAYOUT_PRESETS[layoutId].sections])
   };
+
+  // Optional Breadcrumbs (ONLY when explicitly requested via checkbox or instructions!)
+  const wantsBreadcrumbsByText = /\b(?:add|include|with|con|añadir|agregar)\s+breadcrumbs?\b|\bbreadcrumbs?\b/i.test(instructions);
+  const breadcrumbsEnabled = input.add_breadcrumbs === true || (input.add_breadcrumbs !== false && wantsBreadcrumbsByText);
+  const wantsThreeLevels = Number(input.breadcrumb_levels) === 3 || /\b(?:3|tres|three)[\s-]*(?:niveles?|levels?)\b/i.test(instructions);
+  const breadcrumbLevels = wantsThreeLevels ? 3 : 2;
+  const breadcrumbItems = buildBreadcrumbItems({
+    condition,
+    make,
+    model,
+    trim,
+    fuelTypes,
+    bodyStyle,
+    title: title || folderTitle,
+    levels: breadcrumbLevels
+  });
+  const customBreadcrumbHtml = String(input.breadcrumb_html || '').trim();
+  const breadcrumbHtml = breadcrumbsEnabled
+    ? (customBreadcrumbHtml || generateBreadcrumbHtml(breadcrumbItems))
+    : '';
+
+  if (breadcrumbsEnabled) {
+    // Insert "Raw HTML Content" right BEFORE "Inventory Search Results" (or at index 0 if no inventory section)
+    const alreadyHasRaw = layout.sections.some(s => /^Raw HTML Content$/i.test(s));
+    if (!alreadyHasRaw) {
+      const invIdx = layout.sections.findIndex(s => /inventory/i.test(s));
+      if (invIdx >= 0) layout.sections.splice(invIdx, 0, 'Raw HTML Content');
+      else layout.sections.unshift('Raw HTML Content');
+    }
+    reasoning.push(`Breadcrumbs activados (${breadcrumbItems.map(i => i.name).join(' > ')}): se insertará "Raw HTML Content" antes de Inventory.`);
+  }
 
   if (layoutId === 'srp_standard_with_images' && seoBlocks.length > 0) {
     const bodyBlocks = seoBlocks.filter(b => b.role === 'body');
@@ -1012,15 +1145,16 @@ function analyzePageRequest(input = {}) {
     { step: 4, action: 'create_page', label: 'Crear página en Composer y cargar canvas' },
     { step: 5, action: 'apply_layout', label: `Aplicar Layout "${layout.name}" (${layout.sections.length} sections): ${layout.sections.map((s, i) => `${i + 1}) ${s}`).join(' → ')}` }
   ];
-  if (seoContent) {
+  if (seoContent || breadcrumbsEnabled) {
+    const bcPrefix = breadcrumbsEnabled ? 'Insertar Breadcrumbs Schema.org en "Raw HTML Content" + ' : '';
     if (seoBlocks.length > 1) {
       executionSteps.push({
         step: 6,
         action: 'inject_html_blocks',
-        label: `Inyectar ${seoBlocks.length} fragmentos de SEO HTML en orden (Intro en 1er Content Centered → ${seoBlocks.filter(b => b.role === 'body').length} Content w/ Image Left/Right → Cierre en último Content Centered) y guardar cada uno`
+        label: `${bcPrefix}Inyectar ${seoBlocks.length} fragmentos de SEO HTML en orden (Intro → ${seoBlocks.filter(b => b.role === 'body').length} Content w/ Image Left/Right + widgetHeading BLANK → Cierre)`
       });
     } else {
-      executionSteps.push({ step: 6, action: 'inject_html', label: 'Abrir ícono HTML de "Content Centered", inyectar bloque SEO completo y guardar (Save)' });
+      executionSteps.push({ step: 6, action: 'inject_html', label: `${bcPrefix}Abrir ícono HTML de "Content Centered", inyectar bloque SEO completo y guardar (Save)` });
     }
   }
   const imgBlocksCount = seoBlocks.filter(b => b.needs_image && b.selected_image && b.selected_image.url).length;
@@ -1055,6 +1189,12 @@ function analyzePageRequest(input = {}) {
     status: 'processed',
     layout,
     seo_blocks: seoBlocks,
+    breadcrumbs: {
+      enabled: breadcrumbsEnabled,
+      levels: breadcrumbLevels,
+      items: breadcrumbItems,
+      html: breadcrumbHtml
+    },
     inventory_config: inventoryConfig,
     page: {
       title: title || folderTitle,

@@ -861,7 +861,7 @@
             const firstTwo = clean.split(/\s+/).slice(0, 2).join(' ');
             if (firstTwo && !queries.includes(firstTwo)) queries.push(firstTwo);
             // Sections that have similarly-named neighbors MUST only match exactRx so we never pick "Vehicle Lead Form" or "Content Centered Over Background"
-            const disallowLoose = /^(?:content\s*centered|lead\s*form|content\s*(?:w\/|with)\s*image\s*(?:left|right))$/i.test(clean);
+            const disallowLoose = /^(?:content\s*centered|lead\s*form|raw\s*html\s*content|content\s*(?:w\/|with)\s*image\s*(?:left|right))$/i.test(clean);
             return { exactRx, looseRx, queries, disallowLoose };
         };
 
@@ -978,13 +978,14 @@
             reportStep(5, 'done', `Layout "${layoutName}" aplicado (${addedNames.length}/${layoutSections.length}): ${addedNames.join(' → ')}`);
         }
 
-        // ── PASO 6: Inyectar SEO Content HTML (1 bloque o múltiples bloques en orden top-to-bottom) y Guardar ──
+        // ── PASO 6: Inyectar Breadcrumbs (si se pidió en Raw HTML Content) + SEO Content HTML y Guardar ──
+        const breadcrumbHtmlToInject = String(config.breadcrumbHtml || '').trim();
         const seoBlocksToInject = (Array.isArray(config.seoBlocks) && config.seoBlocks.length > 0)
             ? config.seoBlocks.filter(b => b && String(b.html || '').trim().length > 0)
             : (config.seoContent ? [{ index: 0, role: 'full', section: 'Content Centered', heading: 'SEO Completo', html: config.seoContent }] : []);
 
-        if (!seoBlocksToInject.length) {
-            reportStep(6, 'skipped', 'Omitido (no se ingresó SEO Content).');
+        if (!seoBlocksToInject.length && !breadcrumbHtmlToInject) {
+            reportStep(6, 'skipped', 'Omitido (no se ingresó SEO Content ni Breadcrumbs).');
         } else {
             const isInHeaderOrFooter = (el) => {
                 if (!el) return false;
@@ -1427,6 +1428,91 @@
                 }
                 return false;
             };
+
+            // ── Paso 6.0 (Opcional): Inyectar Breadcrumbs Schema.org en el widget "Raw HTML Content" (content-raw) ──
+            if (breadcrumbHtmlToInject) {
+                reportStep(6, 'running', '[Breadcrumbs] Ubicando widget "Raw HTML Content" antes del inventario...', 'Breadcrumbs HTML');
+
+                const findRawHtmlWidget = () => {
+                    for (const doc of getAllDocs()) {
+                        const rawWidgets = Array.from(
+                            doc.querySelectorAll('[data-widget-name="content-raw"], [data-widget-name*="content-raw" i], .content-raw')
+                        ).filter(el => isVisible(el) && !isInHeaderOrFooter(el));
+                        if (rawWidgets.length > 0) {
+                            const w = rawWidgets[0];
+                            const leaf = Array.from(w.querySelectorAll('p, span, div')).reverse().find(ch => isVisible(ch) && /Click to Edit|Raw HTML/i.test(ch.innerText || '')) || w;
+                            return { el: w, leafEl: leaf, doc, matchedBy: 'content-raw' };
+                        }
+                    }
+                    return null;
+                };
+
+                const rawHit = await waitForReady(findRawHtmlWidget, 'widget "Raw HTML Content" (content-raw)', { timeout: 12000, requireEnabled: false, stableMs: 400 });
+                highlightEl(rawHit.el, '#f59e0b');
+                sendMsg('[Breadcrumbs] Widget "Raw HTML Content" ubicado. Haciendo clic para abrir editor...', 'info');
+                await humanClick(rawHit.leafEl || rawHit.el, 'Widget "Raw HTML Content"');
+                await sleep(1000);
+
+                // If clicking directly didn't open the modal yet, hover and click its HTML/Edit icon
+                if (!isAnyEditorOpen()) {
+                    await hoverWidgetForToolbar(rawHit);
+                    const rawHtmlIcon = findWidgetHtmlIcon(rawHit.el);
+                    if (rawHtmlIcon) {
+                        await humanClick(rawHtmlIcon.el, '[Breadcrumbs] Ícono HTML de Raw HTML Content');
+                        await waitUntilIdle(STEP_DELAY);
+                    }
+                }
+
+                const rawEditor = await waitForCondition(() => {
+                    const cm = findCodeMirror();
+                    if (cm) return { mode: 'codemirror', ...cm };
+                    const ta = findRawHtmlTextarea();
+                    if (ta) return { mode: 'textarea', ...ta };
+                    const rich = findRichEditor();
+                    if (rich) return { mode: 'rich', ...rich };
+                    return null;
+                }, '[Breadcrumbs] editor de Raw HTML Content', { timeout: 12000, stableMs: 400 });
+
+                if (rawEditor.mode === 'codemirror') {
+                    rawEditor.cm.setValue(breadcrumbHtmlToInject);
+                    rawEditor.cm.save();
+                } else if (rawEditor.mode === 'textarea') {
+                    setNativeValue(rawEditor.el, breadcrumbHtmlToInject);
+                } else {
+                    const el = rawEditor.el;
+                    const edDoc = el.ownerDocument || document;
+                    el.focus();
+                    await sleep(150);
+                    let inserted = false;
+                    try {
+                        const sel = edDoc.getSelection();
+                        const range = edDoc.createRange();
+                        range.selectNodeContents(el);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                        inserted = edDoc.execCommand('insertText', false, breadcrumbHtmlToInject);
+                    } catch (e) {}
+                    if (!inserted || !el.textContent || !el.textContent.includes('BreadcrumbList')) {
+                        el.textContent = breadcrumbHtmlToInject;
+                    }
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                highlightEl(rawEditor.el, '#10b981');
+                sendMsg('[Breadcrumbs] HTML de Breadcrumbs pegado en Raw HTML Content.', 'success');
+                await sleep(600);
+
+                const rawSaveHit = await waitForReady(() => {
+                    return queryAcrossDocs('[aria-label="Save"][role="button"]') ||
+                           queryAcrossDocs('[aria-label="Save"]') ||
+                           findClickableByText(/^Save$/i, 'button, a, [role="button"]');
+                }, '[Breadcrumbs] botón "Save" de Raw HTML Content', { timeout: 8000, stableMs: 400 });
+
+                await humanClick(rawSaveHit.el, '[Breadcrumbs] botón "Save"');
+                await waitForEditorClosed(10000);
+                await waitUntilIdle(STEP_DELAY);
+                sendMsg('[Breadcrumbs] ✅ Breadcrumbs guardados correctamente en Raw HTML Content.', 'success');
+            }
 
             // Sequential loop across all SEO blocks (1 block for Basic layout, or Intro + N× Left/Right + Closing for SRP Standard w/ Images!)
             for (let bIdx = 0; bIdx < seoBlocksToInject.length; bIdx++) {

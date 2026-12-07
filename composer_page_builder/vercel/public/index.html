@@ -90,6 +90,13 @@
           <label class="checkbox-label" title="Marca esto si además quieres correr tu Ollama local (procesar_en_pc_una_vez.bat)">
             <input type="checkbox" id="cb-queue-pc" /> Encolar para refinar en mi PC (Ollama)
           </label>
+          <label class="checkbox-label" title="Solo cuando se pida: agrega sección Raw HTML Content antes del inventario con Breadcrumbs Schema.org">
+            <input type="checkbox" id="cb-add-breadcrumbs" /> 🍞 Añadir Breadcrumbs
+          </label>
+          <select id="in-bc-levels" style="background:#060b16; border:1px solid var(--border); border-radius:6px; color:#cbd5e1; padding:0.25rem 0.45rem; font-size:0.76rem; outline:none;" title="Cantidad de niveles del Breadcrumb">
+            <option value="2" selected>2 niveles (Inv &gt; Modelo)</option>
+            <option value="3">3 niveles (Home &gt; Inv &gt; Modelo)</option>
+          </select>
         </div>
 
         <!-- THE TWO MAIN ACTION BUTTONS -->
@@ -164,6 +171,12 @@
           <div class="result-block">
             <div class="block-label">📐 Layout Asignado: <span id="crit-layout-name" style="color:#6ee7b7;">SRP Standard w/ Images</span></div>
             <div id="layout-sections-wrap" class="tags-wrap"></div>
+          </div>
+
+          <!-- Optional Breadcrumbs Preview & Editable HTML (only shown when enabled) -->
+          <div class="result-block hidden" id="breadcrumbs-card" style="background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.4); border-radius:8px; padding:0.7rem;">
+            <div class="block-label" style="color:#fcd34d;">🍞 Breadcrumbs (Raw HTML Content antes de Inventory): <span id="crit-bc-preview" style="color:#fff; text-transform:none;"></span></div>
+            <textarea id="crit-breadcrumb-html" rows="5" style="font-size:0.72rem; margin-top:0.3rem;"></textarea>
           </div>
 
           <!-- Per-Block SEO Breakdown + 3-Tag Semantic Analysis + Matched Image -->

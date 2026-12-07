@@ -318,7 +318,7 @@
 <body>
   <header>
     <div class="header-title">
-      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.5.4</span>
+      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.6.0</span>
     </div>
     <div id="site-id-badge" class="site-badge">Detectando...</div>
   </header>
@@ -389,13 +389,21 @@
     <label for="input-seo-content">SEO Content (HTML — opcional para prueba rápida)</label>
     <textarea id="input-seo-content" placeholder="<h3>Título</h3><p>Contenido de prueba...</p>"></textarea>
 
-    <div class="checkbox-group">
+    <div class="checkbox-group" style="flex-wrap:wrap; row-gap:0.4rem;">
       <label class="checkbox-item">
         <input type="checkbox" id="cb-html-sitemap" checked> HTML Sitemap
       </label>
       <label class="checkbox-item">
         <input type="checkbox" id="cb-xml-sitemap" checked> XML Sitemap
       </label>
+      <label class="checkbox-item" title="Solo cuando se pida: agrega Raw HTML Content antes de Inventory e inyecta los Breadcrumbs">
+        <input type="checkbox" id="cb-add-breadcrumbs"> 🍞 Breadcrumbs (Raw HTML)
+      </label>
+    </div>
+
+    <div id="breadcrumb-html-wrap" style="display:none; margin-bottom:0.55rem;">
+      <label for="input-breadcrumb-html">🍞 Breadcrumbs HTML (Raw HTML Content)</label>
+      <textarea id="input-breadcrumb-html" rows="3" placeholder="<ul itemscope='' itemtype='https://schema.org/BreadcrumbList'>...</ul>"></textarea>
     </div>
 
     <label for="select-layout">📐 Layout (Secciones a insertar en orden)</label>
