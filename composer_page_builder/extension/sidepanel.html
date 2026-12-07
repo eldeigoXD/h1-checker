@@ -318,7 +318,7 @@
 <body>
   <header>
     <div class="header-title">
-      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.6.1</span>
+      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.6.2</span>
     </div>
     <div id="site-id-badge" class="site-badge">Detectando...</div>
   </header>
@@ -402,8 +402,14 @@
     </div>
 
     <div id="breadcrumb-html-wrap" style="display:none; margin-bottom:0.55rem;">
-      <label for="input-breadcrumb-html">🍞 Breadcrumbs HTML (Raw HTML Content)</label>
-      <textarea id="input-breadcrumb-html" rows="3" placeholder="<ul itemscope='' itemtype='https://schema.org/BreadcrumbList'>...</ul>"></textarea>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; margin-bottom:0.25rem;">
+        <label for="input-breadcrumb-html" style="margin:0;">🍞 Breadcrumbs HTML (vacío = auto)</label>
+        <select id="select-bc-levels" style="background:#090d16; border:1px solid var(--border); border-radius:4px; color:#cbd5e1; padding:0.15rem 0.35rem; font-size:0.7rem; outline:none;">
+          <option value="2" selected>2 niveles</option>
+          <option value="3">3 niveles</option>
+        </select>
+      </div>
+      <textarea id="input-breadcrumb-html" rows="3" placeholder="Déjalo vacío para generarlo automáticamente, o pega aquí un código específico..."></textarea>
     </div>
 
     <label for="select-layout">📐 Layout (Secciones a insertar en orden)</label>

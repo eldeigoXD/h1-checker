@@ -121,6 +121,104 @@ function buildLocalDynamicSeoPlan(seoHtml, layoutKey) {
     return { sections, seoBlocks };
 }
 
+// Local Schema.org Breadcrumbs generator (used automatically whenever Breadcrumbs checkbox is checked & custom HTML is empty!)
+function generateLocalBreadcrumbHtml(levels = 2) {
+    const title = (document.getElementById('input-page-title')?.value || '').trim();
+    const path = (document.getElementById('input-page-path')?.value || '').trim();
+    const invSrc = (document.getElementById('select-inv-source')?.value || 'new').toLowerCase();
+    const make = (document.getElementById('input-sticky-make')?.value || '').trim();
+    const model = (document.getElementById('input-sticky-model')?.value || '').trim();
+    const bodyStyle = (document.getElementById('input-sticky-body')?.value || '').trim();
+    const fuelRaw = (document.getElementById('input-sticky-fuel')?.value || '').trim();
+    const fuelTypes = fuelRaw ? fuelRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const ctx = `${title} ${path}`.toLowerCase();
+
+    const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const isInv = Boolean(make || model || bodyStyle || fuelTypes.length || /inventory|\bnew\b|\bused\b|\bcertified\b/i.test(ctx));
+    let items = [];
+
+    if (!isInv) {
+        let deptLabel = null;
+        let deptHref = '/index.htm';
+        if (/\b(service|oil\s*change|brake|tire|maintenance|repair|collision)\b/i.test(ctx)) { deptLabel = 'Service'; deptHref = '/service/index.htm'; }
+        else if (/\b(parts|accessories)\b/i.test(ctx)) { deptLabel = 'Parts'; deptHref = '/parts/index.htm'; }
+        else if (/\b(financ|credit|loan|pre-?approv|trade-?in)\b/i.test(ctx)) { deptLabel = 'Finance'; deptHref = '/financing/index.htm'; }
+        else if (/\b(specials?|offers?|deals?|incentives?)\b/i.test(ctx)) { deptLabel = 'Specials'; deptHref = '/specials/index.htm'; }
+        else if (/\b(contact|directions?|hours?)\b/i.test(ctx)) { deptLabel = 'Contact Us'; deptHref = '/contact.htm'; }
+        else if (/\b(about|dealership|team|staff)\b/i.test(ctx)) { deptLabel = 'About Us'; deptHref = '/dealership/about.htm'; }
+
+        const cleanTitle = (title || deptLabel || 'Page').replace(/\s+in\s+[A-Za-z\s]+,\s*[A-Z]{2}\b.*$/i, '').trim();
+        if (deptLabel && cleanTitle.toLowerCase() !== deptLabel.toLowerCase() && Number(levels) >= 3) {
+            items = [{ name: 'Home', href: '/index.htm' }, { name: deptLabel, href: deptHref }, { name: cleanTitle, href: '#' }];
+        } else {
+            items = [{ name: 'Home', href: '/index.htm' }, { name: deptLabel || cleanTitle, href: '#' }];
+        }
+    } else {
+        const isUsed = invSrc === 'used' || /\/used-|\bused\b|\bpre-?owned\b/i.test(ctx);
+        const isCert = invSrc === 'certified' || /\/certified-|\bcertified\b|\bcpo\b/i.test(ctx);
+        const invHref = isCert ? '/certified-inventory/index.htm' : (isUsed ? '/used-inventory/index.htm' : '/new-inventory/index.htm');
+        const invLabel = isCert ? 'Certified Inventory' : (isUsed ? 'Used Inventory' : 'New Inventory');
+
+        let leafLabel = '';
+        if (model) {
+            const fMatch = model.match(/^(F-\d{3})(?:\s*Super\s*Duty|SD)$/i);
+            const shortModel = fMatch ? fMatch[1].toUpperCase() : model;
+            if (fuelTypes.length && !shortModel.toLowerCase().includes(fuelTypes[0].toLowerCase())) {
+                leafLabel = `${make ? make + ' ' : ''}${shortModel} ${fuelTypes.join(' & ')}`.trim();
+            } else {
+                leafLabel = shortModel;
+            }
+        } else if (make || fuelTypes.length || bodyStyle) {
+            leafLabel = [make, fuelTypes.join(' & ') || bodyStyle].filter(Boolean).join(' ').trim();
+        } else {
+            leafLabel = title || invLabel;
+        }
+
+        const isTopInv = !make && !model && !fuelTypes.length && !bodyStyle && /^(new|used|certified)\s+inventory$/i.test(leafLabel.trim());
+        if (isTopInv) {
+            items = [{ name: 'Home', href: '/index.htm' }, { name: invLabel, href: '#' }];
+        } else if (Number(levels) >= 3) {
+            items = [{ name: 'Home', href: '/index.htm' }, { name: invLabel, href: invHref }, { name: leafLabel, href: '#' }];
+        } else {
+            items = [{ name: invLabel, href: invHref }, { name: leafLabel, href: '#' }];
+        }
+    }
+
+    const parts = [];
+    items.forEach((it, idx) => {
+        const pos = idx + 1;
+        const isLast = idx === items.length - 1;
+        parts.push(
+`  <li
+    itemprop="itemListElement"
+    itemscope=""
+    itemtype="https://schema.org/ListItem"
+    style="display:inline;">
+    <a itemprop="item" href="${isLast ? '#' : it.href}">
+      <span itemprop="name">${escHtml(it.name)}</span>
+    </a><meta itemprop="position" content="${pos}"></li>`
+        );
+        if (!isLast) {
+            parts.push(
+`  <li style="display:inline;">
+    <span>
+      &gt;
+    </span>
+  </li>`
+            );
+        }
+    });
+
+    return `<ul
+  itemscope=""
+  itemtype="https://schema.org/BreadcrumbList"
+  style="list-style-type:none;padding-left:0px;">
+${parts.join('\n')}
+  <li style="display:inline;"></li>
+</ul>`;
+}
+
 // Helper to log to UI console
 function addLog(text, level = 'info') {
     const box = document.getElementById('console-logs');
@@ -774,14 +872,24 @@ async function buildPage() {
     }
 
     // Optional Breadcrumbs (Raw HTML Content right BEFORE Inventory Search Results)
+    // If checkbox is active and textarea is empty, auto-generate Schema.org HTML right here!
     const addBreadcrumbs = Boolean(document.getElementById('cb-add-breadcrumbs')?.checked);
-    const breadcrumbHtml = addBreadcrumbs ? (document.getElementById('input-breadcrumb-html')?.value || '').trim() : '';
-    if (addBreadcrumbs && breadcrumbHtml) {
+    const bcLevels = Number(document.getElementById('select-bc-levels')?.value || 2);
+    const bcTxtEl = document.getElementById('input-breadcrumb-html');
+    let breadcrumbHtml = '';
+    if (addBreadcrumbs) {
+        const manualHtml = (bcTxtEl?.value || '').trim();
+        breadcrumbHtml = manualHtml || generateLocalBreadcrumbHtml(bcLevels);
+        if (!manualHtml && bcTxtEl) {
+            bcTxtEl.value = breadcrumbHtml;
+            bcTxtEl.dataset.autoGenerated = '1';
+        }
         if (!finalSections.some(s => /^Raw HTML Content$/i.test(s))) {
             const invIdx = finalSections.findIndex(s => /inventory/i.test(s));
             if (invIdx >= 0) finalSections.splice(invIdx, 0, 'Raw HTML Content');
             else finalSections.unshift('Raw HTML Content');
         }
+        addLog(`🍞 Breadcrumbs activos (${bcLevels} niveles) → se insertará "Raw HTML Content" antes de Inventory.`, 'info');
     } else {
         // Ensure Raw HTML Content is NOT inserted if user unchecked Breadcrumbs!
         finalSections = finalSections.filter(s => !/^Raw HTML Content$/i.test(s));
@@ -901,10 +1009,32 @@ document.getElementById('btn-open-media').addEventListener('click', () => openCo
 document.getElementById('input-inv-config-name').addEventListener('input', syncAutoIdPreview);
 document.getElementById('select-inv-source').addEventListener('change', syncAutoIdPreview);
 const cbBreadcrumbsEl = document.getElementById('cb-add-breadcrumbs');
+const selBcLevelsEl = document.getElementById('select-bc-levels');
+const txtBcHtmlEl = document.getElementById('input-breadcrumb-html');
+
+if (txtBcHtmlEl) {
+    txtBcHtmlEl.addEventListener('input', () => {
+        // Mark as user-edited if they typed custom HTML, or back to auto if cleared
+        txtBcHtmlEl.dataset.autoGenerated = txtBcHtmlEl.value.trim() ? '0' : '1';
+    });
+}
 if (cbBreadcrumbsEl) {
     cbBreadcrumbsEl.addEventListener('change', () => {
         const wrap = document.getElementById('breadcrumb-html-wrap');
         if (wrap) wrap.style.display = cbBreadcrumbsEl.checked ? 'block' : 'none';
+        if (cbBreadcrumbsEl.checked && txtBcHtmlEl && (!txtBcHtmlEl.value.trim() || txtBcHtmlEl.dataset.autoGenerated === '1')) {
+            const lvls = Number(selBcLevelsEl?.value || 2);
+            txtBcHtmlEl.value = generateLocalBreadcrumbHtml(lvls);
+            txtBcHtmlEl.dataset.autoGenerated = '1';
+        }
+    });
+}
+if (selBcLevelsEl) {
+    selBcLevelsEl.addEventListener('change', () => {
+        if (cbBreadcrumbsEl?.checked && txtBcHtmlEl && (!txtBcHtmlEl.value.trim() || txtBcHtmlEl.dataset.autoGenerated === '1')) {
+            txtBcHtmlEl.value = generateLocalBreadcrumbHtml(Number(selBcLevelsEl.value || 2));
+            txtBcHtmlEl.dataset.autoGenerated = '1';
+        }
     });
 }
 
