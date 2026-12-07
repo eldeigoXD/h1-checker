@@ -564,8 +564,49 @@ function escapeHtmlEntities(str) {
     .replace(/"/g, '&quot;');
 }
 
-function buildBreadcrumbItems({ condition, make, model, trim, fuelTypes = [], bodyStyle, title, levels = 2 }) {
+function buildBreadcrumbItems({ condition, make, model, trim, fuelTypes = [], bodyStyle, title, path = '', levels = 2 }) {
   const condLow = (condition || '').toLowerCase();
+  const ctx = `${title || ''} ${path || ''}`.toLowerCase();
+
+  // Detect non-inventory dealership departments (Service, Parts, Finance, Specials, Contact Us, About Us)
+  const isInventoryPage = Boolean(make || model || fuelTypes.length || bodyStyle || condLow === 'new' || condLow === 'used' || condLow === 'certified' || /inventory/i.test(ctx));
+  if (!isInventoryPage) {
+    let deptLabel = null;
+    let deptHref = '/index.htm';
+    if (/\b(service|oil\s*change|brake|tire|maintenance|repair|collision|body\s*shop)\b/i.test(ctx)) {
+      deptLabel = 'Service';
+      deptHref = '/service/index.htm';
+    } else if (/\b(parts|accessories)\b/i.test(ctx)) {
+      deptLabel = 'Parts';
+      deptHref = '/parts/index.htm';
+    } else if (/\b(financ|credit|loan|pre-?approv|trade-?in)\b/i.test(ctx)) {
+      deptLabel = 'Finance';
+      deptHref = '/financing/index.htm';
+    } else if (/\b(specials?|offers?|deals?|incentives?)\b/i.test(ctx)) {
+      deptLabel = 'Specials';
+      deptHref = '/specials/index.htm';
+    } else if (/\b(contact|directions?|hours?)\b/i.test(ctx)) {
+      deptLabel = 'Contact Us';
+      deptHref = '/contact.htm';
+    } else if (/\b(about|dealership|team|staff)\b/i.test(ctx)) {
+      deptLabel = 'About Us';
+      deptHref = '/dealership/about.htm';
+    }
+
+    const cleanTitle = (title || deptLabel || 'Page').replace(/\s+in\s+[A-Za-z\s]+,\s*[A-Z]{2}\b.*$/i, '').trim();
+    if (deptLabel && cleanTitle.toLowerCase() !== deptLabel.toLowerCase() && Number(levels) >= 3) {
+      return [
+        { name: 'Home', href: '/index.htm' },
+        { name: deptLabel, href: deptHref },
+        { name: cleanTitle, href: '#' }
+      ];
+    }
+    return [
+      { name: 'Home', href: '/index.htm' },
+      { name: deptLabel || cleanTitle, href: '#' }
+    ];
+  }
+
   const invHref = condLow === 'used'
     ? '/used-inventory/index.htm'
     : condLow === 'certified'
@@ -1107,6 +1148,7 @@ function analyzePageRequest(input = {}) {
     fuelTypes,
     bodyStyle,
     title: title || folderTitle,
+    path: finalPath,
     levels: breadcrumbLevels
   });
   const customBreadcrumbHtml = String(input.breadcrumb_html || '').trim();

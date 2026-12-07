@@ -1429,7 +1429,7 @@
                 return false;
             };
 
-            // ── Paso 6.0 (Opcional): Inyectar Breadcrumbs Schema.org en el widget "Raw HTML Content" (content-raw) ──
+            // ── Paso 6.0 (Opcional): Inyectar Breadcrumbs Schema.org en "Raw HTML Content" (Desktop + Mobile en CodeMirror 6) ──
             if (breadcrumbHtmlToInject) {
                 reportStep(6, 'running', '[Breadcrumbs] Ubicando widget "Raw HTML Content" antes del inventario...', 'Breadcrumbs HTML');
 
@@ -1447,71 +1447,133 @@
                     return null;
                 };
 
+                const findCm6Editors = () => {
+                    const out = [];
+                    for (const doc of getAllDocs()) {
+                        const els = Array.from(doc.querySelectorAll('div.cm-content')).filter(isVisible);
+                        for (const el of els) out.push({ el, doc });
+                    }
+                    return out;
+                };
+
+                const insertIntoCm6 = async (cmEl, cmDoc, text, label) => {
+                    cmEl.scrollIntoView({ block: 'center' });
+                    await humanClick(cmEl, label);
+                    cmEl.focus();
+                    await sleep(180);
+
+                    let ok = false;
+                    try {
+                        const sel = cmDoc.getSelection();
+                        const range = cmDoc.createRange();
+                        range.selectNodeContents(cmEl);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                        ok = cmDoc.execCommand('insertText', false, text);
+                    } catch (e) {}
+
+                    if (!ok || !cmEl.textContent || !cmEl.textContent.includes('BreadcrumbList')) {
+                        try {
+                            const dt = new DataTransfer();
+                            dt.setData('text/plain', text);
+                            cmEl.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+                        } catch (e) {
+                            cmEl.textContent = text;
+                        }
+                    }
+                    cmEl.dispatchEvent(new Event('input', { bubbles: true }));
+                    highlightEl(cmEl, '#10b981');
+                    sendMsg(`[Breadcrumbs] HTML pegado en ${label}.`, 'success');
+                    await sleep(300);
+                };
+
                 const rawHit = await waitForReady(findRawHtmlWidget, 'widget "Raw HTML Content" (content-raw)', { timeout: 12000, requireEnabled: false, stableMs: 400 });
                 highlightEl(rawHit.el, '#f59e0b');
                 sendMsg('[Breadcrumbs] Widget "Raw HTML Content" ubicado. Haciendo clic para abrir editor...', 'info');
                 await humanClick(rawHit.leafEl || rawHit.el, 'Widget "Raw HTML Content"');
                 await sleep(1000);
 
-                // If clicking directly didn't open the modal yet, hover and click its HTML/Edit icon
-                if (!isAnyEditorOpen()) {
-                    await hoverWidgetForToolbar(rawHit);
-                    const rawHtmlIcon = findWidgetHtmlIcon(rawHit.el);
-                    if (rawHtmlIcon) {
-                        await humanClick(rawHtmlIcon.el, '[Breadcrumbs] Ícono HTML de Raw HTML Content');
-                        await waitUntilIdle(STEP_DELAY);
-                    }
+                // Wait for CodeMirror 6 (div.cm-content) or fallback editor
+                let cm6List = [];
+                const rawWaitEnd = Date.now() + 10000;
+                while (Date.now() < rawWaitEnd) {
+                    cm6List = findCm6Editors();
+                    if (cm6List.length > 0 || isAnyEditorOpen()) break;
+                    await sleep(250);
                 }
 
-                const rawEditor = await waitForCondition(() => {
-                    const cm = findCodeMirror();
-                    if (cm) return { mode: 'codemirror', ...cm };
-                    const ta = findRawHtmlTextarea();
-                    if (ta) return { mode: 'textarea', ...ta };
-                    const rich = findRichEditor();
-                    if (rich) return { mode: 'rich', ...rich };
-                    return null;
-                }, '[Breadcrumbs] editor de Raw HTML Content', { timeout: 12000, stableMs: 400 });
+                if (cm6List.length > 0) {
+                    // If only 1 pane is visible, open the header view-mode dropdown and pick option 3 (Desktop & Mobile side-by-side!)
+                    if (cm6List.length === 1) {
+                        const modeBtnHit = queryAcrossDocs('[data-testid="cmsc-header"] > div > div > div:nth-of-type(1) > button') ||
+                                           queryAcrossDocs('[data-testid="cmsc-header"] button');
+                        if (modeBtnHit) {
+                            await humanClick(modeBtnHit.el, '[Breadcrumbs] Selector Desktop & Mobile');
+                            await sleep(500);
+                            // Pick 3rd menu item (li:nth-of-type(3), matching "Desktop & Mobile" / side-by-side from recording)
+                            const optHit = queryAcrossDocs('ul[role="menu"] li:nth-of-type(3) p, ul[role="menu"] li:nth-of-type(3), [role="menuitem"]:nth-of-type(3)') ||
+                                           queryAcrossDocs('li:nth-of-type(3) p');
+                            if (optHit) {
+                                await humanClick(optHit.el.closest('li, [role="menuitem"]') || optHit.el, '[Breadcrumbs] Opción Desktop & Mobile (3ra)');
+                                await sleep(700);
+                                cm6List = findCm6Editors();
+                            }
+                        }
+                    }
 
-                if (rawEditor.mode === 'codemirror') {
-                    rawEditor.cm.setValue(breadcrumbHtmlToInject);
-                    rawEditor.cm.save();
-                } else if (rawEditor.mode === 'textarea') {
-                    setNativeValue(rawEditor.el, breadcrumbHtmlToInject);
+                    sendMsg(`[Breadcrumbs] Editores CodeMirror 6 detectados: ${cm6List.length} (Desktop${cm6List.length > 1 ? ' + Mobile' : ''}).`, 'info');
+                    for (let pIdx = 0; pIdx < cm6List.length; pIdx++) {
+                        const paneName = pIdx === 0 ? 'Desktop (cm-content #1)' : `Mobile (cm-content #${pIdx + 1})`;
+                        await insertIntoCm6(cm6List[pIdx].el, cm6List[pIdx].doc, breadcrumbHtmlToInject, paneName);
+                    }
+
+                    // Click MUI Save button (button.MuiButton-contained)
+                    const muiSaveHit = await waitForReady(() => {
+                        return findClickableByText(/^Save$/i, 'button.MuiButton-contained, button') ||
+                               queryAcrossDocs('button.MuiButton-contained');
+                    }, '[Breadcrumbs] botón "Save" de Raw HTML Content', { timeout: 8000, stableMs: 350 });
+
+                    await humanClick(muiSaveHit.el, '[Breadcrumbs] botón "Save" (Desktop + Mobile)');
+
+                    // Wait until div.cm-content closes
+                    const closeEnd = Date.now() + 10000;
+                    while (Date.now() < closeEnd) {
+                        if (findCm6Editors().length === 0) break;
+                        await sleep(250);
+                    }
+                    await waitUntilIdle(STEP_DELAY);
+                    sendMsg('[Breadcrumbs] ✅ Breadcrumbs guardados en Desktop y Mobile.', 'success');
                 } else {
-                    const el = rawEditor.el;
-                    const edDoc = el.ownerDocument || document;
-                    el.focus();
-                    await sleep(150);
-                    let inserted = false;
-                    try {
-                        const sel = edDoc.getSelection();
-                        const range = edDoc.createRange();
-                        range.selectNodeContents(el);
-                        sel.removeAllRanges();
-                        sel.addRange(range);
-                        inserted = edDoc.execCommand('insertText', false, breadcrumbHtmlToInject);
-                    } catch (e) {}
-                    if (!inserted || !el.textContent || !el.textContent.includes('BreadcrumbList')) {
-                        el.textContent = breadcrumbHtmlToInject;
+                    // Fallback for classic CodeMirror 5 / textarea / #contentWrap Raw HTML editor
+                    const rawEditor = await waitForCondition(() => {
+                        const cm = findCodeMirror();
+                        if (cm) return { mode: 'codemirror', ...cm };
+                        const ta = findRawHtmlTextarea();
+                        if (ta) return { mode: 'textarea', ...ta };
+                        const rich = findRichEditor();
+                        if (rich) return { mode: 'rich', ...rich };
+                        return null;
+                    }, '[Breadcrumbs] editor de Raw HTML Content', { timeout: 8000, stableMs: 400 });
+
+                    if (rawEditor.mode === 'codemirror') {
+                        rawEditor.cm.setValue(breadcrumbHtmlToInject);
+                        rawEditor.cm.save();
+                    } else if (rawEditor.mode === 'textarea') {
+                        setNativeValue(rawEditor.el, breadcrumbHtmlToInject);
+                    } else {
+                        rawEditor.el.textContent = breadcrumbHtmlToInject;
+                        rawEditor.el.dispatchEvent(new Event('input', { bubbles: true }));
                     }
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                    await sleep(500);
+                    const rawSaveHit = await waitForReady(() => {
+                        return queryAcrossDocs('[aria-label="Save"][role="button"]') ||
+                               findClickableByText(/^Save$/i, 'button, a, [role="button"]');
+                    }, '[Breadcrumbs] botón "Save"', { timeout: 8000, stableMs: 350 });
+                    await humanClick(rawSaveHit.el, '[Breadcrumbs] botón "Save"');
+                    await waitForEditorClosed(10000);
+                    await waitUntilIdle(STEP_DELAY);
+                    sendMsg('[Breadcrumbs] ✅ Breadcrumbs guardados.', 'success');
                 }
-                highlightEl(rawEditor.el, '#10b981');
-                sendMsg('[Breadcrumbs] HTML de Breadcrumbs pegado en Raw HTML Content.', 'success');
-                await sleep(600);
-
-                const rawSaveHit = await waitForReady(() => {
-                    return queryAcrossDocs('[aria-label="Save"][role="button"]') ||
-                           queryAcrossDocs('[aria-label="Save"]') ||
-                           findClickableByText(/^Save$/i, 'button, a, [role="button"]');
-                }, '[Breadcrumbs] botón "Save" de Raw HTML Content', { timeout: 8000, stableMs: 400 });
-
-                await humanClick(rawSaveHit.el, '[Breadcrumbs] botón "Save"');
-                await waitForEditorClosed(10000);
-                await waitUntilIdle(STEP_DELAY);
-                sendMsg('[Breadcrumbs] ✅ Breadcrumbs guardados correctamente en Raw HTML Content.', 'success');
             }
 
             // Sequential loop across all SEO blocks (1 block for Basic layout, or Intro + N× Left/Right + Closing for SRP Standard w/ Images!)
