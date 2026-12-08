@@ -132,10 +132,10 @@
             if (rect.width <= 0 || rect.height <= 0) return false;
             // ExtJS 3 hideMode: 'offsets' parks inactive toolbars/buttons at (-10000px, -10000px)
             if (rect.left < -2000 || rect.top < -8000) return false;
-            // Check for collapsed 0px overflow:hidden ancestor containers
+            // Check for collapsed 0px overflow:hidden ancestor containers (ExtJS nested table toolbars are 14+ levels deep!)
             const body = el.ownerDocument && el.ownerDocument.body;
             let p = el.parentElement;
-            for (let d = 0; d < 12 && p && p !== body; d++) {
+            for (let d = 0; d < 25 && p && p !== body; d++) {
                 const ps = win.getComputedStyle(p);
                 if (ps.display === 'none' || ps.visibility === 'hidden') return false;
                 const ovY = ps.overflowY || ps.overflow || '';
@@ -2237,7 +2237,12 @@
                     return regex.test(t);
                 });
                 if (items.length > 0) {
-                    const target = items[0].closest('a.x-menu-item, li.x-menu-list-item, [role="menuitem"]') || items[0];
+                    let target = items[0].closest('a.x-menu-item, [role="menuitem"], li.x-menu-list-item') || items[0];
+                    // Always descend into <a.x-menu-item> (#ext-comp-1100) rather than clicking the outer <li> wrapper!
+                    if (target.tagName !== 'A') {
+                        const innerAnchor = target.querySelector('a.x-menu-item');
+                        if (innerAnchor && isVisible(innerAnchor)) target = innerAnchor;
+                    }
                     return { el: target, doc };
                 }
             }
@@ -2359,7 +2364,23 @@
                 return btns.length > 0 ? { el: btns[0], doc: document } : null;
             };
 
-            const isEditWidgetsLayoutModeActive = () => Boolean(findSavePageLayoutBtn() || findOnScreenAllWidgetsBtn());
+            // Ground-truth check: has Composer's canvas actually switched into "Edit Widgets & Layout" wireframe mode?
+            // In wireframe mode, live `.ddc-content.content-default` preview blocks disappear and wireframe boxes like "Content ( content9 )" + `extdd-*` containers appear!
+            const isWireframeCanvasLoaded = () => {
+                for (const doc of getAllDocs()) {
+                    const bodyTxt = (doc.body && (doc.body.innerText || '')) || '';
+                    if (/\bContent\s*\(\s*content\d+\s*\)/i.test(bodyTxt) || /\(\s*(?:raw-content|inventory|page-title|lead-form)[a-z0-9_-]*\d*\s*\)/i.test(bodyTxt)) {
+                        return true;
+                    }
+                    if (doc !== document) {
+                        const extDdBoxes = doc.querySelectorAll('[id^="extdd-"]');
+                        if (extDdBoxes.length >= 4) return true;
+                    }
+                }
+                return false;
+            };
+
+            const isEditWidgetsLayoutModeActive = () => isWireframeCanvasLoaded();
 
             // Strictly finds a SAVED Accordion Content widget on the page canvas (NEVER a palette item in "All Widgets"!)
             const findAccordionWidget = () => {
@@ -2407,21 +2428,40 @@
             if (!accWidgetHit) {
                 const preInputs = new Set(Array.from(document.querySelectorAll('input')).filter(isVisible));
 
-                if (!isEditWidgetsLayoutModeActive()) {
-                    await openTopEditPageDropdown(/Edit Widgets\s*(?:&|and)\s*Layout/i);
-                    const editWidgetsItem = await pollDirectShared(
-                        () => findExtMenuItemShared(/Edit Widgets\s*(?:&|and)\s*Layout/i),
-                        'opción "Edit Widgets & Layout"',
-                        8000
-                    );
-                    await humanClick(editWidgetsItem.el, '"Edit Widgets & Layout"');
-                    // Wait directly for "Save Page" / "All Widgets" toolbar to appear on screen
-                    await pollDirectShared(
-                        () => findSavePageLayoutBtn() || findOnScreenAllWidgetsBtn(),
-                        'barra de "Edit Widgets & Layout" (Save Page / All Widgets)',
-                        12000
-                    );
-                    await sleep(900);
+                const doubleLayoutWaitMs = Math.max(STEP_DELAY * 2.5, 4000);
+
+                if (!isWireframeCanvasLoaded()) {
+                    const clickEditWidgetsOption = async (labelSuffix = '') => {
+                        await openTopEditPageDropdown(/Edit Widgets\s*(?:&|and)\s*Layout/i);
+                        const editWidgetsItem = await pollDirectShared(
+                            () => findExtMenuItemShared(/Edit Widgets\s*(?:&|and)\s*Layout/i),
+                            'opción "Edit Widgets & Layout"',
+                            8000
+                        );
+                        await humanClick(editWidgetsItem.el, `"Edit Widgets & Layout"${labelSuffix}`);
+                    };
+
+                    reportStep(8, 'running', 'Abriendo "Edit Widgets & Layout" (espera extendida x2)...', 'Abrir Edit Layout');
+                    await clickEditWidgetsOption();
+                    sendMsg(`Esperando carga completa de "Edit Widgets & Layout" (${(doubleLayoutWaitMs / 1000).toFixed(1)}s + verificación de contenedores)...`, 'info');
+                    await sleep(doubleLayoutWaitMs);
+
+                    // Wait until wireframe canvas ("Content ( content... )" + dashed containers) actually loads; retry click once after 8s if needed
+                    let retriedMenu = false;
+                    const wfStart = Date.now();
+                    while (Date.now() - wfStart < 22000) {
+                        if (isWireframeCanvasLoaded()) break;
+                        if (!retriedMenu && Date.now() - wfStart > 8000) {
+                            retriedMenu = true;
+                            sendMsg('El modo "Edit Widgets & Layout" aún no carga en el canvas; reintentando clic en el menú...', 'warn');
+                            await clickEditWidgetsOption(' (reintento)');
+                            await sleep(doubleLayoutWaitMs);
+                        }
+                        await sleep(350);
+                    }
+
+                    // Extra doubled stabilization pause once wireframe boxes appear so Ext.dd registers all DropTargets
+                    await sleep(Math.max(STEP_DELAY * 2, 3000));
                 }
 
                 // Find Widget Palette search input in main document (#ext-comp-1139 next to "All Widgets")
@@ -2501,24 +2541,29 @@
                 await sleep(600);
 
                 // CRITICAL STEP FROM RECORDING (#ext-gen185): Click "Save Page" to commit the dropped widget and exit "Edit Widgets & Layout" mode!
-                reportStep(8, 'running', 'Guardando disposición de widgets ("Save Page")...', 'Clic "Save Page"');
-                const savePageHit = await pollDirectShared(findSavePageLayoutBtn, 'botón "Save Page" (arriba a la derecha)', 8000);
+                reportStep(8, 'running', 'Guardando disposición de widgets ("Save Page" — espera extendida x2)...', 'Clic "Save Page"');
+                const findAnySavePageBtn = () => findSavePageLayoutBtn() || findClickableByText(/^Save Page$/i, 'button');
+                const savePageHit = await pollDirectShared(findAnySavePageBtn, 'botón "Save Page" (arriba a la derecha)', 8000);
                 await humanClick(savePageHit.el, 'botón "Save Page" (confirmar widget Accordion)');
 
-                // Wait for "Save Page" button to disappear as Composer exits wireframe mode and reloads live canvas
-                const exitWireframeEnd = Date.now() + 18000;
+                sendMsg(`Esperando guardado de "Edit Widgets & Layout" (${(doubleLayoutWaitMs / 1000).toFixed(1)}s + recarga del canvas)...`, 'info');
+                await sleep(doubleLayoutWaitMs);
+
+                // Wait for wireframe mode to exit and live preview canvas to reload
+                const exitWireframeEnd = Date.now() + 22000;
                 while (Date.now() < exitWireframeEnd) {
-                    if (!findSavePageLayoutBtn()) break;
                     const confirmYes = findClickableByText(/^(?:Yes|OK|Confirm|Save)$/i, '.x-window button');
                     if (confirmYes) {
                         await humanClick(confirmYes.el, 'Confirmar diálogo de "Save Page"');
                     }
-                    await sleep(300);
+                    if (!isWireframeCanvasLoaded() && !findSavePageLayoutBtn()) break;
+                    await sleep(350);
                 }
-                await waitUntilIdle(Math.max(1800, STEP_DELAY), 4500);
+                // Extra doubled settle pause after "Save Page" reload so the newly saved Accordion widget is interactive
+                await waitUntilIdle(Math.max(STEP_DELAY * 2, 3000), 6000);
                 sendMsg('✅ "Save Page" completado: widget "Accordion Content" guardado en el canvas.', 'success');
 
-                accWidgetHit = await pollDirectShared(findAccordionWidget, 'widget "Accordion Content" guardado en la página', 12000);
+                accWidgetHit = await pollDirectShared(findAccordionWidget, 'widget "Accordion Content" guardado en la página', 15000);
             }
 
             // ── 8.3: LLENAR TODAS LAS PREGUNTAS Y RESPUESTAS PRIMERO Y GUARDAR (ANTES DE TOCAR HEADER / SCHEMA!) ──

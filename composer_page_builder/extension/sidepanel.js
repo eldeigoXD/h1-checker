@@ -1205,11 +1205,13 @@ async function extMainWorldDropAccordion(faqPosition) {
         if (r.width <= 0 || r.height <= 0 || r.left < -2000 || r.top < -8000) return false;
         const body = el.ownerDocument && el.ownerDocument.body;
         let p = el.parentElement;
-        for (let d = 0; d < 10 && p && p !== body; d++) {
+        for (let d = 0; d < 25 && p && p !== body; d++) {
             const ps = win.getComputedStyle(p);
             if (ps.display === 'none' || ps.visibility === 'hidden') return false;
             const ovY = ps.overflowY || ps.overflow || '';
+            const ovX = ps.overflowX || ps.overflow || '';
             if ((ovY === 'hidden' || ovY === 'clip') && p.getBoundingClientRect().height < 2) return false;
+            if ((ovX === 'hidden' || ovX === 'clip') && p.getBoundingClientRect().width < 2) return false;
             p = p.parentElement;
         }
         return true;
@@ -1242,12 +1244,9 @@ async function extMainWorldDropAccordion(faqPosition) {
 
     const isBadArea = (el) => {
         if (!el) return true;
-        if (el.closest('header, footer, .ddc-header, .ddc-footer, #hd, #ft, .page-hd, .page-ft, #cmsc-page-editor-ct, #ddc-builder-hud, .x-window, .x-menu, .x-toolbar')) return true;
-        let c = el;
-        for (let i = 0; i < 7 && c && c !== c.ownerDocument.body; i++) {
-            const s = `${c.id || ''} ${(c.className || '').toString()} ${c.getAttribute ? (c.getAttribute('data-container-name') || c.getAttribute('data-name') || '') : ''}`.toLowerCase();
-            if (/(?:^|[\s_-])(footer|header|site-footer|site-header|ddc-footer|ddc-header|alert-banner|navigation|page-title|inventory-search|ws-inv)(?:$|[\s_-])/.test(s)) return true;
-            c = c.parentElement;
+        // Only reject true header/footer/modal/toolbar/inventory containers (NEVER match body classes like "sticky-header" or "footer-push"!)
+        if (el.closest('header, footer, .ddc-header, .ddc-footer, #hd, #ft, .page-hd, .page-ft, .site-header, .site-footer, #cmsc-page-editor-ct, #ddc-builder-hud, .x-window, .x-menu, .x-toolbar, [data-widget-name^="ws-inv"], .ws-inv-listing')) {
+            return true;
         }
         return false;
     };
@@ -1308,119 +1307,132 @@ async function extMainWorldDropAccordion(faqPosition) {
         return { ok: false, error: 'No se encontró "Accordion Content" visible en la paleta All Widgets.', debug };
     }
 
-    // Identify DragSource & its ddGroups in Ext.dd.DragDropMgr
+    // Identify DragSource & UNION of all ddGroups across ancestor extdd-* nodes
     let sourceDD = null;
-    let sourceGroups = [];
+    const groupSet = new Set();
     if (topDDM) {
         let curr = tile.leaf;
-        for (let d = 0; d < 5 && curr && curr !== document.body; d++) {
+        for (let d = 0; d < 8 && curr && curr !== document.body; d++) {
             if (curr.id && typeof topDDM.getDDById === 'function') {
                 const dd = topDDM.getDDById(curr.id);
                 if (dd) {
-                    sourceDD = dd;
-                    sourceGroups = Object.keys(dd.groups || {}).filter(g => dd.groups[g]);
-                    break;
+                    if (!sourceDD) sourceDD = dd;
+                    Object.keys(dd.groups || {}).forEach(g => { if (dd.groups[g]) groupSet.add(g); });
                 }
             }
             curr = curr.parentElement;
         }
     }
+    const sourceGroups = Array.from(groupSet);
     debug.sourceId = sourceDD ? sourceDD.id : (tile.extDdEl.id || null);
     debug.sourceGroups = sourceGroups;
 
-    // Collect candidate DropTargets from Ext.dd.DragDropMgr across top window & child frames
-    const candidates = [];
-    const seenEls = new Set();
-    const allWins = getAllWindows();
+    // Poll up to 10s for DropTarget containers to finish registering in Ext.dd.DragDropMgr / DOM
+    const collectDropCandidates = () => {
+        const list = [];
+        const seenEls = new Set();
+        const allWins = getAllWindows();
 
-    for (const w of allWins) {
-        const ddm = w.Ext && w.Ext.dd && w.Ext.dd.DragDropMgr;
-        if (!ddm || !ddm.ids) continue;
-        const groupNames = Object.keys(ddm.ids);
-        for (const gName of groupNames) {
-            if (gName === 'default' && groupNames.length > 1 && sourceGroups.length > 0 && !sourceGroups.includes('default')) {
-                // Still inspect if group matches or if in child frame
-            }
-            const groupMap = ddm.ids[gName] || {};
-            for (const ddId of Object.keys(groupMap)) {
-                const dt = groupMap[ddId];
-                if (!dt || dt === sourceDD || dt.isTarget === false) continue;
-                if (w === window && sourceGroups.length > 0 && dt.groups) {
-                    const sharesGroup = sourceGroups.some(sg => dt.groups[sg]);
-                    if (!sharesGroup) continue;
-                }
-                let el = null;
-                try {
-                    el = (typeof dt.getEl === 'function' ? dt.getEl() : null) || (dt.el && dt.el.dom) || w.document.getElementById(dt.id);
-                } catch (e) {}
-                if (!el || !el.isConnected || seenEls.has(el)) continue;
-                if (el === tile.extDdEl || el.contains(tile.leaf) || tile.extDdEl.contains(el)) continue;
-                if (isBadArea(el)) continue;
-                const r = el.getBoundingClientRect();
-                if (r.width < 120) continue;
-                seenEls.add(el);
-
-                let emptyAnc = false;
-                let p = el;
-                for (let k = 0; k < 5 && p && p !== el.ownerDocument.body; k++) {
-                    const sig = `${p.id || ''} ${(p.className || '').toString()} ${p.getAttribute ? (p.getAttribute('data-container-name') || p.getAttribute('data-name') || '') : ''}`.toLowerCase();
-                    if (sig.includes('empty-one') || /\bempty\b/.test(sig)) { emptyAnc = true; break; }
-                    p = p.parentElement;
-                }
-                const wCount = countExistingWidgetsInContainer(el);
-                const st = (el.ownerDocument.defaultView || window).getComputedStyle(el);
-                const isDashed = /dashed/i.test(`${st.borderStyle} ${st.borderTopStyle} ${st.borderLeftStyle}`);
-                let score = 0;
-                if (emptyAnc) score += 1200;
-                if (wCount === 0) score += 800;
-                else score -= 1500 * wCount;
-                if (isDashed) score += 150;
-                if (r.height >= 24) score += 100;
-
-                candidates.push({
-                    ddId: dt.id,
-                    group: gName,
-                    dt,
-                    ddm,
-                    win: w,
-                    el,
-                    emptyAnc,
-                    wCount,
-                    isDashed,
-                    score,
-                    topY: toTopRect(el).top
-                });
-            }
-        }
-    }
-
-    // Fallback DOM scan if DDM didn't expose DropTargets until drag starts
-    if (candidates.length === 0) {
         for (const w of allWins) {
-            const doc = w.document;
-            const els = Array.from(doc.querySelectorAll('.empty-one-1, [class*="empty-one" i], [id*="empty-one" i], .ddc-container, [id^="extdd-"]')).filter(el => {
-                if (!el.isConnected || isBadArea(el)) return false;
-                if (el === tile.extDdEl || el.contains(tile.leaf)) return false;
-                const r = el.getBoundingClientRect();
-                return r.width >= 150 && r.height >= 20 && countExistingWidgetsInContainer(el) === 0;
-            });
-            for (const el of els) {
-                const sig = `${el.id || ''} ${(el.className || '').toString()}`.toLowerCase();
-                candidates.push({
-                    ddId: el.id || null,
-                    group: 'dom_fallback',
-                    dt: null,
-                    ddm: topDDM,
-                    win: w,
-                    el,
-                    emptyAnc: sig.includes('empty'),
-                    wCount: 0,
-                    isDashed: true,
-                    score: sig.includes('empty') ? 1500 : 700,
-                    topY: toTopRect(el).top
-                });
+            const ddm = w.Ext && w.Ext.dd && w.Ext.dd.DragDropMgr;
+            if (!ddm || !ddm.ids) continue;
+            const groupNames = Object.keys(ddm.ids);
+            for (const gName of groupNames) {
+                const groupMap = ddm.ids[gName] || {};
+                for (const ddId of Object.keys(groupMap)) {
+                    const dt = groupMap[ddId];
+                    if (!dt || dt === sourceDD || dt.isTarget === false) continue;
+                    let el = null;
+                    try {
+                        el = (typeof dt.getEl === 'function' ? dt.getEl() : null) || (dt.el && dt.el.dom) || w.document.getElementById(dt.id);
+                    } catch (e) {}
+                    if (!el || !el.isConnected || seenEls.has(el)) continue;
+                    if (el === tile.extDdEl || el.contains(tile.leaf) || tile.extDdEl.contains(el)) continue;
+                    if (isBadArea(el)) continue;
+                    const r = el.getBoundingClientRect();
+                    if (r.width < 80) continue;
+                    seenEls.add(el);
+
+                    const sharesGroup = sourceGroups.length === 0 || Boolean(dt.groups && sourceGroups.some(sg => dt.groups[sg]));
+                    let emptyAnc = false;
+                    let invOrTitleAnc = false;
+                    let p = el;
+                    for (let k = 0; k < 5 && p && p !== el.ownerDocument.body; k++) {
+                        const sig = `${p.id || ''} ${(p.className || '').toString()} ${p.getAttribute ? (p.getAttribute('data-container-name') || p.getAttribute('data-name') || '') : ''}`.toLowerCase();
+                        if (sig.includes('empty-one') || /\bempty\b/.test(sig)) emptyAnc = true;
+                        if (/page-title|inventory-search|alert-banner/.test(sig)) invOrTitleAnc = true;
+                        p = p.parentElement;
+                    }
+                    if (invOrTitleAnc && !emptyAnc) continue;
+
+                    const wCount = countExistingWidgetsInContainer(el);
+                    const st = (el.ownerDocument.defaultView || window).getComputedStyle(el);
+                    const isDashed = /dashed/i.test(`${st.borderStyle} ${st.borderTopStyle} ${st.borderLeftStyle}`);
+                    let score = 0;
+                    if (sharesGroup) score += 500;
+                    if (emptyAnc) score += 1200;
+                    if (wCount === 0) score += 900;
+                    else score -= 1500 * wCount;
+                    if (isDashed) score += 200;
+                    if (r.height >= 20) score += 100;
+
+                    list.push({
+                        ddId: dt.id,
+                        group: gName,
+                        sharesGroup,
+                        dt,
+                        ddm,
+                        win: w,
+                        el,
+                        emptyAnc,
+                        wCount,
+                        isDashed,
+                        score,
+                        topY: toTopRect(el).top
+                    });
+                }
             }
         }
+
+        // Fallback DOM scan if DDM didn't expose DropTargets directly
+        if (list.length === 0) {
+            for (const w of allWins) {
+                const doc = w.document;
+                const els = Array.from(doc.querySelectorAll('.empty-one-1, [class*="empty-one" i], [id*="empty-one" i], .ddc-container, [id^="extdd-"]')).filter(el => {
+                    if (!el.isConnected || isBadArea(el)) return false;
+                    if (el === tile.extDdEl || el.contains(tile.leaf)) return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width >= 80 && countExistingWidgetsInContainer(el) === 0;
+                });
+                for (const el of els) {
+                    const sig = `${el.id || ''} ${(el.className || '').toString()}`.toLowerCase();
+                    if (/page-title|inventory-search|alert-banner/.test(sig) && !sig.includes('empty')) continue;
+                    list.push({
+                        ddId: el.id || null,
+                        group: 'dom_fallback',
+                        sharesGroup: true,
+                        dt: null,
+                        ddm: topDDM,
+                        win: w,
+                        el,
+                        emptyAnc: sig.includes('empty'),
+                        wCount: 0,
+                        isDashed: true,
+                        score: sig.includes('empty') ? 1500 : 700,
+                        topY: toTopRect(el).top
+                    });
+                }
+            }
+        }
+        return list;
+    };
+
+    let candidates = [];
+    const pollEnd = Date.now() + 10000;
+    while (Date.now() < pollEnd) {
+        candidates = collectDropCandidates();
+        if (candidates.some(c => c.wCount === 0)) break;
+        await sleep(400);
     }
 
     if (candidates.length === 0) {
@@ -1668,7 +1680,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             if (msg.step) {
                 updateStepUI(msg.step, 'error', msg.error || 'Error en este paso');
             }
-            showErrorBanner(msg.step, msg.error, msg.diagnostics);
+            const mergedDiag = { ...(msg.diagnostics || {}), extDdDebug: (lastDiagnostics && lastDiagnostics.extDdDebug) || undefined };
+            showErrorBanner(msg.step, msg.error, mergedDiag);
             setStatus(`Trabado en Paso ${msg.step || '?'}` , 'error');
         }
     }
