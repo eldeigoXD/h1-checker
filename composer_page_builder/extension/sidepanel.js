@@ -414,7 +414,18 @@ function showErrorBanner(stepNum, message, diagnostics) {
 }
 
 function buildDebugReport() {
+    // Lightweight, structured JSON report easy to download & share
+    const diag = lastDiagnostics || {};
+    const compactDiag = {
+        url: diag.url,
+        composerBusy: diag.composerBusy,
+        docsAccessible: diag.docsAccessible,
+        modals: (diag.modals || []).slice(0, 6),
+        contentWidgets: (diag.contentWidgets || []).slice(0, 20),
+        visibleButtons: (diag.visibleButtons || []).slice(0, 15)
+    };
     return JSON.stringify({
+        version: chrome.runtime?.getManifest?.()?.version || '2.6.4',
         timestamp: new Date().toISOString(),
         tabUrl: currentTabUrl,
         siteId: currentSiteId,
@@ -423,13 +434,30 @@ function buildDebugReport() {
         inputs: {
             title: document.getElementById('input-page-title').value.trim(),
             path: document.getElementById('input-page-path').value.trim(),
-            hasSeoContent: Boolean(document.getElementById('input-seo-content').value.trim()),
-            addHtmlSitemap: document.getElementById('cb-html-sitemap').checked,
-            addXmlSitemap: document.getElementById('cb-xml-sitemap').checked
+            layout: document.getElementById('select-layout')?.value || '',
+            addBreadcrumbs: Boolean(document.getElementById('cb-add-breadcrumbs')?.checked),
+            hasSeoContent: Boolean(document.getElementById('input-seo-content').value.trim())
         },
-        diagnostics: lastDiagnostics,
-        logs: runLogs.slice(-40)
+        diagnostics: compactDiag,
+        logs: runLogs.slice(-25)
     }, null, 2);
+}
+
+function downloadDebugJson() {
+    const report = buildDebugReport();
+    const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(11, 19);
+    const stepTag = lastFailedStep ? `step${lastFailedStep}` : 'log';
+    const filename = `composer_debug_${stepTag}_${ts}.json`;
+    const blob = new Blob([report], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    addLog(`💾 Debug guardado como "${filename}" (${(report.length / 1024).toFixed(1)} KB).`, 'success');
 }
 
 // Detect active tab and Site ID (from Composer, Cox DealerCenter, or live DDC site)
@@ -1144,8 +1172,14 @@ document.getElementById('btn-clear-logs').addEventListener('click', () => {
 document.getElementById('btn-copy-logs').addEventListener('click', async () => {
     const report = buildDebugReport();
     await navigator.clipboard.writeText(report);
-    addLog('Reporte completo copiado al portapapeles.', 'success');
+    addLog('Reporte ligero copiado al portapapeles.', 'success');
 });
+
+const dlLogsBtn = document.getElementById('btn-download-logs');
+if (dlLogsBtn) dlLogsBtn.addEventListener('click', downloadDebugJson);
+
+const dlDebugBtn = document.getElementById('btn-download-debug');
+if (dlDebugBtn) dlDebugBtn.addEventListener('click', downloadDebugJson);
 
 document.getElementById('btn-copy-debug').addEventListener('click', async () => {
     const report = buildDebugReport();

@@ -477,19 +477,22 @@
                     }
                 });
 
-                doc.querySelectorAll('[data-widget-name], .ddc-content').forEach(w => {
-                    if (isVisible(w) && contentWidgets.length < 20) {
+                doc.querySelectorAll('[data-widget-name], .ddc-content, .content-raw, [id*="raw-content" i], [class*="raw-content" i]').forEach(w => {
+                    if (contentWidgets.length < 25) {
                         const inFooter = Boolean(w.closest('footer, .ddc-footer, [id*="footer" i], [class*="footer" i]'));
                         const inHeader = Boolean(w.closest('header, .ddc-header, [id*="header" i], [class*="header" i]'));
-                        contentWidgets.push({
-                            widgetName: w.getAttribute('data-widget-name') || undefined,
-                            widgetId: w.getAttribute('data-widget-id') || undefined,
-                            id: w.id || undefined,
-                            inFooter,
-                            inHeader,
-                            textSample: (w.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 50),
-                            classes: (w.className || '').toString().slice(0, 60)
-                        });
+                        const rect = w.getBoundingClientRect ? w.getBoundingClientRect() : { width: 0, height: 0 };
+                        if (!inFooter && !inHeader) {
+                            contentWidgets.push({
+                                widgetName: w.getAttribute('data-widget-name') || undefined,
+                                widgetId: w.getAttribute('data-widget-id') || undefined,
+                                id: w.id || undefined,
+                                visible: isVisible(w),
+                                size: `${Math.round(rect.width)}x${Math.round(rect.height)}`,
+                                textSample: (w.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 50),
+                                classes: (w.className || '').toString().slice(0, 65)
+                            });
+                        }
                     }
                 });
 
@@ -1466,13 +1469,40 @@
 
                 const findRawHtmlWidget = () => {
                     for (const doc of getAllDocs()) {
+                        // Priority 1: Direct content-raw / raw-content / raw-html selectors (including 0-height empty widgets whose container is clickable!)
                         const rawWidgets = Array.from(
-                            doc.querySelectorAll('[data-widget-name="content-raw"], [data-widget-name*="content-raw" i], .content-raw')
-                        ).filter(el => isVisible(el) && !isInHeaderOrFooter(el));
-                        if (rawWidgets.length > 0) {
-                            const w = rawWidgets[0];
-                            const leaf = Array.from(w.querySelectorAll('p, span, div')).reverse().find(ch => isVisible(ch) && /Click to Edit|Raw HTML/i.test(ch.innerText || '')) || w;
-                            return { el: w, leafEl: leaf, doc, matchedBy: 'content-raw' };
+                            doc.querySelectorAll(
+                                '[data-widget-name*="raw" i], [data-widget-id*="raw" i], [id*="raw-content" i], .content-raw, [class*="content-raw" i], [class*="raw-html" i], [class*="raw-content" i]'
+                            )
+                        ).filter(el => !isInHeaderOrFooter(el) && !el.closest('#cmsc-page-editor-ct'));
+
+                        for (const w of rawWidgets) {
+                            // Prefer a visible clickable element (either w itself, a visible child, or its closest visible container)
+                            let target = isVisible(w) ? w : null;
+                            if (!target) {
+                                target = Array.from(w.querySelectorAll('div, p, span, a, button')).find(isVisible) || null;
+                            }
+                            if (!target) {
+                                let p = w.parentElement;
+                                for (let d = 0; d < 4 && p && p !== doc.body; d++) {
+                                    if (isVisible(p)) { target = p; break; }
+                                    p = p.parentElement;
+                                }
+                            }
+                            if (target) {
+                                const leaf = Array.from(target.querySelectorAll('p, span, div')).reverse().find(ch => isVisible(ch) && /Click to Edit|Raw HTML|Custom HTML/i.test(ch.innerText || '')) || target;
+                                return { el: target, leafEl: leaf, doc, matchedBy: w.getAttribute('data-widget-name') || w.id || (w.className || '').toString().slice(0, 30) || 'content-raw' };
+                            }
+                        }
+
+                        // Priority 2: Visible placeholder text mentioning "Raw HTML" / "Raw Content" in main body
+                        const txtNode = Array.from(doc.querySelectorAll('div, p, span')).find(el => {
+                            if (!isVisible(el) || isInHeaderOrFooter(el) || el.closest('#cmsc-page-editor-ct')) return false;
+                            const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                            return t.length > 0 && t.length < 80 && /\bRaw\s+HTML\b|\bRaw\s+Content\b/i.test(t);
+                        });
+                        if (txtNode) {
+                            return { el: txtNode.closest('[data-widget-name], .ddc-content, .mod') || txtNode, leafEl: txtNode, doc, matchedBy: 'text("Raw HTML")' };
                         }
                     }
                     return null;
@@ -1518,11 +1548,55 @@
                     await sleep(300);
                 };
 
-                const rawHit = await waitForReady(findRawHtmlWidget, 'widget "Raw HTML Content" (content-raw)', { timeout: 12000, requireEnabled: false, stableMs: 400 });
-                highlightEl(rawHit.el, '#f59e0b');
-                sendMsg('[Breadcrumbs] Widget "Raw HTML Content" ubicado. Haciendo clic para abrir editor...', 'info');
-                await humanClick(rawHit.leafEl || rawHit.el, 'Widget "Raw HTML Content"');
-                await sleep(1000);
+                // Poll directly for Raw HTML widget (without isComposerBusy() blocking!)
+                let rawHit = null;
+                const rawFindEnd = Date.now() + 8000;
+                while (Date.now() < rawFindEnd && !rawHit) {
+                    rawHit = findRawHtmlWidget();
+                    if (rawHit) break;
+                    await sleep(250);
+                }
+
+                if (rawHit) {
+                    highlightEl(rawHit.el, '#f59e0b');
+                    sendMsg(`[Breadcrumbs] Widget "Raw HTML Content" ubicado (${rawHit.matchedBy}). Haciendo clic...`, 'info');
+                    await humanClick(rawHit.leafEl || rawHit.el, 'Widget "Raw HTML Content"');
+                    await sleep(1000);
+                } else {
+                    sendMsg('[Breadcrumbs] Widget no visible en canvas (0px vacío); abriendo vía Page Designer (Edit Page)...', 'info');
+                    const rightEditBtn = queryAcrossDocs('button.page-edit, .page-edit button, .page-edit, [class*="page-edit" i]');
+                    if (rightEditBtn) {
+                        await humanClick(rightEditBtn.el, '[Breadcrumbs] Edit Page lateral');
+                        await sleep(1000);
+                    }
+                    // Expand "Raw HTML Content" section in Page Designer tree and click its widget node
+                    const rawLi = (() => {
+                        for (const doc of getAllDocs()) {
+                            const root = doc.querySelector('#cmsc-page-editor-ct') || doc.body;
+                            if (!root) continue;
+                            const hit = Array.from(root.querySelectorAll('li')).find(li => {
+                                if (!isVisible(li)) return false;
+                                const t = (li.innerText || '').replace(/\s+/g, ' ').trim();
+                                return /^Raw\s*HTML\s*Content\b/i.test(t);
+                            });
+                            if (hit) return hit;
+                        }
+                        return null;
+                    })();
+                    if (rawLi) {
+                        for (let eTry = 0; eTry < 3; eTry++) {
+                            const chev = rawLi.querySelector('[data-testid="ChevronRightIcon"]');
+                            if (!chev || !isVisible(chev)) break;
+                            await humanClick(chev.closest('button') || chev, '[Breadcrumbs] Expandir Raw HTML Content');
+                            await sleep(500);
+                        }
+                        const rawBdi = Array.from(rawLi.querySelectorAll('bdi')).reverse().find(isVisible);
+                        if (rawBdi) {
+                            await humanClick(rawBdi, '[Breadcrumbs] Abrir widget Raw HTML desde árbol');
+                            await sleep(1000);
+                        }
+                    }
+                }
 
                 // Wait for CodeMirror 6 (div.cm-content) or fallback editor
                 let cm6List = [];

@@ -347,7 +347,7 @@
 <body>
   <header>
     <div class="header-title">
-      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.6.3</span>
+      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.6.4</span>
     </div>
     <div id="site-id-badge" class="site-badge">Detectando...</div>
   </header>
@@ -632,8 +632,9 @@
     <div id="error-banner" class="error-banner">
       <strong id="error-banner-title">⚠️ Se trabó en un paso</strong>
       <div id="error-banner-msg"></div>
-      <div style="margin-top: 0.45rem;">
-        <button id="btn-copy-debug" class="btn btn-secondary" style="background: #b91c1c;">📋 Copiar Reporte de Debug</button>
+      <div style="margin-top: 0.45rem; display:flex; gap:0.4rem; flex-wrap:wrap;">
+        <button id="btn-download-debug" class="btn btn-secondary" style="background: #b91c1c;">💾 Descargar Debug (.json)</button>
+        <button id="btn-copy-debug" class="btn btn-secondary" style="background: #7f1d1d;">📋 Copiar</button>
       </div>
     </div>
   </div>
@@ -643,7 +644,8 @@
     <div class="card-title">
       <span>4. Consola de Ejecución</span>
       <div class="btn-row">
-        <button id="btn-copy-logs" class="btn btn-secondary">📋 Copiar Logs</button>
+        <button id="btn-download-logs" class="btn btn-secondary" title="Descargar reporte ligero en JSON">💾 JSON</button>
+        <button id="btn-copy-logs" class="btn btn-secondary">📋 Copiar</button>
         <button id="btn-clear-logs" class="btn btn-secondary">Limpiar</button>
       </div>
     </div>
