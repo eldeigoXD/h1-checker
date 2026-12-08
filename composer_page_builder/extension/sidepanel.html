@@ -347,7 +347,7 @@
 <body>
   <header>
     <div class="header-title">
-      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.6.4</span>
+      <img src="icons/icon-32.png" alt="Logo" style="width: 22px; height: 22px; border-radius: 50%;"> Page Builder <span id="ext-version-badge" style="font-size:0.68rem; font-weight:600; color:#94a3b8; background:#0f172a; border:1px solid #334155; padding:0.08rem 0.35rem; border-radius:4px;">v2.7.0</span>
     </div>
     <div id="site-id-badge" class="site-badge">Detectando...</div>
   </header>
@@ -388,6 +388,7 @@
     <div id="ext-tags-row" class="tag-row"></div>
     <div class="crit-meta">📐 Layout: <code id="ext-layout-name">SRP Standard w/ Images</code></div>
     <div class="crit-meta" id="ext-blocks-summary-row" style="display:none;">🧩 Bloques SEO: <code id="ext-blocks-summary">—</code></div>
+    <div class="crit-meta" id="ext-faqs-summary-row" style="display:none;">❓ FAQs: <code id="ext-faqs-summary">—</code></div>
     <div class="crit-meta">🛒 Inventario: <code id="ext-inv-url">—</code></div>
     <div class="crit-meta">📂 Media Library: <code id="ext-media-folder">—</code></div>
     <div id="ext-thumbs-strip" class="thumb-strip"></div>
@@ -424,6 +425,9 @@
       </label>
       <label class="checkbox-item">
         <input type="checkbox" id="cb-xml-sitemap" checked> XML Sitemap
+      </label>
+      <label class="checkbox-item" title="Cuando el SEO incluye FAQs, agrega sección Empty + Accordion Content + Schema = true">
+        <input type="checkbox" id="cb-enable-faqs" checked> ❓ FAQs (Accordion)
       </label>
       <label class="checkbox-item" title="Solo cuando se pida: agrega Raw HTML Content antes de Inventory e inyecta los Breadcrumbs">
         <input type="checkbox" id="cb-add-breadcrumbs"> 🍞 Breadcrumbs (Raw HTML)
@@ -505,7 +509,7 @@
           <input type="checkbox" id="cb-auto-create-inv" checked> Crear/Actualizar filtro en Cox al construir
         </label>
         <label class="checkbox-item" style="font-size:0.75rem;">
-          <input type="checkbox" id="cb-auto-assign-inv" checked> Asignar <code style="color:#93c5fd;">auto-...</code> en Composer (Paso 8)
+          <input type="checkbox" id="cb-auto-assign-inv" checked> Asignar <code style="color:#93c5fd;">auto-...</code> en Composer (Paso 9)
         </label>
       </div>
 
@@ -530,7 +534,7 @@
       <span>3. Progreso en Vivo</span>
       <div style="display:flex; align-items:center; gap:0.45rem;">
         <span id="live-timer-badge" class="timer-pill">⏱️ 00:00</span>
-        <span id="progress-counter" style="color: #93c5fd; font-weight: 700;">0 / 8</span>
+        <span id="progress-counter" style="color: #93c5fd; font-weight: 700;">0 / 9</span>
       </div>
     </div>
 
@@ -613,7 +617,17 @@
         <span class="step-icon">⏳</span>
         <div class="step-body">
           <div class="step-header">
-            <span class="step-label">8. Vincular Inventario (auto-...) + Ctrl+P</span>
+            <span class="step-label">8. Configurar FAQs (Accordion + Schema)</span>
+            <span class="step-badge">Pendiente</span>
+          </div>
+          <div class="step-detail">Edit Widgets &amp; Layout → Accordion en Empty → Q&amp;A → Header + Schema true</div>
+        </div>
+      </li>
+      <li class="step-item" id="step-9">
+        <span class="step-icon">⏳</span>
+        <div class="step-body">
+          <div class="step-header">
+            <span class="step-label">9. Vincular Inventario (auto-...) + Ctrl+P</span>
             <span class="step-badge">Pendiente</span>
           </div>
           <div class="step-detail">Edit Page → Hidden Preferences → ws-inv-data → Save + Ctrl+P</div>

@@ -26,6 +26,7 @@
     <section class="preset-bar">
       <span class="preset-label">🧪 Probar Demo rápido:</span>
       <button class="chip-btn" id="preset-f350-images" style="background:rgba(16,185,129,0.22); border-color:rgba(16,185,129,0.55); color:#a7f3d0;">🖼️ 2026 Ford F-350 (SRP w/ Images)</button>
+      <button class="chip-btn" id="preset-expedition-faqs" style="background:rgba(139,92,246,0.22); border-color:rgba(167,139,250,0.55); color:#ddd6fe;">❓ 2027 Ford Expedition + FAQs</button>
       <button class="chip-btn" id="preset-equinox">New Chevrolet Equinox</button>
       <button class="chip-btn" id="preset-ford-suv">Used Ford SUVs Under $25,000</button>
       <button class="chip-btn" id="preset-rav4-2027">2027 Toyota RAV4</button>
@@ -89,6 +90,9 @@
           </label>
           <label class="checkbox-label" title="Marca esto si además quieres correr tu Ollama local (procesar_en_pc_una_vez.bat)">
             <input type="checkbox" id="cb-queue-pc" /> Encolar para refinar en mi PC (Ollama)
+          </label>
+          <label class="checkbox-label" title="Cuando el SEO incluye FAQs, los extrae a una sección Empty con Accordion Content y activa Schema = true (desmárcalo si el ticket pide *NOT accordion style)">
+            <input type="checkbox" id="cb-enable-faqs" checked /> ❓ FAQs en Accordion
           </label>
           <label class="checkbox-label" title="Solo cuando se pida: agrega sección Raw HTML Content antes del inventario con Breadcrumbs Schema.org">
             <input type="checkbox" id="cb-add-breadcrumbs" /> 🍞 Añadir Breadcrumbs
@@ -183,6 +187,19 @@
           <div class="result-block hidden" id="seo-blocks-panel">
             <div class="block-label">🧩 Bloques SEO por Sección &amp; Selección de Imagen (Criterio 3 Etiquetas)</div>
             <div id="seo-blocks-list" class="seo-blocks-list"></div>
+          </div>
+
+          <!-- Extracted FAQs Accordion Preview (only shown when FAQs detected & enabled) -->
+          <div class="result-block hidden" id="faqs-panel" style="background:rgba(139,92,246,0.09); border:1px solid rgba(167,139,250,0.45); border-radius:8px; padding:0.75rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.45rem; flex-wrap:wrap;">
+              <div class="block-label" style="color:#c4b5fd; margin:0;">❓ FAQs Extraídos → Sección "Empty" + Accordion (<span id="crit-faq-count">0</span> preguntas)</div>
+              <span class="pill pill-success" style="font-size:0.68rem; padding:0.12rem 0.5rem;">Schema: true</span>
+            </div>
+            <div style="margin-bottom:0.5rem;">
+              <label for="crit-faq-header" style="font-size:0.7rem; color:#cbd5e1;">Header del Accordion (widgetHeading)</label>
+              <input type="text" id="crit-faq-header" placeholder="FAQs" style="padding:0.38rem 0.55rem; font-size:0.8rem;" />
+            </div>
+            <div id="faqs-list" style="display:flex; flex-direction:column; gap:0.4rem; max-height:220px; overflow-y:auto;"></div>
           </div>
 
           <!-- Cox Inventory Config Card -->

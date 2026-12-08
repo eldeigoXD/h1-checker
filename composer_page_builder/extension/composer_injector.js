@@ -113,9 +113,9 @@
             });
         } catch (e) {}
         if (status === 'running') {
-            updateHud(`🦎 [Paso ${step}/8] ${shortLabel || detail}`, 'busy');
+            updateHud(`🦎 [Paso ${step}/9] ${shortLabel || detail}`, 'busy');
         } else if (status === 'error') {
-            updateHud(`❌ [Paso ${step}/8] ${detail}`, 'error');
+            updateHud(`❌ [Paso ${step}/9] ${detail}`, 'error');
         }
     };
 
@@ -477,7 +477,7 @@
                     }
                 });
 
-                doc.querySelectorAll('[data-widget-name], .ddc-content, .content-raw, [id*="raw-content" i], [class*="raw-content" i]').forEach(w => {
+                doc.querySelectorAll('[data-widget-name], .ddc-content, .content-raw, .ws-accordion-content, [class*="empty-one" i], [id*="raw-content" i], [class*="raw-content" i]').forEach(w => {
                     if (contentWidgets.length < 25) {
                         const inFooter = Boolean(w.closest('footer, .ddc-footer, [id*="footer" i], [class*="footer" i]'));
                         const inHeader = Boolean(w.closest('header, .ddc-header, [id*="header" i], [class*="header" i]'));
@@ -672,7 +672,7 @@
         sendMsg(`🚀 Iniciando en Composer (${assignOnly ? 'Solo asignar inventario' : 'Construcción completa'}, espera: ${STEP_DELAY}ms)...`, 'info');
 
         if (assignOnly) {
-            for (let s = 1; s <= 7; s++) {
+            for (let s = 1; s <= 8; s++) {
                 reportStep(s, 'skipped', 'Omitido (modo solo asignar inventario).');
             }
         } else {
@@ -894,8 +894,8 @@
             // Short fallback query if full phrase returns nothing
             const firstTwo = clean.split(/\s+/).slice(0, 2).join(' ');
             if (firstTwo && !queries.includes(firstTwo)) queries.push(firstTwo);
-            // Sections that have similarly-named neighbors MUST only match exactRx so we never pick "Vehicle Lead Form" or "Content Centered Over Background"
-            const disallowLoose = /^(?:content\s*centered|lead\s*form|raw\s*html\s*content|content\s*(?:w\/|with)\s*image\s*(?:left|right))$/i.test(clean);
+            // Sections that have similarly-named neighbors MUST only match exactRx so we never pick "Empty - 50/50", "Vehicle Lead Form", or "Content Centered Over Background"
+            const disallowLoose = /^(?:empty|content\s*centered|lead\s*form|raw\s*html\s*content|content\s*(?:w\/|with)\s*image\s*(?:left|right))$/i.test(clean);
             return { exactRx, looseRx, queries, disallowLoose };
         };
 
@@ -2196,15 +2196,1008 @@
 
             reportStep(7, 'done', `${updatedImagesCount}/${imageBlocksToInject.length} imágenes insertadas en Content w/ Image.`);
         }
+
+        // ── Helpers compartidos para menú superior "Edit Page" (usados en Paso 8 y Paso 9) ──
+        const findTopEditPageBtnShared = () => {
+            const byIcon = queryAcrossDocs('button.edit-tools-icon');
+            if (byIcon) return byIcon;
+            for (const doc of getAllDocs()) {
+                const btns = Array.from(doc.querySelectorAll('button')).filter(b => {
+                    if (!isVisible(b)) return false;
+                    const cls = (b.className || '').toLowerCase();
+                    if (cls.includes('page-edit')) return false;
+                    return /^Edit Page$/i.test((b.innerText || b.textContent || '').trim());
+                });
+                if (btns.length > 0) return { el: btns[0], doc };
+            }
+            return null;
+        };
+
+        const findExtMenuItemShared = (regex) => {
+            for (const doc of getAllDocs()) {
+                const items = Array.from(doc.querySelectorAll('a.x-menu-item, .x-menu-item-text, li.x-menu-list-item, [role="menuitem"]')).filter(el => {
+                    if (!isVisible(el)) return false;
+                    const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                    return regex.test(t);
+                });
+                if (items.length > 0) {
+                    const target = items[0].closest('a.x-menu-item, li.x-menu-list-item, [role="menuitem"]') || items[0];
+                    return { el: target, doc };
+                }
+            }
+            return null;
+        };
+
+        const pollDirectShared = async (fn, desc, timeout = 10000) => {
+            const end = Date.now() + timeout;
+            while (Date.now() < end) {
+                try {
+                    const hit = fn();
+                    if (hit && hit.el && isVisible(hit.el)) return hit;
+                } catch (e) {}
+                await sleep(250);
+            }
+            throw new Error(`Timeout (${timeout / 1000}s) esperando: ${desc}`);
+        };
+
+        const openTopEditPageDropdown = async (expectedItemRx) => {
+            if (findExtMenuItemShared(expectedItemRx)) return;
+            const topEditHit = await pollDirectShared(findTopEditPageBtnShared, 'botón superior "Edit Page"', 10000);
+            await humanClick(topEditHit.el, 'botón superior "Edit Page"');
+            await sleep(700);
+            if (!findExtMenuItemShared(expectedItemRx)) {
+                const arrowWrap = topEditHit.el.closest('.x-btn-arrow, .x-btn-mc, table.x-btn');
+                if (arrowWrap) {
+                    const rect = arrowWrap.getBoundingClientRect();
+                    const rightEdgeX = rect.right - 6;
+                    const midY = rect.top + rect.height / 2;
+                    const win = topEditHit.doc.defaultView || window;
+                    arrowWrap.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: rightEdgeX, clientY: midY, view: win }));
+                    arrowWrap.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: rightEdgeX, clientY: midY, view: win }));
+                    arrowWrap.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: rightEdgeX, clientY: midY, view: win }));
+                    await sleep(700);
+                }
+            }
+        };
+
+        // ── PASO 8: Configurar FAQs en sección "Empty" (Accordion Content: Q&A PRIMERO → Header & Schema=true AL FINAL) ──
+        const faqPlan = (config.faqs && config.faqs.enabled && Array.isArray(config.faqs.items) && config.faqs.items.length > 0)
+            ? config.faqs
+            : null;
+
+        if (!faqPlan) {
+            reportStep(8, 'skipped', 'Omitido (sin sección de FAQs en Accordion).');
+        } else {
+            const faqItems = faqPlan.items;
+            const faqHeader = String(faqPlan.header || 'FAQs').trim() || 'FAQs';
+            reportStep(8, 'running', `Preparando sección de FAQs (${faqItems.length} preguntas → Header: "${faqHeader}")...`, 'Edit Widgets & Layout');
+
+            const isInHdrOrFtr = (el) => {
+                if (!el) return false;
+                if (el.closest('header, footer, .ddc-header, .ddc-footer, #hd, #ft, .page-hd, .page-ft')) return true;
+                let curr = el;
+                for (let i = 0; i < 8 && curr && curr !== curr.ownerDocument.body; i++) {
+                    const idCls = `${curr.id || ''} ${(curr.className && curr.className.toString) ? curr.className.toString() : ''}`.toLowerCase();
+                    if (/(?:^|[\s_-])(footer|header|site-footer|site-header|ddc-footer|ddc-header|alert-banner|navigation)(?:$|[\s_-])/.test(idCls)) {
+                        return true;
+                    }
+                    curr = curr.parentElement;
+                }
+                return false;
+            };
+
+            const toMainWindowBox = (el) => {
+                const r = el.getBoundingClientRect();
+                let offX = 0;
+                let offY = 0;
+                let currWin = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+                while (currWin && currWin !== window && currWin.frameElement) {
+                    const fr = currWin.frameElement.getBoundingClientRect();
+                    offX += fr.left;
+                    offY += fr.top;
+                    currWin = currWin.parent;
+                }
+                return {
+                    left: r.left + offX,
+                    top: r.top + offY,
+                    right: r.right + offX,
+                    bottom: r.bottom + offY,
+                    width: r.width,
+                    height: r.height,
+                    centerX: r.left + offX + r.width / 2,
+                    centerY: r.top + offY + r.height / 2,
+                    localCenterX: r.left + r.width / 2,
+                    localCenterY: r.top + r.height / 2
+                };
+            };
+
+            const findAccordionWidget = () => {
+                for (const doc of getAllDocs()) {
+                    const els = Array.from(doc.querySelectorAll(
+                        '[data-widget-name="ws-accordion-content"], [data-widget-name*="accordion" i], .ws-accordion-content, [id*="accordion-content" i]'
+                    )).filter(el => !isInHdrOrFtr(el) && !el.closest('#cmsc-page-editor-ct'));
+                    for (const el of els) {
+                        if (isVisible(el)) return { el, doc };
+                        if (el.parentElement && isVisible(el.parentElement)) return { el: el.parentElement, doc };
+                    }
+                }
+                return null;
+            };
+
+            const findAccordionPaletteTile = () => {
+                // Search strictly in main document (Widget Palette lives in main ExtJS frame)
+                const candidates = Array.from(document.querySelectorAll('div, span, li, a, dd, td, p')).filter(el => {
+                    if (!isVisible(el)) return false;
+                    if (el.closest('#cmsc-page-editor-ct, #ddc-builder-hud, .x-window')) return false;
+                    const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (!/^Accordion Content$/i.test(t)) return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width >= 20 && r.width <= 360 && r.height >= 10 && r.height <= 150;
+                });
+                if (!candidates.length) return null;
+                candidates.sort((a, b) => (a.children.length - b.children.length) || (a.getBoundingClientRect().width * a.getBoundingClientRect().height - b.getBoundingClientRect().width * b.getBoundingClientRect().height));
+                const leaf = candidates[0];
+                const wrapperEl = leaf.closest('.widget-item, .x-view-item, [draggable="true"], dd, li, tr') || leaf.parentElement || leaf;
+                return { el: leaf, wrapperEl, doc: document };
+            };
+
+            const findEmptyDropZone = () => {
+                const allDocs = getAllDocs();
+                // Check iframe docs first (where .empty-one-1 / .ddc-container lives), then main doc overlays
+                const orderedDocs = [...allDocs.filter(d => d !== document), document];
+
+                const resolveVisibleBox = (node) => {
+                    if (isVisible(node) && node.getBoundingClientRect().width > 40 && node.getBoundingClientRect().height >= 8) return node;
+                    let p = node.parentElement;
+                    for (let d = 0; d < 4 && p && p !== node.ownerDocument.body; d++) {
+                        const r = p.getBoundingClientRect();
+                        if (isVisible(p) && r.width > 40 && r.height >= 8) return p;
+                        p = p.parentElement;
+                    }
+                    return isVisible(node) ? node : null;
+                };
+
+                // Priority 1: Explicit `empty-one` container from Composer's "Empty" section
+                for (const doc of orderedDocs) {
+                    const emptyOnes = Array.from(doc.querySelectorAll(
+                        '.empty-one-1, [class*="empty-one" i], [id*="empty-one" i], [data-container-name*="empty-one" i], [data-name*="empty-one" i]'
+                    )).filter(el => {
+                        if (isInHdrOrFtr(el) || el.closest('#cmsc-page-editor-ct, #ddc-builder-hud')) return false;
+                        return el.querySelectorAll('.ddc-content, [data-widget-name]').length === 0;
+                    });
+                    for (const eo of emptyOnes) {
+                        const box = resolveVisibleBox(eo);
+                        if (box) return { el: box, doc, matchedBy: eo.className || eo.id || 'empty-one' };
+                    }
+                }
+
+                // Priority 2: Any empty `.ddc-container` in page body (outside header/footer/inventory/page-title)
+                for (const doc of orderedDocs) {
+                    const emptyContainers = Array.from(doc.querySelectorAll(
+                        '.ddc-container, [data-container-name], [class*="ddc-container" i]'
+                    )).filter(el => {
+                        if (isInHdrOrFtr(el) || el.closest('#cmsc-page-editor-ct')) return false;
+                        const sig = `${el.id || ''} ${(el.className || '').toString()} ${el.getAttribute('data-container-name') || ''}`.toLowerCase();
+                        if (/inventory|ws-inv|page-title|header|footer|nav/.test(sig)) return false;
+                        // Exclude nested parent containers that wrap child .ddc-container
+                        if (el.querySelector('.ddc-container')) return false;
+                        return el.querySelectorAll('.ddc-content, [data-widget-name]').length === 0;
+                    });
+
+                    const visibleEmpty = emptyContainers.map(resolveVisibleBox).filter(Boolean);
+                    if (visibleEmpty.length > 0) {
+                        // Prefer the empty container located below the first body content widget if prose widgets exist
+                        const bodyContents = Array.from(doc.querySelectorAll('[data-widget-name="content-default"], .ddc-content.content-default')).filter(w => isVisible(w) && !isInHdrOrFtr(w));
+                        if (bodyContents.length > 0 && visibleEmpty.length > 1) {
+                            const firstTop = bodyContents[0].getBoundingClientRect().top;
+                            const belowIntro = visibleEmpty.filter(c => c.getBoundingClientRect().top >= firstTop - 10);
+                            if (belowIntro.length > 0) {
+                                return { el: belowIntro[0], doc, matchedBy: 'empty .ddc-container (body)' };
+                            }
+                        }
+                        return { el: visibleEmpty[0], doc, matchedBy: 'empty .ddc-container' };
+                    }
+                }
+
+                // Priority 3: Main-document overlay label mentioning "empty-one" in Edit Widgets & Layout mode
+                const overlayLbl = Array.from(document.querySelectorAll('div, span')).find(el => {
+                    if (!isVisible(el) || el.closest('#cmsc-page-editor-ct, #ddc-builder-hud')) return false;
+                    const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                    return /^empty-one(?:-\d+)?$/i.test(t);
+                });
+                if (overlayLbl) {
+                    const box = overlayLbl.parentElement && isVisible(overlayLbl.parentElement) ? overlayLbl.parentElement : overlayLbl;
+                    return { el: box, doc: document, matchedBy: 'overlay("empty-one")' };
+                }
+
+                return null;
+            };
+
+            // ── 8.1 & 8.2: Activar "Edit Widgets & Layout", buscar "accordion" y arrastrar "Accordion Content" a "Empty" ──
+            let accWidgetHit = findAccordionWidget();
+            if (!accWidgetHit) {
+                const preInputs = new Set(Array.from(document.querySelectorAll('input')).filter(isVisible));
+
+                if (!findAccordionPaletteTile()) {
+                    await openTopEditPageDropdown(/Edit Widgets\s*(?:&|and)\s*Layout/i);
+                    const editWidgetsItem = await pollDirectShared(
+                        () => findExtMenuItemShared(/Edit Widgets\s*(?:&|and)\s*Layout/i),
+                        'opción "Edit Widgets & Layout"',
+                        8000
+                    );
+                    await humanClick(editWidgetsItem.el, '"Edit Widgets & Layout"');
+                    await waitUntilIdle(Math.max(1400, STEP_DELAY));
+                }
+
+                // Find Widget Palette search input in main document (#ext-comp-1139 in recording)
+                const findWidgetSearchInput = () => {
+                    const allInps = Array.from(document.querySelectorAll('input.x-form-text, input[type="text"], input[type="search"]')).filter(inp => {
+                        if (!isVisible(inp) || inp.disabled || inp.readOnly) return false;
+                        if (inp.closest('#cmsc-page-editor-ct, .x-window')) return false;
+                        const val = (inp.value || '').toLowerCase();
+                        // Never pick the top URL / deeplink navigation bar!
+                        if (val.startsWith('/') || val.includes('.htm')) return false;
+                        return true;
+                    });
+                    const newlyAppeared = allInps.find(inp => !preInputs.has(inp));
+                    if (newlyAppeared) return newlyAppeared;
+                    const byHint = allInps.find(inp => {
+                        const meta = `${inp.placeholder || ''} ${inp.name || ''} ${inp.getAttribute('aria-label') || ''} ${(inp.parentElement && inp.parentElement.className) || ''}`.toLowerCase();
+                        return /filter|search|widget|palette/.test(meta);
+                    });
+                    return byHint || allInps[allInps.length - 1] || null;
+                };
+
+                reportStep(8, 'running', 'Filtrando librería de widgets por "accordion"...', 'Buscar "accordion"');
+                await sleep(500);
+                const widgetSearchInp = findWidgetSearchInput();
+                if (widgetSearchInp) {
+                    widgetSearchInp.focus();
+                    highlightEl(widgetSearchInp, '#3b82f6');
+                    setNativeValue(widgetSearchInp, '');
+                    await sleep(120);
+                    setNativeValue(widgetSearchInp, 'accordion');
+                    for (const evType of ['keydown', 'keypress', 'keyup']) {
+                        widgetSearchInp.dispatchEvent(new KeyboardEvent(evType, { bubbles: true, key: 'n', code: 'KeyN', keyCode: 78, which: 78 }));
+                    }
+                    widgetSearchInp.dispatchEvent(new Event('input', { bubbles: true }));
+                    widgetSearchInp.dispatchEvent(new Event('change', { bubbles: true }));
+                    sendMsg('Filtro de Widgets = "accordion"', 'info');
+                    await sleep(800);
+                } else {
+                    sendMsg('⚠️ No se detectó buscador de Widgets; buscando "Accordion Content" directamente en la paleta...', 'warn');
+                }
+
+                const tileHit = await pollDirectShared(findAccordionPaletteTile, 'widget "Accordion Content" en la paleta', 10000);
+                const dropHit = await pollDirectShared(findEmptyDropZone, 'contenedor vacío de la sección "Empty"', 10000);
+                sendMsg(`Sección "Empty" ubicada (${dropHit.matchedBy}). Arrastrando "Accordion Content"...`, 'info');
+
+                const performDragAttempt = async (sourceEl, useHtml5Fallback = false) => {
+                    // MUST scroll drop target into viewport BEFORE mousedown so Ext.dd.DragDropMgr.refreshCache() snapshots accurate coords!
+                    dropHit.el.scrollIntoView({ block: 'center', inline: 'center' });
+                    sourceEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    await sleep(550);
+
+                    const srcBox = toMainWindowBox(sourceEl);
+                    const dstBox = toMainWindowBox(dropHit.el);
+                    const startX = Math.round(srcBox.centerX);
+                    const startY = Math.round(srcBox.centerY);
+                    const endX = Math.round(dstBox.centerX);
+                    const endY = Math.round(dstBox.centerY);
+
+                    highlightEl(sourceEl, '#f59e0b');
+                    highlightEl(dropHit.el, '#3b82f6');
+
+                    const mkMouse = (type, x, y, buttons = 1, winRef = window) => new MouseEvent(type, {
+                        bubbles: true,
+                        cancelable: true,
+                        view: winRef,
+                        clientX: x,
+                        clientY: y,
+                        screenX: x,
+                        screenY: y,
+                        button: 0,
+                        buttons
+                    });
+
+                    sourceEl.dispatchEvent(mkMouse('mouseover', startX, startY, 0));
+                    sourceEl.dispatchEvent(mkMouse('mousemove', startX, startY, 0));
+                    await sleep(100);
+
+                    try { sourceEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, view: window, clientX: startX, clientY: startY, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' })); } catch (e) {}
+                    sourceEl.dispatchEvent(mkMouse('mousedown', startX, startY, 1));
+                    await sleep(120);
+
+                    // Cross ExtJS 3px clickPixelThresh so startDrag() + activateShim() (#ext-dd-shim) fire!
+                    const threshX = startX + 8;
+                    const threshY = startY + 8;
+                    sourceEl.dispatchEvent(mkMouse('mousemove', threshX, threshY, 1));
+                    document.dispatchEvent(mkMouse('mousemove', threshX, threshY, 1));
+                    await sleep(150);
+
+                    const steps = 12;
+                    for (let s = 1; s <= steps; s++) {
+                        const t = s / steps;
+                        const mx = Math.round(threshX + (endX - threshX) * t);
+                        const my = Math.round(threshY + (endY - threshY) * t);
+                        const shim = document.getElementById('ext-dd-shim');
+                        const moveTarget = (shim && isVisible(shim))
+                            ? shim
+                            : (document.elementFromPoint(mx, my) || document.body);
+                        try { moveTarget.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, view: window, clientX: mx, clientY: my, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' })); } catch (e) {}
+                        moveTarget.dispatchEvent(mkMouse('mousemove', mx, my, 1));
+
+                        if (s >= steps - 2 && dropHit.doc !== document) {
+                            const iWin = dropHit.doc.defaultView || window;
+                            dropHit.el.dispatchEvent(mkMouse('mouseover', Math.round(dstBox.localCenterX), Math.round(dstBox.localCenterY), 1, iWin));
+                            dropHit.el.dispatchEvent(mkMouse('mousemove', Math.round(dstBox.localCenterX), Math.round(dstBox.localCenterY), 1, iWin));
+                        }
+                        await sleep(45);
+                    }
+
+                    // Hold over target so ExtJS DragDropMgr registers valid drop zone
+                    await sleep(350);
+                    const shimEnd = document.getElementById('ext-dd-shim');
+                    const upTarget = (shimEnd && isVisible(shimEnd))
+                        ? shimEnd
+                        : (document.elementFromPoint(endX, endY) || document.body);
+                    upTarget.dispatchEvent(mkMouse('mousemove', endX, endY + 1, 1));
+                    await sleep(120);
+
+                    if (useHtml5Fallback) {
+                        try {
+                            const dt = new DataTransfer();
+                            sourceEl.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, clientX: startX, clientY: startY, dataTransfer: dt }));
+                            const dropOverlay = document.elementFromPoint(endX, endY) || dropHit.el;
+                            for (const tgt of [dropOverlay, dropHit.el]) {
+                                tgt.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, clientX: endX, clientY: endY, dataTransfer: dt }));
+                                tgt.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: endX, clientY: endY, dataTransfer: dt }));
+                                tgt.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: endX, clientY: endY, dataTransfer: dt }));
+                            }
+                            sourceEl.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, clientX: endX, clientY: endY, dataTransfer: dt }));
+                        } catch (e) {}
+                    }
+
+                    try { upTarget.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, view: window, clientX: endX, clientY: endY, button: 0, buttons: 0, pointerId: 1, pointerType: 'mouse' })); } catch (e) {}
+                    upTarget.dispatchEvent(mkMouse('mouseup', endX, endY, 0));
+                    document.dispatchEvent(mkMouse('mouseup', endX, endY, 0));
+                };
+
+                reportStep(8, 'running', 'Arrastrando "Accordion Content" dentro de la sección "Empty"...', 'Insertar Accordion');
+                await performDragAttempt(tileHit.el, false);
+
+                const waitDrop = async (ms) => {
+                    const end = Date.now() + ms;
+                    while (Date.now() < end) {
+                        const hit = findAccordionWidget();
+                        if (hit) return hit;
+                        await sleep(250);
+                    }
+                    return null;
+                };
+
+                accWidgetHit = await waitDrop(4500);
+                if (!accWidgetHit) {
+                    sendMsg('Reintentando arrastre de "Accordion Content" hacia la sección "Empty"...', 'warn');
+                    await performDragAttempt(tileHit.wrapperEl || tileHit.el, true);
+                    accWidgetHit = await waitDrop(5000);
+                }
+
+                if (!accWidgetHit) {
+                    throw new Error('No apareció el widget "Accordion Content" dentro de la sección "Empty" tras arrastrarlo.');
+                }
+                sendMsg('✅ Widget "Accordion Content" insertado en la sección "Empty".', 'success');
+                await waitUntilIdle(STEP_DELAY);
+            }
+
+            // ── 8.3: LLENAR TODAS LAS PREGUNTAS Y RESPUESTAS PRIMERO Y GUARDAR (ANTES DE TOCAR HEADER / SCHEMA!) ──
+            reportStep(8, 'running', `Abriendo Accordion Content para cargar ${faqItems.length} preguntas y respuestas...`, 'Abrir Accordion');
+
+            const getVisibleXWindows = () => {
+                const wins = [];
+                for (const doc of getAllDocs()) {
+                    doc.querySelectorAll('.x-window').forEach(w => {
+                        if (isVisible(w)) wins.push({ el: w, doc });
+                    });
+                }
+                return wins;
+            };
+
+            const getAccordionQuestionInputs = (winEl) => {
+                return Array.from(winEl.querySelectorAll('input.x-form-text, input[type="text"], input:not([type])')).filter(inp => {
+                    if (!isVisible(inp) || inp.disabled || inp.readOnly) return false;
+                    if (inp.classList.contains('x-trigger-noedit')) return false;
+                    if (inp.closest('.x-toolbar, .x-html-editor-tb, .x-window-tbar, .x-window-bbar, .x-panel-tbar, .x-panel-bbar')) return false;
+                    return true;
+                });
+            };
+
+            const findAccordionEditorWin = (preWinEls) => {
+                const wins = getVisibleXWindows();
+                for (let i = wins.length - 1; i >= 0; i--) {
+                    const w = wins[i];
+                    const txt = (w.el.innerText || '').toLowerCase();
+                    if (txt.includes('preference editor')) continue;
+                    if (!preWinEls.has(w.el) || getAccordionQuestionInputs(w.el).length >= 1) {
+                        if (getAccordionQuestionInputs(w.el).length >= 1) return w;
+                    }
+                }
+                return null;
+            };
+
+            const preAccWinEls = new Set(getVisibleXWindows().map(w => w.el));
+            accWidgetHit = findAccordionWidget() || accWidgetHit;
+            accWidgetHit.el.scrollIntoView({ block: 'center', inline: 'center' });
+            await sleep(450);
+
+            // Click widget body overlay in main document (#ext-gen6089 at offsetY ~ 84 in recording), avoiding top 26px toolbar icons!
+            const accBox = toMainWindowBox(accWidgetHit.el);
+            const bodyClickX = Math.round(accBox.centerX);
+            const bodyClickY = Math.round(accBox.top + Math.min(84, Math.max(32, accBox.height * 0.55)));
+            const overlayTarget = document.elementFromPoint(bodyClickX, bodyClickY);
+
+            if (overlayTarget && overlayTarget.tagName !== 'IFRAME') {
+                highlightEl(overlayTarget, '#f59e0b');
+                const mOpts = { bubbles: true, cancelable: true, view: window, clientX: bodyClickX, clientY: bodyClickY, button: 0, buttons: 1 };
+                overlayTarget.dispatchEvent(new MouseEvent('mousedown', mOpts));
+                overlayTarget.dispatchEvent(new MouseEvent('mouseup', mOpts));
+                overlayTarget.dispatchEvent(new MouseEvent('click', mOpts));
+                sendMsg(`Clic en cuerpo del widget Accordion Content <${overlayTarget.tagName.toLowerCase()}${overlayTarget.id ? '#' + overlayTarget.id : ''}>`);
+            }
+
+            let accWinHit = null;
+            const firstTryEnd = Date.now() + 2200;
+            while (Date.now() < firstTryEnd && !accWinHit) {
+                accWinHit = findAccordionEditorWin(preAccWinEls);
+                if (accWinHit) break;
+                await sleep(220);
+            }
+
+            if (!accWinHit) {
+                // Fallback: click directly inside iframe widget ([ Click to Edit ] or widget body)
+                const clickLeaf = Array.from(accWidgetHit.el.querySelectorAll('p, span, div')).reverse().find(ch => isVisible(ch) && /Click to Edit|Accordion/i.test(ch.innerText || '')) || accWidgetHit.el;
+                await humanClick(clickLeaf, 'widget "Accordion Content" (abrir editor)');
+                accWinHit = await pollDirectShared(() => findAccordionEditorWin(preAccWinEls), 'ventana editora de Accordion Content', 8000);
+            }
+
+            const accWin = accWinHit.el;
+            const accDoc = accWinHit.doc;
+            await sleep(450);
+
+            // Add slots until we have enough Question/Answer pairs (default starts with 2 slots; click top-left "Add" button for 3..N)
+            const findAddFaqSlotBtn = () => {
+                const tbLeftBtn = accWin.querySelector('td.x-toolbar-left button, .x-window-tbar .x-toolbar-left button, .x-toolbar-left .x-btn button');
+                if (tbLeftBtn && isVisible(tbLeftBtn)) return tbLeftBtn;
+                return Array.from(accWin.querySelectorAll('.x-toolbar button, button')).find(b => {
+                    if (!isVisible(b)) return false;
+                    const t = (b.innerText || b.textContent || b.getAttribute('ext:qtip') || b.title || '').replace(/\s+/g, ' ').trim();
+                    return /^(?:\+?\s*Add(?:\s+\w+)?|New(?:\s+\w+)?)$/i.test(t);
+                }) || null;
+            };
+
+            let addGuard = 0;
+            while (getAccordionQuestionInputs(accWin).length < faqItems.length && addGuard < faqItems.length + 4) {
+                addGuard++;
+                const currCount = getAccordionQuestionInputs(accWin).length;
+                const addSlotBtn = findAddFaqSlotBtn();
+                if (!addSlotBtn) {
+                    throw new Error(`Solo hay ${currCount} campos de pregunta y no se encontró el botón "Add" en Accordion Content.`);
+                }
+                await humanClick(addSlotBtn, `botón "Add" pregunta (${currCount + 1}/${faqItems.length})`);
+                await sleep(500);
+            }
+
+            sendMsg(`Slots de FAQs listos en Accordion: ${getAccordionQuestionInputs(accWin).length} (necesarios: ${faqItems.length}).`, 'info');
+
+            // Fill each Question & Answer in strict order 1..N
+            for (let qIdx = 0; qIdx < faqItems.length; qIdx++) {
+                const item = faqItems[qIdx];
+                const faqTag = `[FAQ ${qIdx + 1}/${faqItems.length}] `;
+                reportStep(8, 'running', `${faqTag}Cargando: "${item.question.slice(0, 42)}..."`, `${faqTag}Q&A`);
+
+                const qInputs = getAccordionQuestionInputs(accWin);
+                const qInp = qInputs[qIdx];
+                if (!qInp) {
+                    throw new Error(`${faqTag}No se encontró el campo de texto para la Pregunta #${qIdx + 1}.`);
+                }
+
+                // 1. Set Question input (#ext-comp-1338 / #ext-comp-1347 / #ext-comp-1422)
+                qInp.scrollIntoView({ block: 'center' });
+                await sleep(200);
+                highlightEl(qInp, '#3b82f6');
+                qInp.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: accDoc.defaultView || window }));
+                qInp.click();
+                qInp.focus();
+                setNativeValue(qInp, item.question);
+                qInp.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '?' }));
+                qInp.dispatchEvent(new Event('change', { bubbles: true }));
+                qInp.blur();
+                highlightEl(qInp, '#10b981');
+                sendMsg(`${faqTag}Pregunta = "${item.question.slice(0, 65)}"`, 'info');
+                await sleep(260);
+
+                // 2. Locate paired Answer box (#ext-comp-(N+1) from recording, with structural sibling fallback)
+                let ansEl = null;
+                const idMatch = (qInp.id || '').match(/^ext-comp-(\d+)$/);
+                if (idMatch) {
+                    const nextComp = accDoc.getElementById(`ext-comp-${Number(idMatch[1]) + 1}`);
+                    if (nextComp && accWin.contains(nextComp) && isVisible(nextComp)) {
+                        ansEl = nextComp;
+                    }
+                }
+                if (!ansEl) {
+                    // Climb to single-FAQ item container (contains ONLY this qInp among all qInputs)
+                    let itemRoot = qInp.parentElement;
+                    for (let d = 0; d < 6 && itemRoot && itemRoot !== accWin; d++) {
+                        if (getAccordionQuestionInputs(itemRoot).length === 1) {
+                            const candidates = Array.from(itemRoot.querySelectorAll('.x-html-editor-wrap, [class*="richtext" i], [class*="answer" i], .x-form-item, div')).filter(el => {
+                                if (!isVisible(el) || el.contains(qInp) || qInp.contains(el)) return false;
+                                const r = el.getBoundingClientRect();
+                                return r.width > 160 && r.height >= 36 && r.top >= qInp.getBoundingClientRect().bottom - 4;
+                            });
+                            if (candidates.length > 0) {
+                                ansEl = candidates[0];
+                                break;
+                            }
+                        }
+                        itemRoot = itemRoot.parentElement;
+                    }
+                }
+                if (!ansEl) {
+                    throw new Error(`${faqTag}No se encontró el cuadro de Respuesta debajo de la Pregunta #${qIdx + 1}.`);
+                }
+
+                // Snapshot existing modals & toolbar buttons right before clicking Answer box
+                const preAnsWins = new Set(getVisibleXWindows().map(w => w.el));
+                const preAnsBtns = new Set(Array.from(accDoc.querySelectorAll('table.x-btn, button, a[role="button"]')).filter(isVisible));
+
+                ansEl.scrollIntoView({ block: 'center' });
+                highlightEl(ansEl, '#f59e0b');
+                await sleep(250);
+
+                // Click inside the editable body of Answer box (offsetY ~ 58px matches recording lines 255 & 501!)
+                const ansRect = ansEl.getBoundingClientRect();
+                const ansClickX = ansRect.left + Math.min(200, Math.max(40, ansRect.width * 0.45));
+                const ansClickY = ansRect.top + Math.min(58, Math.max(18, ansRect.height * 0.5));
+                const ansWinView = accDoc.defaultView || window;
+                const ansClickTarget = accDoc.elementFromPoint(ansClickX, ansClickY) || ansEl;
+                const ansMouseOpts = { bubbles: true, cancelable: true, view: ansWinView, clientX: ansClickX, clientY: ansClickY, button: 0, buttons: 1 };
+                ansClickTarget.dispatchEvent(new MouseEvent('mousedown', ansMouseOpts));
+                ansClickTarget.dispatchEvent(new MouseEvent('mouseup', ansMouseOpts));
+                ansClickTarget.dispatchEvent(new MouseEvent('click', ansMouseOpts));
+                ansClickTarget.dispatchEvent(new MouseEvent('dblclick', ansMouseOpts));
+                await sleep(550);
+
+                // Find the HTML Source button (#ext-gen6246 / #ext-gen6312 / #ext-gen6404)
+                const getBtnMetaStr = (node) => {
+                    const innerBtn = node.tagName === 'BUTTON' ? node : node.querySelector('button');
+                    const parts = [
+                        node.id || '',
+                        (node.className || '').toString(),
+                        node.getAttribute('title') || '',
+                        node.getAttribute('ext:qtip') || '',
+                        node.getAttribute('qtip') || '',
+                        node.getAttribute('data-qtip') || '',
+                        node.getAttribute('aria-label') || '',
+                        (node.innerText || node.textContent || '').trim()
+                    ];
+                    if (innerBtn && innerBtn !== node) {
+                        parts.push(
+                            (innerBtn.className || '').toString(),
+                            innerBtn.getAttribute('title') || '',
+                            innerBtn.getAttribute('ext:qtip') || '',
+                            innerBtn.getAttribute('qtip') || '',
+                            innerBtn.getAttribute('data-qtip') || '',
+                            innerBtn.getAttribute('aria-label') || ''
+                        );
+                    }
+                    return parts.join(' ');
+                };
+
+                const findAnswerHtmlBtn = () => {
+                    const htmlHintRx = /\bhtml\b|source|sourceedit|mce_code|cke_button__source|\bcode\b|markup|<\/?>/i;
+                    // Check newly appeared toolbar buttons first (avoiding accWin's own Add/Save/Cancel buttons)
+                    const allToolbarBtns = Array.from(accDoc.querySelectorAll('.x-html-editor-tb table.x-btn, .x-toolbar table.x-btn, .x-toolbar button, a.mceButton, button')).filter(b => {
+                        if (!isVisible(b)) return false;
+                        // Exclude accWin's main top "Add" bar & bottom "Save / Cancel" bar
+                        if (b.parentElement && b.closest('.x-window-bbar, .x-panel-btns') && b.closest('.x-window') === accWin) return false;
+                        if (b.closest('.x-window-tbar') && b.closest('.x-window') === accWin) return false;
+                        return true;
+                    });
+
+                    const newBtns = allToolbarBtns.filter(b => !preAnsBtns.has(b));
+                    const pool = newBtns.length > 0 ? newBtns : allToolbarBtns.filter(b => ansEl.contains(b) || (ansEl.parentElement && ansEl.parentElement.contains(b)));
+
+                    // Priority 1: Explicit HTML/Source class, ext:qtip, title, or label
+                    const explicitHit = pool.find(b => htmlHintRx.test(getBtnMetaStr(b))) ||
+                                        allToolbarBtns.find(b => (ansEl.contains(b) || !preAnsBtns.has(b)) && htmlHintRx.test(getBtnMetaStr(b)));
+                    if (explicitHit) return explicitHit.querySelector('button') || explicitHit;
+
+                    // Priority 2: Rightmost icon button on the newly-activated Answer formatting toolbar
+                    if (newBtns.length > 0) {
+                        const lastNew = newBtns[newBtns.length - 1];
+                        return lastNew.querySelector('button') || lastNew;
+                    }
+                    return null;
+                };
+
+                // Check if clicking ansEl ALREADY opened a child HTML/textarea modal directly
+                let childHtmlWin = getVisibleXWindows().find(w => !preAnsWins.has(w.el) && w.el !== accWin);
+                let htmlSourceBtn = null;
+
+                if (!childHtmlWin || !childHtmlWin.el.querySelector('textarea, #contentWrap')) {
+                    htmlSourceBtn = findAnswerHtmlBtn();
+                    if (!htmlSourceBtn) {
+                        await sleep(450);
+                        await humanClick(ansEl, `${faqTag}Cuadro Respuesta (reintento foco)`);
+                        await sleep(500);
+                        htmlSourceBtn = findAnswerHtmlBtn();
+                    }
+                    if (!htmlSourceBtn) {
+                        throw new Error(`${faqTag}No apareció el botón HTML Source al activar el cuadro de Respuesta.`);
+                    }
+                    await humanClick(htmlSourceBtn, `${faqTag}Botón HTML Source`);
+                    await sleep(550);
+                }
+
+                // Wait for child HTML Source window (<textarea> #ext-comp-1358 / #ext-comp-1390 / #ext-comp-1432, or #contentWrap, or inline textarea)
+                let htmlTarget = null;
+                const htmlWaitEnd = Date.now() + 7000;
+                while (Date.now() < htmlWaitEnd && !htmlTarget) {
+                    const topChild = getVisibleXWindows().filter(w => !preAnsWins.has(w.el) && w.el !== accWin).pop();
+                    if (topChild) {
+                        const ta = Array.from(topChild.el.querySelectorAll('textarea')).find(isVisible);
+                        const cw = topChild.el.querySelector('#contentWrap');
+                        if (ta) { htmlTarget = { mode: 'modal_textarea', el: ta, win: topChild.el, doc: topChild.doc }; break; }
+                        if (cw) { htmlTarget = { mode: 'modal_contentwrap', el: cw, win: topChild.el, doc: topChild.doc }; break; }
+                    }
+                    const inlineTa = Array.from(ansEl.querySelectorAll('textarea')).find(isVisible);
+                    if (inlineTa) {
+                        htmlTarget = { mode: 'inline_textarea', el: inlineTa, win: null, doc: accDoc };
+                        break;
+                    }
+                    await sleep(220);
+                }
+
+                if (!htmlTarget) {
+                    throw new Error(`${faqTag}No se abrió el editor de código HTML (<textarea>) para la Respuesta #${qIdx + 1}.`);
+                }
+
+                const answerHtml = String(item.answer_html || '').trim();
+                if (htmlTarget.mode === 'modal_contentwrap') {
+                    htmlTarget.el.focus();
+                    htmlTarget.el.textContent = answerHtml;
+                    htmlTarget.el.dispatchEvent(new Event('input', { bubbles: true }));
+                    htmlTarget.el.dispatchEvent(new Event('change', { bubbles: true }));
+                } else {
+                    htmlTarget.el.focus();
+                    htmlTarget.el.click();
+                    setNativeValue(htmlTarget.el, answerHtml);
+                    htmlTarget.el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '>' }));
+                }
+                highlightEl(htmlTarget.el, '#10b981');
+                await sleep(300);
+
+                if (htmlTarget.win) {
+                    // Click Save / Update / OK on THIS child HTML Source window (#ext-gen6198 / #ext-gen6263 / #ext-comp-1434 — NEVER accWin!)
+                    const childBtns = Array.from(htmlTarget.win.querySelectorAll('.x-window-bbar button, .x-panel-btns button, button')).filter(isVisible);
+                    const confirmBtn = childBtns.find(b => /^(?:Save|Update|OK|Apply|Insert|Done)$/i.test((b.innerText || b.textContent || '').trim())) ||
+                                       childBtns.find(b => !/cancel|close/i.test((b.innerText || b.textContent || '').trim()));
+                    if (!confirmBtn) {
+                        throw new Error(`${faqTag}No se encontró botón Save/OK en la sub-ventana HTML de la Respuesta #${qIdx + 1}.`);
+                    }
+                    await humanClick(confirmBtn, `${faqTag}Guardar HTML Respuesta`);
+                    const closeChildEnd = Date.now() + 7000;
+                    while (Date.now() < closeChildEnd && htmlTarget.win.isConnected && isVisible(htmlTarget.win)) {
+                        await sleep(200);
+                    }
+                } else if (htmlTarget.mode === 'inline_textarea' && htmlSourceBtn) {
+                    // Toggle inline source-edit off so ExtJS HtmlEditor syncs textarea HTML back to its iframe
+                    await humanClick(htmlSourceBtn, `${faqTag}Aplicar HTML inline`);
+                }
+                await sleep(350);
+            }
+
+            // Save main Accordion Content Editor window (#ext-gen6113)
+            reportStep(8, 'running', `Guardando las ${faqItems.length} preguntas y respuestas en Accordion Content...`, 'Guardar Q&A');
+            const accFooterBtns = Array.from(accWin.querySelectorAll('.x-window-bbar button, .x-panel-btns button, button')).filter(isVisible);
+            const accSaveBtn = accFooterBtns.find(b => /^(?:Save|OK|Update|Apply)$/i.test((b.innerText || b.textContent || '').trim()));
+            if (!accSaveBtn) {
+                throw new Error('No se encontró el botón principal "Save" en la ventana de Accordion Content.');
+            }
+            await humanClick(accSaveBtn, 'botón "Save" de Accordion Content (Q&A)');
+
+            const accCloseEnd = Date.now() + 12000;
+            while (Date.now() < accCloseEnd && accWin.isConnected && isVisible(accWin)) {
+                await sleep(250);
+            }
+            await waitUntilIdle(STEP_DELAY);
+            sendMsg(`✅ ${faqItems.length} preguntas y respuestas guardadas en Accordion Content.`, 'success');
+
+            // ── 8.4: RECIÉN AL FINAL: Abrir Preference Editor de Accordion Content → widgetHeading + Schema = true → Save ──
+            reportStep(8, 'running', `Configurando Header ("${faqHeader}") y Schema = true al final...`, 'Header + Schema=true');
+
+            const findAccordionPrefWin = () => {
+                for (const doc of getAllDocs()) {
+                    const wins = Array.from(doc.querySelectorAll('.x-window, [role="dialog"]')).filter(w => {
+                        if (!isVisible(w)) return false;
+                        return (w.innerText || '').toLowerCase().includes('preference editor');
+                    });
+                    if (wins.length > 0) return { el: wins[wins.length - 1], doc };
+                }
+                return null;
+            };
+
+            let accPrefHit = null;
+            accWidgetHit = findAccordionWidget() || accWidgetHit;
+
+            // Strategy A: Click Preferences/gear icon on widget overlay (#ext-gen7520 in recording)
+            if (accWidgetHit) {
+                accWidgetHit.el.scrollIntoView({ block: 'center', inline: 'center' });
+                await sleep(450);
+                const wBox = toMainWindowBox(accWidgetHit.el);
+                const hoverOpts = { bubbles: true, cancelable: true, view: window, clientX: Math.round(wBox.centerX), clientY: Math.round(wBox.top + 24) };
+                const ovEl = document.elementFromPoint(Math.round(wBox.centerX), Math.round(wBox.top + 24));
+                if (ovEl) {
+                    ovEl.dispatchEvent(new MouseEvent('mouseover', hoverOpts));
+                    ovEl.dispatchEvent(new MouseEvent('mousemove', hoverOpts));
+                }
+                await sleep(450);
+
+                const prefIconRx = /pref|prop|config|setting|gear|wrench/i;
+                const overlayIcons = [];
+                for (const doc of getAllDocs()) {
+                    const isMain = doc === document;
+                    Array.from(doc.querySelectorAll('button, a, div, span, img, [role="button"]')).forEach(el => {
+                        if (!isVisible(el) || el.closest('#cmsc-page-editor-ct, #ddc-builder-hud, .x-window')) return;
+                        const box = isMain ? el.getBoundingClientRect() : toMainWindowBox(el);
+                        if (box.width < 8 || box.width > 46 || box.height < 8 || box.height > 46) return;
+                        if (box.left < wBox.left - 30 || box.right > wBox.right + 30) return;
+                        if (box.top < wBox.top - 40 || box.bottom > wBox.top + 60) return;
+                        const meta = `${el.id || ''} ${(el.className || '').toString()} ${el.getAttribute('title') || ''} ${el.getAttribute('ext:qtip') || ''} ${el.getAttribute('qtip') || ''} ${el.getAttribute('data-qtip') || ''} ${el.getAttribute('aria-label') || ''}`;
+                        if (prefIconRx.test(meta) && !/delete|remove|trash/i.test(meta)) {
+                            overlayIcons.push(el);
+                        }
+                    });
+                }
+
+                for (const iconEl of overlayIcons.slice(0, 3)) {
+                    const preWins = new Set(getVisibleXWindows().map(w => w.el));
+                    await humanClick(iconEl, 'Ícono Preferences del widget Accordion');
+                    const waitEnd = Date.now() + 3500;
+                    while (Date.now() < waitEnd && !accPrefHit) {
+                        accPrefHit = findAccordionPrefWin();
+                        if (accPrefHit) break;
+                        const wrongWin = getVisibleXWindows().find(w => !preWins.has(w.el) && !(w.el.innerText || '').toLowerCase().includes('preference editor'));
+                        if (wrongWin) {
+                            const cancelW = Array.from(wrongWin.el.querySelectorAll('button')).find(b => isVisible(b) && /^Cancel$/i.test((b.innerText || '').trim()));
+                            if (cancelW) await humanClick(cancelW, 'Cancel (ventana no-Preference)');
+                            await sleep(500);
+                            break;
+                        }
+                        await sleep(220);
+                    }
+                    if (accPrefHit) break;
+                }
+            }
+
+            // Strategy B (100% deterministic fallback): Right-hand Edit Page (Page Designer) → Empty → accordion-content → Edit Preferences ⚙️
+            if (!accPrefHit) {
+                sendMsg('Abriendo Preference Editor de Accordion Content vía panel lateral "Edit Page"...', 'info');
+                const findRightEditBtn = () => {
+                    const byClass = queryAcrossDocs('button.page-edit, .page-edit button, .page-edit, [class*="page-edit" i]');
+                    if (byClass && !byClass.el.classList.contains('edit-tools-icon')) return byClass;
+                    for (const doc of getAllDocs()) {
+                        const winW = (doc.defaultView && doc.defaultView.innerWidth) || window.innerWidth || 1200;
+                        const btn = Array.from(doc.querySelectorAll('button, [role="button"], a')).find(b => {
+                            if (!isVisible(b) || b.classList.contains('edit-tools-icon')) return false;
+                            const t = (b.innerText || b.textContent || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+                            return /^Edit Page$/i.test(t) && b.getBoundingClientRect().left > winW * 0.55;
+                        });
+                        if (btn) return { el: btn, doc };
+                    }
+                    return null;
+                };
+
+                const rightBtn = await pollDirectShared(findRightEditBtn, 'botón lateral derecho "Edit Page"', 8000);
+                await humanClick(rightBtn.el, 'botón lateral "Edit Page" (para Accordion Preferences)');
+                await sleep(1000);
+
+                // Find "Empty" section <li> in Page Designer tree and expand until <bdi>accordion-content...</bdi> appears
+                let accTreeNode = null;
+                for (const doc of getAllDocs()) {
+                    const root = doc.querySelector('#cmsc-page-editor-ct');
+                    if (!root || !isVisible(root)) continue;
+                    const emptyLis = Array.from(root.querySelectorAll('li')).filter(li => {
+                        if (!isVisible(li)) return false;
+                        return Array.from(li.querySelectorAll('bdi, span, p, div')).some(n => {
+                            if (!isVisible(n) || n.closest('ul') !== li.closest('ul')) return false;
+                            return /^Empty$/i.test((n.innerText || n.textContent || '').replace(/\s+/g, ' ').trim());
+                        });
+                    });
+                    const targetLi = emptyLis[emptyLis.length - 1] || root;
+                    const findAccLeaf = (scope) => Array.from(scope.querySelectorAll('bdi, span')).find(n => {
+                        if (!isVisible(n) || n.children.length > 0) return false;
+                        return /accordion-content/i.test((n.innerText || n.textContent || '').trim());
+                    });
+
+                    accTreeNode = findAccLeaf(targetLi);
+                    for (let exp = 0; exp < 5 && !accTreeNode; exp++) {
+                        const chev = targetLi.querySelector('[data-testid="ChevronRightIcon"]');
+                        if (!chev || !isVisible(chev)) break;
+                        await humanClick(chev.closest('button') || chev, 'Expandir sección "Empty"');
+                        await sleep(500);
+                        accTreeNode = findAccLeaf(targetLi) || findAccLeaf(root);
+                    }
+                    if (accTreeNode) break;
+                }
+
+                if (!accTreeNode) {
+                    throw new Error('No se pudo abrir Preference Editor del widget Accordion Content.');
+                }
+                await humanClick(accTreeNode, `"${(accTreeNode.innerText || '').trim()}" en Page Designer`);
+                await sleep(650);
+
+                const findGearInDrawer = () => {
+                    for (const doc of getAllDocs()) {
+                        const gear = Array.from(doc.querySelectorAll('[data-testid="SettingsIcon"], [aria-label*="Preference" i], [title*="Preference" i]')).find(isVisible);
+                        if (gear) return { el: gear.closest('button, [role="button"]') || gear, doc };
+                    }
+                    return null;
+                };
+                const gearHit = await pollDirectShared(findGearInDrawer, 'tuerquita (Edit Preferences ⚙️) de Accordion Content', 8000);
+                await humanClick(gearHit.el, 'Tuerquita (Edit Preferences ⚙️) de Accordion');
+                accPrefHit = await pollDirectShared(findAccordionPrefWin, 'Preference Editor de Accordion Content', 10000);
+            }
+
+            await sleep(400);
+            const accPrefWin = accPrefHit.el;
+            const accPrefDoc = accPrefHit.doc;
+            const cellTxt = (c) => ((c && (c.innerText || c.textContent)) || '').replace(/\s+/g, ' ').trim();
+
+            const locatePrefRow = async (matcherFn) => {
+                const scanVisibleRows = () => {
+                    const rows = Array.from(accPrefWin.querySelectorAll('.x-grid3-row, tr'));
+                    for (const r of rows) {
+                        const firstCell = r.querySelector('.x-grid3-col-0, .x-grid3-td-0, td');
+                        if (firstCell && matcherFn(cellTxt(firstCell), r)) return { row: r, key: cellTxt(firstCell) };
+                    }
+                    return null;
+                };
+                let hit = scanVisibleRows();
+                if (!hit) {
+                    const scroller = accPrefWin.querySelector('.x-grid3-scroller, .x-window-body');
+                    if (scroller) {
+                        scroller.scrollTop = 0;
+                        await sleep(200);
+                        hit = scanVisibleRows();
+                        for (let s = 1; s <= 10 && !hit; s++) {
+                            scroller.scrollTop = (scroller.scrollHeight / 10) * s;
+                            await sleep(220);
+                            hit = scanVisibleRows();
+                        }
+                    }
+                }
+                return hit;
+            };
+
+            // 1. Set widgetHeading = faqHeader (e.g. "FAQs" or "Frequently Asked Service Questions at...")
+            const headingRowHit = await locatePrefRow((k) => k === 'widgetHeading') ||
+                                  await locatePrefRow((k) => /^(?:heading|title)$/i.test(k));
+            if (headingRowHit) {
+                headingRowHit.row.scrollIntoView({ block: 'center' });
+                highlightEl(headingRowHit.row, '#f59e0b');
+                await sleep(300);
+                const valCell = headingRowHit.row.querySelector('td.x-grid3-td-grid-value > div, td.x-grid3-td-grid-value, .x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)') || headingRowHit.row;
+                if (cellTxt(valCell) !== faqHeader) {
+                    await humanClick(valCell, `celda Value de ${headingRowHit.key}`);
+                    valCell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: accPrefDoc.defaultView || window }));
+                    await sleep(450);
+                    const floating = Array.from(accPrefDoc.querySelectorAll('.x-editor input, .x-grid-editor input, input.x-form-text, input.x-form-field')).filter(isVisible);
+                    const hInp = valCell.querySelector('input') ||
+                                 (accPrefDoc.activeElement && accPrefDoc.activeElement.tagName === 'INPUT' ? accPrefDoc.activeElement : null) ||
+                                 floating[floating.length - 1] || null;
+                    if (!hInp) throw new Error(`No se pudo activar el campo "${headingRowHit.key}" en Preference Editor.`);
+                    hInp.focus();
+                    setNativeValue(hInp, faqHeader);
+                    hInp.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+                    hInp.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+                    await sleep(220);
+                    hInp.blur();
+                    await sleep(300);
+                }
+                highlightEl(headingRowHit.row, '#10b981');
+                sendMsg(`Preferencia ${headingRowHit.key} = "${faqHeader}"`, 'success');
+            } else {
+                sendMsg('⚠️ No se encontró la fila "widgetHeading" en Preference Editor de Accordion.', 'warn');
+            }
+
+            // 2. Enable Schema = true (#ext-gen7586 trigger -> combo "true")
+            if (faqPlan.schema_enabled !== false) {
+                const schemaRowHit = await locatePrefRow((k) => /^(?:faqSchema|enableFaqSchema|enableSchema|schema|includeSchema|useSchema|showSchema)$/i.test(k)) ||
+                                     await locatePrefRow((k) => /schema/i.test(k));
+                if (schemaRowHit) {
+                    schemaRowHit.row.scrollIntoView({ block: 'center' });
+                    highlightEl(schemaRowHit.row, '#f59e0b');
+                    await sleep(300);
+                    const sValCell = schemaRowHit.row.querySelector('td.x-grid3-td-grid-value > div, td.x-grid3-td-grid-value, .x-grid3-col-1, .x-grid3-td-1, td:nth-of-type(2)') || schemaRowHit.row;
+                    if (!/^true$/i.test(cellTxt(sValCell))) {
+                        await humanClick(sValCell, `celda Value de ${schemaRowHit.key}`);
+                        sValCell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: accPrefDoc.defaultView || window }));
+                        await sleep(400);
+
+                        // Click ExtJS combo arrow trigger if visible (#ext-gen7586 in recording)
+                        const arrowTrigger = Array.from(accPrefDoc.querySelectorAll('.x-editor .x-form-arrow-trigger, .x-grid-editor .x-form-arrow-trigger, img.x-form-arrow-trigger')).filter(isVisible).pop();
+                        if (arrowTrigger) {
+                            await humanClick(arrowTrigger, `flecha desplegable de ${schemaRowHit.key}`);
+                            await sleep(350);
+                        }
+
+                        const trueComboOpt = Array.from(accPrefDoc.querySelectorAll('.x-combo-list-item')).find(o => isVisible(o) && /^true$/i.test(cellTxt(o)));
+                        if (trueComboOpt) {
+                            await humanClick(trueComboOpt, `Opción "${schemaRowHit.key} = true"`);
+                            await sleep(250);
+                        } else {
+                            const floating = Array.from(accPrefDoc.querySelectorAll('.x-editor input, .x-grid-editor input, input.x-form-text, input.x-form-field')).filter(isVisible);
+                            const sInp = sValCell.querySelector('input') ||
+                                         (accPrefDoc.activeElement && accPrefDoc.activeElement.tagName === 'INPUT' ? accPrefDoc.activeElement : null) ||
+                                         floating[floating.length - 1] || null;
+                            if (sInp) {
+                                sInp.focus();
+                                setNativeValue(sInp, 'true');
+                                sInp.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+                                sInp.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'Enter', keyCode: 13, which: 13 }));
+                                await sleep(200);
+                                sInp.blur();
+                            }
+                        }
+                        await sleep(250);
+                    }
+                    highlightEl(schemaRowHit.row, '#10b981');
+                    sendMsg(`Preferencia ${schemaRowHit.key} = "true"`, 'success');
+                } else {
+                    sendMsg('⚠️ No se encontró fila de Schema en Preference Editor de Accordion.', 'warn');
+                }
+            }
+
+            // 3. Click Save on Preference Editor (#ext-gen7544)
+            const accPrefSaveBtn = Array.from(accPrefWin.querySelectorAll('button')).find(b => isVisible(b) && /^Save$/i.test((b.innerText || b.textContent || '').trim()));
+            if (!accPrefSaveBtn) {
+                throw new Error('No se encontró el botón "Save" en Preference Editor de Accordion Content.');
+            }
+            await humanClick(accPrefSaveBtn, 'botón "Save" de Preference Editor (Accordion Header + Schema)');
+            const prefCloseEnd = Date.now() + 10000;
+            while (Date.now() < prefCloseEnd && accPrefWin.isConnected && isVisible(accPrefWin)) {
+                await sleep(250);
+            }
+            await sleep(Math.min(STEP_DELAY, 1200));
+
+            // Close any right-hand Edit Page / Edit Preferences drawers if Strategy B opened them
+            for (let closeTry = 0; closeTry < 4; closeTry++) {
+                let closeBtn = null;
+                for (const doc of getAllDocs()) {
+                    const icons = Array.from(doc.querySelectorAll('[data-testid="CloseIcon"]')).filter(isVisible);
+                    if (icons.length > 0) {
+                        closeBtn = icons[icons.length - 1].closest('button, [role="button"]') || icons[icons.length - 1];
+                        break;
+                    }
+                }
+                if (!closeBtn) break;
+                await humanClick(closeBtn, `Cerrar panel lateral post-FAQs (${closeTry + 1})`);
+                await sleep(500);
+            }
+
+            reportStep(8, 'done', `${faqItems.length} FAQs cargados en Accordion (Header: "${faqHeader}", Schema: true).`);
+        }
         } // end if (!assignOnly)
 
-        // ── PASO 8: Asignar "auto-{filtro}" en Edit Page -> Edit Hidden Preferences -> ws-inv-data ──
+        // ── PASO 9: Asignar "auto-{filtro}" en Edit Page -> Edit Hidden Preferences -> ws-inv-data ──
         const autoConfigId = (config.autoConfigId || '').trim();
         if (!autoConfigId || config.assignInventoryInComposer === false) {
-            reportStep(8, 'skipped', 'Omitido (sin filtro de inventario personalizado a vincular).');
+            reportStep(9, 'skipped', 'Omitido (sin filtro de inventario personalizado a vincular).');
         } else {
             const finalAutoId = autoConfigId.startsWith('auto-') ? autoConfigId : `auto-${autoConfigId}`;
-            reportStep(8, 'running', `Abriendo "Edit Page" → "Edit Hidden Preferences"...`, 'Abrir Hidden Prefs');
+            reportStep(9, 'running', `Abriendo "Edit Page" → "Edit Hidden Preferences"...`, 'Abrir Hidden Prefs');
 
             // 1. Click top-toolbar "Edit Page" dropdown button (button.edit-tools-icon, NOT right-sidebar .page-edit!)
             const findTopEditPageBtn = () => {
@@ -2293,7 +3286,7 @@
             }
 
             // 3. Click "...:inventory-data-bus... - ws-inv-data"
-            reportStep(8, 'running', 'Seleccionando "inventory-data-bus - ws-inv-data"...', 'Abrir ws-inv-data');
+            reportStep(9, 'running', 'Seleccionando "inventory-data-bus - ws-inv-data"...', 'Abrir ws-inv-data');
             const invDataBusHit = await pollDirect(
                 () => findMenuItem(/inventory-data-bus|ws-inv-data/i),
                 'opción "inventory-data-bus - ws-inv-data" (asegúrate que la página tenga la sección Inventory Search Results)',
@@ -2303,7 +3296,7 @@
             await sleep(Math.min(STEP_DELAY, 1200));
 
             // 4. Inside Preference Editor window, locate row "listing.config.id" and set value to finalAutoId
-            reportStep(8, 'running', `Configurando listing.config.id = "${finalAutoId}"...`, `Set ${finalAutoId}`);
+            reportStep(9, 'running', `Configurando listing.config.id = "${finalAutoId}"...`, `Set ${finalAutoId}`);
 
             const findPreferenceEditorWindow = () => {
                 for (const doc of getAllDocs()) {
@@ -2385,14 +3378,14 @@
             await sleep(500);
 
             // 5. Click "Save" at bottom-right of Preference Editor window
-            reportStep(8, 'running', 'Guardando Preference Editor ("Save")...', 'Guardar Preferencia');
+            reportStep(9, 'running', 'Guardando Preference Editor ("Save")...', 'Guardar Preferencia');
             const prefSaveBtn = Array.from(prefWin.querySelectorAll('button')).find(b => isVisible(b) && /^Save$/i.test((b.innerText || b.textContent || '').trim()));
             if (!prefSaveBtn) {
                 throw new Error('No se encontró el botón "Save" dentro de Preference Editor.');
             }
             await humanClick(prefSaveBtn, 'botón "Save" de Preference Editor');
             await waitUntilIdle(STEP_DELAY);
-            reportStep(8, 'done', `Inventario vinculado con éxito: listing.config.id = "${finalAutoId}"`);
+            reportStep(9, 'done', `Inventario vinculado con éxito: listing.config.id = "${finalAutoId}"`);
         }
 
         // ── REFRESCO FINAL EN COMPOSER (Ctrl + P) para visualizar headers BLANK e imágenes ──
@@ -2423,7 +3416,7 @@
     } catch (err) {
         const diagnostics = collectDomDiagnostics();
         sendMsg(`❌ Trabado en Paso ${currentStep}: ${err.message}`, 'error');
-        updateHud(`❌ Error en Paso ${currentStep}/8 — Revisa el panel lateral`, 'error');
+        updateHud(`❌ Error en Paso ${currentStep}/9 — Revisa el panel lateral`, 'error');
         try {
             chrome.runtime.sendMessage({
                 type: 'BUILDER_COMPLETE',

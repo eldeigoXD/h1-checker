@@ -6,10 +6,11 @@ let lastDiagnostics = null;
 let lastFailedStep = null;
 let runStartTime = null;
 let timerInterval = null;
-const TOTAL_STEPS = 8;
+const TOTAL_STEPS = 9;
 const stepStates = {};
 let activeCustomLayout = null;
 let activeSeoBlocks = null;
+let activeFaqs = null;
 let activePlanSeoRaw = '';
 let activeCaseId = '';
 let lastSuccessSummary = '';
@@ -47,19 +48,17 @@ const LAYOUT_PRESETS = {
     }
 };
 
-// Local splitter so "SRP Standard w/ Images" works even if SEO HTML is pasted directly in Side Panel without Vercel!
-function buildLocalDynamicSeoPlan(seoHtml, layoutKey) {
-    const clean = String(seoHtml || '').replace(/\r\n/g, '\n').trim();
+// Local splitter + FAQ extractor so "SRP Standard w/ Images" & FAQs work even if SEO HTML is pasted directly in Side Panel!
+function buildLocalDynamicSeoPlan(seoHtml, layoutKey, enableFaqs = true) {
+    const clean = String(seoHtml || '')
+        .replace(/\r\n/g, '\n')
+        .replace(/href=[“”]([^“”]*)[“”]/gi, 'href="$1"')
+        .trim();
     if (!clean) {
         return {
             sections: [...(LAYOUT_PRESETS[layoutKey]?.sections || [])],
-            seoBlocks: []
-        };
-    }
-    if (layoutKey !== 'srp_standard_with_images') {
-        return {
-            sections: [...(LAYOUT_PRESETS[layoutKey]?.sections || [])],
-            seoBlocks: [{ index: 0, role: 'full', section: 'Content Centered', heading: 'SEO Completo', html: clean }]
+            seoBlocks: [],
+            faqs: { enabled: false, header: '', items: [] }
         };
     }
 
@@ -68,10 +67,10 @@ function buildLocalDynamicSeoPlan(seoHtml, layoutKey) {
     const matches = [];
     let m;
     while ((m = headingRx.exec(clean)) !== null) {
-        matches.push({ index: m.index, headingText: strip(m[2]) });
+        matches.push({ index: m.index, level: Number(m[1]), headingText: strip(m[2]) });
     }
 
-    let chunks = [];
+    let rawChunks = [];
     if (matches.length >= 2) {
         const leading = clean.slice(0, matches[0].index).trim();
         for (let i = 0; i < matches.length; i++) {
@@ -79,23 +78,95 @@ function buildLocalDynamicSeoPlan(seoHtml, layoutKey) {
             const end = i + 1 < matches.length ? matches[i + 1].index : clean.length;
             let blockHtml = clean.slice(start, end).trim();
             if (i === 0 && leading) blockHtml = `${leading}\n\n${blockHtml}`;
-            chunks.push({ heading: matches[i].headingText, html: blockHtml });
+            rawChunks.push({ level: matches[i].level, heading: matches[i].headingText, html: blockHtml });
         }
     } else {
         const pMatches = clean.match(/<(?:h[1-6]|p|ul|ol|div)\b[^>]*>[\s\S]*?<\/(?:h[1-6]|p|ul|ol|div)>/gi);
         if (pMatches && pMatches.length >= 2) {
             let idx = 0;
             if (/^<h[1-6]\b/i.test(pMatches[0])) {
-                chunks.push({ heading: strip(pMatches[0]), html: `${pMatches[0].trim()}\n\n${pMatches[1].trim()}` });
+                rawChunks.push({ level: 2, heading: strip(pMatches[0]), html: `${pMatches[0].trim()}\n\n${pMatches[1].trim()}` });
                 idx = 2;
             }
             while (idx < pMatches.length) {
-                chunks.push({ heading: strip(pMatches[idx]).slice(0, 50), html: pMatches[idx].trim() });
+                rawChunks.push({ level: 3, heading: strip(pMatches[idx]).slice(0, 50), html: pMatches[idx].trim() });
                 idx++;
             }
         } else {
-            chunks.push({ heading: matches[0] ? matches[0].headingText : 'Intro', html: clean });
+            rawChunks.push({ level: 2, heading: matches[0] ? matches[0].headingText : 'Intro', html: clean });
         }
+    }
+
+    // Optional FAQ extraction
+    const faqHeadingRx = /\b(?:faqs?|frequently\s+asked(?:\s+[\w&-]+){0,4}\s+questions?|common\s+questions?)\b/i;
+    let faqHeader = '';
+    const faqItems = [];
+    const consumed = new Set();
+    let firstFaqIdx = -1;
+
+    if (enableFaqs) {
+        for (let i = 0; i < rawChunks.length; i++) {
+            if (consumed.has(i)) continue;
+            const ch = rawChunks[i];
+            if (!faqHeadingRx.test(ch.heading || '')) continue;
+            const bodyOnly = ch.html.replace(/^<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/i, '').trim();
+            const pBlocks = bodyOnly.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
+            const inlineItems = [];
+            for (const p of pBlocks) {
+                const im = p.match(/^<p\b[^>]*>\s*<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>\s*(?:<br\s*\/?>\s*)+([\s\S]*?)<\/p>$/i);
+                if (im) {
+                    const q = strip(im[1]);
+                    const a = im[2].trim();
+                    if (q && a) inlineItems.push({ question: q, answer_html: `<p>${a}</p>` });
+                }
+            }
+            if (inlineItems.length >= 1) {
+                if (!faqHeader) faqHeader = ch.heading;
+                if (firstFaqIdx < 0) firstFaqIdx = i;
+                faqItems.push(...inlineItems);
+                consumed.add(i);
+                continue;
+            }
+            const hdrLvl = ch.level || 2;
+            const subItems = [];
+            let j = i + 1;
+            while (j < rawChunks.length) {
+                const sub = rawChunks[j];
+                const sh = (sub.heading || '').trim();
+                const isQ = /\?\s*$/.test(sh) || /^(?:what|how|can|do|does|is|are|where|when|why|which|will|should)\b/i.test(sh);
+                if ((sub.level || 3) <= hdrLvl && !isQ) break;
+                if (!isQ) break;
+                const ans = sub.html.replace(/^<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/i, '').trim();
+                if (sh && ans) { subItems.push({ question: sh, answer_html: ans }); j++; }
+                else break;
+            }
+            if (subItems.length >= 1) {
+                if (!faqHeader) faqHeader = ch.heading;
+                if (firstFaqIdx < 0) firstFaqIdx = i;
+                faqItems.push(...subItems);
+                if (!strip(bodyOnly)) consumed.add(i);
+                for (let k = i + 1; k < j; k++) consumed.add(k);
+            }
+        }
+    }
+
+    const chunks = rawChunks.filter((_, idx) => !consumed.has(idx));
+    const hasClosingAfterFaq = faqItems.length > 0 && rawChunks.slice(Math.max(0, firstFaqIdx + 1)).some((_, off) => !consumed.has(firstFaqIdx + 1 + off));
+    const faqs = faqItems.length > 0
+        ? { enabled: true, header: faqHeader || 'FAQs', schema_enabled: true, position: (hasClosingAfterFaq && chunks.length >= 2) ? 'before_closing' : 'after_all_content', items: faqItems }
+        : { enabled: false, header: '', items: [] };
+
+    if (layoutKey !== 'srp_standard_with_images') {
+        const combined = chunks.map(c => c.html).join('\n\n').trim();
+        const seoBlocks = combined ? [{ index: 0, role: 'full', section: 'Content Centered', heading: 'SEO Completo', html: combined }] : [];
+        const sections = [...(LAYOUT_PRESETS[layoutKey]?.sections || [])];
+        if (faqs.enabled) {
+            const ccIdx = sections.findIndex(s => /^Content Centered$/i.test(s));
+            if (!seoBlocks.length && ccIdx >= 0) sections.splice(ccIdx, 1, 'Empty');
+            else if (ccIdx >= 0) sections.splice(ccIdx + 1, 0, 'Empty');
+            else sections.push('Empty');
+        }
+        return { sections, seoBlocks, faqs };
     }
 
     const seoBlocks = [];
@@ -104,7 +175,7 @@ function buildLocalDynamicSeoPlan(seoHtml, layoutKey) {
     } else if (chunks.length === 2) {
         seoBlocks.push({ index: 0, role: 'intro', section: 'Content Centered', heading: chunks[0].heading, html: chunks[0].html });
         seoBlocks.push({ index: 1, role: 'closing', section: 'Content Centered', heading: chunks[1].heading, html: chunks[1].html });
-    } else {
+    } else if (chunks.length >= 3) {
         seoBlocks.push({ index: 0, role: 'intro', section: 'Content Centered', heading: chunks[0].heading, html: chunks[0].html });
         chunks.slice(1, chunks.length - 1).forEach((ch, bIdx) => {
             const sec = bIdx % 2 === 0 ? 'Content w/ Image Left' : 'Content w/ Image Right';
@@ -114,13 +185,19 @@ function buildLocalDynamicSeoPlan(seoHtml, layoutKey) {
         seoBlocks.push({ index: chunks.length - 1, role: 'closing', section: 'Content Centered', heading: last.heading, html: last.html });
     }
 
+    const contentSecs = seoBlocks.map(b => b.section);
+    if (faqs.enabled) {
+        if (faqs.position === 'before_closing' && contentSecs.length >= 2) contentSecs.splice(contentSecs.length - 1, 0, 'Empty');
+        else contentSecs.push('Empty');
+    }
+
     const sections = [
         'Inventory Search Results',
-        ...seoBlocks.map(b => b.section),
+        ...contentSecs,
         'Lead Form',
         'Contact and Map'
     ];
-    return { sections, seoBlocks };
+    return { sections, seoBlocks, faqs };
 }
 
 // Local Schema.org Breadcrumbs generator (used automatically whenever Breadcrumbs checkbox is checked & custom HTML is empty!)
@@ -294,7 +371,8 @@ const DEFAULT_STEP_DETAILS = {
     5: 'Add Section → Insertar secciones en orden → Done',
     6: 'HTML por bloque en orden (sin Inventory) + widgetHeading BLANK en Content w/ Image',
     7: 'Edit Page → backgroundImageUrl (+ contain en Jellybeans)',
-    8: 'Edit Page → Hidden Preferences → ws-inv-data → Save + Ctrl+P'
+    8: 'Edit Widgets & Layout → Accordion en Empty → Q&A → Header + Schema true',
+    9: 'Edit Page → Hidden Preferences → ws-inv-data → Save + Ctrl+P'
 };
 
 function resetStepper() {
@@ -589,7 +667,13 @@ function applyBuildPlan(plan) {
         activePlanSeoRaw = String(page.seo_content || '').trim();
     } else {
         activeSeoBlocks = null;
-        activePlanSeoRaw = '';
+        activePlanSeoRaw = String(page.seo_content || '').trim();
+    }
+    if (plan.faqs && plan.faqs.enabled && Array.isArray(plan.faqs.items) && plan.faqs.items.length > 0) {
+        activeFaqs = plan.faqs;
+        if (document.getElementById('cb-enable-faqs')) document.getElementById('cb-enable-faqs').checked = true;
+    } else {
+        activeFaqs = null;
     }
 
     // Optional Breadcrumbs from Vercel plan (OFF unless plan.breadcrumbs.enabled === true)
@@ -634,6 +718,16 @@ function applyBuildPlan(plan) {
                 blkEl.textContent = `${plan.seo_blocks.length} bloques (1 Intro · ${bodyCnt} Image Left/Right · 1 Cierre)`;
             } else {
                 blkRow.style.display = 'none';
+            }
+        }
+        const faqRow = document.getElementById('ext-faqs-summary-row');
+        const faqEl = document.getElementById('ext-faqs-summary');
+        if (faqRow && faqEl) {
+            if (plan.faqs && plan.faqs.enabled && Array.isArray(plan.faqs.items) && plan.faqs.items.length > 0) {
+                faqRow.style.display = 'block';
+                faqEl.textContent = `${plan.faqs.items.length} preguntas (Header: "${plan.faqs.header || 'FAQs'}" · Schema: true)`;
+            } else {
+                faqRow.style.display = 'none';
             }
         }
         document.getElementById('ext-inv-url').textContent = c.inventory_filter_url || '—';
@@ -914,7 +1008,7 @@ async function assignInventoryOnlyInComposer() {
     resetStepper();
     startTimer();
     setStatus(`Vinculando ${autoConfigId}...`, 'busy');
-    addLog(`🔗 Ejecutando Paso 8 en solitario: asignar "${autoConfigId}" en Composer...`, 'info');
+    addLog(`🔗 Ejecutando Paso 9 en solitario: asignar "${autoConfigId}" en Composer...`, 'info');
 
     await chrome.scripting.executeScript({
         target: { tabId: tab.id },
@@ -942,25 +1036,30 @@ async function buildPage() {
     const addXmlSitemap = document.getElementById('cb-xml-sitemap').checked;
     const stepDelayMs = parseInt(document.getElementById('select-step-delay')?.value || '1500', 10);
     const layoutKey = document.getElementById('select-layout')?.value || 'srp_standard_with_images';
+    const enableFaqs = Boolean(document.getElementById('cb-enable-faqs')?.checked);
     let finalSections = [];
     let finalSeoBlocks = [];
+    let finalFaqs = { enabled: false, header: '', items: [] };
     const layoutName = LAYOUT_PRESETS[layoutKey]?.name || 'SRP Standard w/ Images';
 
+    const planHadFaqs = Boolean(activeFaqs && activeFaqs.enabled);
     const canReuseVercelBlocks = (
         activeCustomLayout &&
         activeCustomLayout.id === layoutKey &&
-        Array.isArray(activeSeoBlocks) &&
-        activeSeoBlocks.length > 0 &&
-        activePlanSeoRaw === seoContent
+        activePlanSeoRaw === seoContent &&
+        enableFaqs === planHadFaqs &&
+        ((Array.isArray(activeSeoBlocks) && activeSeoBlocks.length > 0) || planHadFaqs)
     );
 
     if (canReuseVercelBlocks) {
         finalSections = [...(activeCustomLayout.sections || [])];
-        finalSeoBlocks = activeSeoBlocks;
+        finalSeoBlocks = activeSeoBlocks || [];
+        finalFaqs = planHadFaqs ? activeFaqs : { enabled: false, header: '', items: [] };
     } else {
-        const computed = buildLocalDynamicSeoPlan(seoContent, layoutKey);
+        const computed = buildLocalDynamicSeoPlan(seoContent, layoutKey, enableFaqs);
         finalSections = [...computed.sections];
         finalSeoBlocks = computed.seoBlocks;
+        finalFaqs = computed.faqs;
     }
 
     // Optional Breadcrumbs (Raw HTML Content right BEFORE Inventory Search Results)
@@ -1038,6 +1137,7 @@ async function buildPage() {
             path: path.startsWith('/') ? path : '/' + path,
             seoContent,
             seoBlocks: finalSeoBlocks,
+            faqs: finalFaqs,
             breadcrumbHtml,
             addHtmlSitemap,
             addXmlSitemap,

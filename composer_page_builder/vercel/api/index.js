@@ -286,6 +286,7 @@ function splitSeoIntoRawChunks(seoHtml) {
   while ((m = headingRx.exec(clean)) !== null) {
     matches.push({
       index: m.index,
+      level: Number(m[1]),
       headingText: stripHtmlTags(m[2])
     });
   }
@@ -301,6 +302,7 @@ function splitSeoIntoRawChunks(seoHtml) {
         blockHtml = `${leading}\n\n${blockHtml}`;
       }
       chunks.push({
+        level: matches[i].level,
         heading: matches[i].headingText,
         html: blockHtml
       });
@@ -699,43 +701,201 @@ ${parts.join('\n')}
 </ul>`;
 }
 
-function buildSeoBlocksAndSections(seoHtml, layoutId, criteria = {}) {
+// ---------------------------------------------------------------------------
+// FAQ EXTRACTOR (Supports inline <p><strong>Q?</strong><br>A</p> AND multi-<h3> Q? sections/pages!)
+// ---------------------------------------------------------------------------
+const FAQ_HEADING_RX = /\b(?:faqs?|frequently\s+asked(?:\s+[\w&-]+){0,4}\s+questions?|common\s+questions?)\b/i;
+
+function parseInlineFaqParagraphs(bodyHtml) {
+  const items = [];
+  // Match <p><strong>Question?</strong><br>Answer...</p> or <p><b>Question?</b><br>Answer...</p>
+  const pBlocks = String(bodyHtml || '').match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
+  let i = 0;
+  while (i < pBlocks.length) {
+    const p = pBlocks[i];
+    const inlineMatch = p.match(/^<p\b[^>]*>\s*<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>\s*(?:<br\s*\/?>\s*)+([\s\S]*?)<\/p>$/i);
+    if (inlineMatch) {
+      const q = stripHtmlTags(inlineMatch[1]).trim();
+      const aInner = inlineMatch[2].trim();
+      if (q && aInner) {
+        items.push({ question: q, answer_html: `<p>${aInner}</p>` });
+        i++;
+        continue;
+      }
+    }
+    // Also support <p><strong>Question?</strong></p> followed by <p>Answer...</p>
+    const qOnlyMatch = p.match(/^<p\b[^>]*>\s*<(?:strong|b)\b[^>]*>([^<]*\?\s*)<\/(?:strong|b)>\s*<\/p>$/i);
+    if (qOnlyMatch && i + 1 < pBlocks.length) {
+      const q = stripHtmlTags(qOnlyMatch[1]).trim();
+      const ans = pBlocks[i + 1].trim();
+      if (q && ans) {
+        items.push({ question: q, answer_html: ans });
+        i += 2;
+        continue;
+      }
+    }
+    i++;
+  }
+  return items;
+}
+
+function extractFaqsAndCleanChunks(seoHtml, allowExtract = true) {
+  const normalizedHtml = String(seoHtml || '')
+    .replace(/href=[“”]([^“”]*)[“”]/gi, 'href="$1"')
+    .trim();
+  const rawChunks = splitSeoIntoRawChunks(normalizedHtml);
+  if (!allowExtract || !rawChunks.length) {
+    return { proseChunks: rawChunks, faqs: { enabled: false, header: '', items: [], position: 'after_body' } };
+  }
+
+  let faqHeader = '';
+  const faqItems = [];
+  const consumedIndices = new Set();
+  let firstFaqChunkIdx = -1;
+
+  for (let i = 0; i < rawChunks.length; i++) {
+    if (consumedIndices.has(i)) continue;
+    const ch = rawChunks[i];
+    const hText = (ch.heading || '').trim();
+
+    if (FAQ_HEADING_RX.test(hText)) {
+      const bodyOnly = ch.html.replace(/^<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/i, '').trim();
+      const inlineItems = parseInlineFaqParagraphs(bodyOnly);
+
+      if (inlineItems.length >= 1) {
+        // Pattern 1: <h3>FAQs</h3> followed by <p><strong>Q?</strong><br>A</p>...
+        if (!faqHeader) faqHeader = hText;
+        if (firstFaqChunkIdx < 0) firstFaqChunkIdx = i;
+        faqItems.push(...inlineItems);
+        consumedIndices.add(i);
+        continue;
+      }
+
+      // Pattern 2: <h2>Frequently Asked ... Questions...</h2> followed by multiple <h3>Question?</h3> sub-chunks!
+      const headerLevel = ch.level || 2;
+      const subItems = [];
+      let j = i + 1;
+      while (j < rawChunks.length) {
+        const sub = rawChunks[j];
+        const subHead = (sub.heading || '').trim();
+        const subLvl = sub.level || 3;
+        const looksLikeQuestion = /\?\s*$/.test(subHead) || /^(?:what|how|can|do|does|is|are|where|when|why|which|will|should)\b/i.test(subHead);
+        // Stop if we hit a same/higher level non-question closing heading (e.g. <h2>Test Drive Today</h2>)
+        if (subLvl <= headerLevel && !looksLikeQuestion) break;
+        if (!looksLikeQuestion) break;
+
+        const ansHtml = sub.html.replace(/^<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/i, '').trim();
+        if (subHead && ansHtml) {
+          subItems.push({ question: subHead, answer_html: ansHtml });
+          j++;
+        } else {
+          break;
+        }
+      }
+
+      if (subItems.length >= 1) {
+        if (!faqHeader) faqHeader = hText;
+        if (firstFaqChunkIdx < 0) firstFaqChunkIdx = i;
+        faqItems.push(...subItems);
+        // If the <h2> FAQ heading chunk had no intro paragraph of its own, consume it too; if it had an intro <p>, keep the intro <p> as prose!
+        if (!stripHtmlTags(bodyOnly)) {
+          consumedIndices.add(i);
+        }
+        for (let k = i + 1; k < j; k++) consumedIndices.add(k);
+        continue;
+      }
+    }
+  }
+
+  if (faqItems.length === 0) {
+    return { proseChunks: rawChunks, faqs: { enabled: false, header: '', items: [], position: 'after_body' } };
+  }
+
+  const proseChunks = rawChunks.filter((_, idx) => !consumedIndices.has(idx));
+  // Determine whether FAQs sat BEFORE a closing prose chunk (like Expedition example) or at the very end!
+  const hasClosingAfterFaq = rawChunks.slice(Math.max(0, firstFaqChunkIdx + 1)).some((_, offset) => {
+    const origIdx = firstFaqChunkIdx + 1 + offset;
+    return !consumedIndices.has(origIdx);
+  });
+
+  return {
+    proseChunks,
+    faqs: {
+      enabled: true,
+      header: faqHeader || 'FAQs',
+      schema_enabled: true,
+      position: hasClosingAfterFaq && proseChunks.length >= 2 ? 'before_closing' : 'after_all_content',
+      items: faqItems
+    }
+  };
+}
+
+function buildSeoBlocksAndSections(seoHtml, layoutId, criteria = {}, faqOptions = {}) {
   const cleanHtml = String(seoHtml || '').trim();
+  const allowFaqAccordion = faqOptions.enableFaqs !== false;
+  const { proseChunks, faqs } = extractFaqsAndCleanChunks(cleanHtml, allowFaqAccordion);
+
+  if (faqOptions.customHeader && faqs.enabled) {
+    faqs.header = faqOptions.customHeader;
+  }
+
   if (!cleanHtml) {
     return {
       seoBlocks: [],
-      dynamicSections: null
+      dynamicSections: null,
+      faqs
     };
   }
 
-  // Non-image layouts keep all SEO HTML together in a single Content Centered widget
+  // Non-image layouts keep remaining prose SEO HTML together in a single Content Centered widget (+ Empty if FAQs enabled!)
   if (layoutId !== 'srp_standard_with_images') {
-    return {
-      seoBlocks: [
-        {
+    const combinedProseHtml = proseChunks.map(c => c.html).join('\n\n').trim();
+    const seoBlocks = combinedProseHtml
+      ? [{
           index: 0,
           role: 'full',
           role_label: 'Bloque Completo',
           section: 'Content Centered',
           heading: 'SEO Content Completo',
-          html: cleanHtml,
+          html: combinedProseHtml,
           needs_image: false,
           tags: [],
           selected_image: null,
           matched_tags: [],
           alternatives: []
-        }
-      ],
-      dynamicSections: null
+        }]
+      : [];
+
+    let dynamicSections = null;
+    if (faqs.enabled) {
+      const baseSecs = [...(LAYOUT_PRESETS[layoutId]?.sections || ['Content Centered'])];
+      // If pure FAQ page (0 prose blocks), replace Content Centered with Empty; otherwise insert Empty right after Content Centered!
+      const ccIdx = baseSecs.findIndex(s => /^Content Centered$/i.test(s));
+      if (!seoBlocks.length && ccIdx >= 0) {
+        baseSecs.splice(ccIdx, 1, 'Empty');
+      } else if (ccIdx >= 0) {
+        baseSecs.splice(ccIdx + 1, 0, 'Empty');
+      } else {
+        baseSecs.push('Empty');
+      }
+      dynamicSections = baseSecs;
+    }
+
+    return {
+      seoBlocks,
+      dynamicSections,
+      faqs
     };
   }
 
   // Dynamic "SRP Standard w/ Images" layout!
-  const chunks = splitSeoIntoRawChunks(cleanHtml);
+  const chunks = proseChunks;
   const usedUrls = new Set();
   const seoBlocks = [];
 
-  if (chunks.length === 1) {
+  if (chunks.length === 0) {
+    // Pure FAQ page (like Example 2: Service FAQs with 0 prose blocks)
+  } else if (chunks.length === 1) {
     seoBlocks.push({
       index: 0,
       role: 'intro',
@@ -828,14 +988,23 @@ function buildSeoBlocksAndSections(seoHtml, layoutId, criteria = {}) {
     });
   }
 
+  const contentSectionNames = seoBlocks.map(b => b.section);
+  if (faqs.enabled) {
+    if (faqs.position === 'before_closing' && contentSectionNames.length >= 2) {
+      contentSectionNames.splice(contentSectionNames.length - 1, 0, 'Empty');
+    } else {
+      contentSectionNames.push('Empty');
+    }
+  }
+
   const dynamicSections = [
     'Inventory Search Results',
-    ...seoBlocks.map(b => b.section),
+    ...contentSectionNames,
     'Lead Form',
     'Contact and Map'
   ];
 
-  return { seoBlocks, dynamicSections };
+  return { seoBlocks, dynamicSections, faqs };
 }
 
 function analyzePageRequest(input = {}) {
@@ -1126,7 +1295,14 @@ function analyzePageRequest(input = {}) {
     fuel_type: fuelTypeDisplay,
     body_style: bodyStyle
   };
-  const { seoBlocks, dynamicSections } = buildSeoBlocksAndSections(seoContent, layoutId, blockCriteria);
+  // Check if ticket explicitly prohibits accordion style ("*NOT accordion style", "without accordion", "no accordion")
+  const prohibitsAccordion = /\b(?:not|no|without|sin)\s+accordion\b/i.test(instructions);
+  const enableFaqAccordion = input.enable_faqs !== undefined ? Boolean(input.enable_faqs) : !prohibitsAccordion;
+
+  const { seoBlocks, dynamicSections, faqs } = buildSeoBlocksAndSections(seoContent, layoutId, blockCriteria, {
+    enableFaqs: enableFaqAccordion,
+    customHeader: (input.faq_header || '').trim()
+  });
 
   const layout = {
     ...LAYOUT_PRESETS[layoutId],
@@ -1180,6 +1356,12 @@ function analyzePageRequest(input = {}) {
     reasoning.push(`Layout seleccionado: "${layout.name}" (${layout.sections.length} sections en orden).`);
   }
 
+  if (faqs && faqs.enabled) {
+    reasoning.push(
+      `FAQs detectados (${faqs.items.length} preguntas · Header: "${faqs.header}"): se añadirá sección "Empty" + widget "Accordion Content" con Schema = true.`
+    );
+  }
+
   const executionSteps = [
     { step: 1, action: 'open_add_page', label: 'Abrir "Add Page" → "Create New Page"' },
     { step: 2, action: 'fill_page_info', label: `Llenar Title ("${title || folderTitle}") y Path ("${finalPath}") en todos los idiomas (EN/ES/FR)` },
@@ -1187,16 +1369,21 @@ function analyzePageRequest(input = {}) {
     { step: 4, action: 'create_page', label: 'Crear página en Composer y cargar canvas' },
     { step: 5, action: 'apply_layout', label: `Aplicar Layout "${layout.name}" (${layout.sections.length} sections): ${layout.sections.map((s, i) => `${i + 1}) ${s}`).join(' → ')}` }
   ];
-  if (seoContent || breadcrumbsEnabled) {
-    const bcPrefix = breadcrumbsEnabled ? 'Insertar Breadcrumbs Schema.org en "Raw HTML Content" + ' : '';
+  if (seoContent || breadcrumbsEnabled || (faqs && faqs.enabled)) {
+    const bcPrefix = breadcrumbsEnabled ? 'Insertar Breadcrumbs en "Raw HTML Content" + ' : '';
+    const faqSuffix = (faqs && faqs.enabled)
+      ? ` + Arrastrar "Accordion Content" a "Empty", llenar ${faqs.items.length} FAQs, Header ("${faqs.header}") y Schema = true`
+      : '';
     if (seoBlocks.length > 1) {
       executionSteps.push({
         step: 6,
         action: 'inject_html_blocks',
-        label: `${bcPrefix}Inyectar ${seoBlocks.length} fragmentos de SEO HTML en orden (Intro → ${seoBlocks.filter(b => b.role === 'body').length} Content w/ Image Left/Right + widgetHeading BLANK → Cierre)`
+        label: `${bcPrefix}Inyectar ${seoBlocks.length} fragmentos de SEO HTML en orden (Intro → ${seoBlocks.filter(b => b.role === 'body').length} Content w/ Image Left/Right + widgetHeading BLANK → Cierre)${faqSuffix}`
       });
-    } else {
-      executionSteps.push({ step: 6, action: 'inject_html', label: `${bcPrefix}Abrir ícono HTML de "Content Centered", inyectar bloque SEO completo y guardar (Save)` });
+    } else if (seoBlocks.length === 1) {
+      executionSteps.push({ step: 6, action: 'inject_html', label: `${bcPrefix}Abrir ícono HTML de "Content Centered", inyectar bloque SEO y guardar${faqSuffix}` });
+    } else if (faqs && faqs.enabled) {
+      executionSteps.push({ step: 6, action: 'inject_faqs_only', label: `${bcPrefix}Configurar widget "Accordion Content" en sección "Empty" (${faqs.items.length} preguntas, Header "${faqs.header}", Schema = true)` });
     }
   }
   const imgBlocksCount = seoBlocks.filter(b => b.needs_image && b.selected_image && b.selected_image.url).length;
@@ -1231,6 +1418,7 @@ function analyzePageRequest(input = {}) {
     status: 'processed',
     layout,
     seo_blocks: seoBlocks,
+    faqs: faqs || { enabled: false, header: '', items: [] },
     breadcrumbs: {
       enabled: breadcrumbsEnabled,
       levels: breadcrumbLevels,

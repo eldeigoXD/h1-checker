@@ -172,6 +172,9 @@ function renderPlan(plan) {
   // Per-Block SEO & 3-Tag Image Matcher Panel
   renderSeoBlocks(plan.seo_blocks || []);
 
+  // Extracted FAQs Accordion Panel
+  renderFaqsPanel(plan.faqs);
+
   // Reasoning
   const rList = $('reasoning-list');
   rList.innerHTML = '';
@@ -316,6 +319,34 @@ function renderSeoBlocks(blocks) {
   });
 }
 
+function renderFaqsPanel(faqs) {
+  const panel = $('faqs-panel');
+  const list = $('faqs-list');
+  if (!panel || !list) return;
+
+  if (!faqs || !faqs.enabled || !Array.isArray(faqs.items) || !faqs.items.length) {
+    panel.classList.add('hidden');
+    list.innerHTML = '';
+    return;
+  }
+
+  panel.classList.remove('hidden');
+  if ($('crit-faq-count')) $('crit-faq-count').textContent = faqs.items.length;
+  if ($('crit-faq-header')) $('crit-faq-header').value = faqs.header || 'FAQs';
+
+  list.innerHTML = '';
+  faqs.items.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'background:rgba(6,11,22,0.75); border:1px solid #283548; border-radius:6px; padding:0.45rem 0.6rem; font-size:0.76rem;';
+    const ansPlain = stripHtmlPreview(item.answer_html || '').slice(0, 150);
+    row.innerHTML = `
+      <div style="font-weight:700; color:#e9d5ff; margin-bottom:0.15rem;">Q${idx + 1}: ${escapeHtml(item.question)}</div>
+      <div style="color:#94a3b8; font-size:0.72rem;">${escapeHtml(ansPlain)}${ansPlain.length >= 150 ? '…' : ''}</div>
+    `;
+    list.appendChild(row);
+  });
+}
+
 function renderImagesGrid(imgs) {
   const grid = $('images-grid');
   grid.innerHTML = '';
@@ -373,6 +404,7 @@ async function processInfo() {
       seo_content: $('in-seo').value.trim(),
       add_html_sitemap: $('cb-html-sm').checked,
       add_xml_sitemap: $('cb-xml-sm').checked,
+      enable_faqs: $('cb-enable-faqs') ? $('cb-enable-faqs').checked : true,
       add_breadcrumbs: $('cb-add-breadcrumbs') ? $('cb-add-breadcrumbs').checked : false,
       breadcrumb_levels: $('in-bc-levels') ? Number($('in-bc-levels').value || 2) : 2,
       queue_for_pc: $('cb-queue-pc').checked
@@ -410,6 +442,10 @@ async function sendToVdi() {
   currentPlan.page.seo_content = $('in-seo').value.trim();
   currentPlan.page.add_html_sitemap = $('cb-html-sm').checked;
   currentPlan.page.add_xml_sitemap = $('cb-xml-sm').checked;
+  if (currentPlan.faqs && currentPlan.faqs.enabled && $('crit-faq-header')) {
+    const editedFaqHdr = $('crit-faq-header').value.trim();
+    if (editedFaqHdr) currentPlan.faqs.header = editedFaqHdr;
+  }
   if (currentPlan.breadcrumbs && $('crit-breadcrumb-html')) {
     const editedBc = $('crit-breadcrumb-html').value.trim();
     if (currentPlan.breadcrumbs.enabled && editedBc) {
@@ -490,6 +526,58 @@ const F350_DEMO_SEO = `<h2>New 2026 Ford F-350 Super Duty Trucks for Sale in Ren
 <h3>Test Drive a New 2026 F-350 Super Duty in Renton, WA</h3>
 
 <p>Come experience the immense capability and refined interior of the new 2026 Ford F-350 Super Duty at our Renton, WA dealership, just minutes from Seattle. We've been the #1 Ford dealership in Washington for the last 50 years, so we offer resources and heavy-duty truck experience that other dealers can't match. Contact us today or stop by our showroom to schedule a test drive of your ideal F-350 Super Duty truck.</p>`;
+
+const EXPEDITION_FAQS_DEMO_SEO = `<h2>2027 Ford Expedition for Sale in Angola, IN</h2>
+<p>Harold Ford is proud to offer the 2027 Ford Expedition to drivers throughout the region. This full-size SUV continues to deliver exceptional capability and comfort for families and adventurers alike. Whether you need room for seven or eight passengers or substantial cargo space, the Expedition stands ready to exceed your expectations.</p>
+<h3>What’s New for 2027</h3>
+<p>The Expedition receives notable enhancements for the model year that elevate the driving experience. Drivers will appreciate the refined technology suite and improved interior appointments. The available BlueCruise hands-free highway driving system now covers 97-percent of controlled access highways across the country.</p>
+<p>Ford has also introduced new wheel options and appearance packages to help customize your Expedition. The 30th anniversary appearance package celebrates three decades of this iconic nameplate with unique styling elements. Shoppers from Fremont, IN, will find these updates make the Expedition more appealing than ever.</p>
+<h3>Performance</h3>
+<p>Under the hood, the Expedition features a 3.5-liter six-cylinder twin-turbocharged EcoBoost engine paired with a 10-speed automatic transmission with SelectShift capability. Standard models produce 400 horsepower while the high-output version delivers an impressive 440 horsepower. Buyers can choose between rear-wheel drive and part-time and full-time four-wheel drive configurations.</p>
+<p>The Tremor trim comes exclusively with four-wheel drive and includes a 3.73 electronic-locking axle for enhanced off-road capability. Families near Coldwater, IN, will appreciate the heavy-duty trailer tow package available across multiple trims. The integrated trailer brake controller and trailer sway control make towing confident and secure.</p>
+<h3>Design</h3>
+<p>The Expedition showcases a commanding presence with its bold exterior styling. Available wheel sizes range from 18 inches up to 24 inches, depending on trim selection. The Platinum trim features chrome accents and available signature grille lighting for a distinguished appearance.</p>
+<p>Inside, premium materials create an inviting atmosphere for all passengers. Drivers near LaGrange, IN, will enjoy heated and ventilated leather-trimmed front captain’s chairs on upper trims. The King Ranch trim features exclusive premium Del Rio leather seating with distinctive styling.</p>
+<h3>Technology</h3>
+<p>The Ford Digital Experience brings a 24-inch panoramic display and 13.2-inch center display to the cabin. Embedded Google Maps, Google Assistant, and Google Play Store integration keep you connected. Wireless Apple CarPlay and Android Auto compatibility comes standard across the lineup.</p>
+<p>Available B&O sound systems from Bang and Olufsen deliver exceptional audio quality with up to 22 speakers. Shoppers from Hamilton, IN, will appreciate the wireless charging pad and over-the-air software updates. The configurable widgets display trip information, weather, and fuel economy data.</p>
+<h3>Safety</h3>
+<p>Ford Co-Pilot360 Assist 2.0 provides comprehensive driver assistance features. The aerial view camera system and front and rear parking sensors make maneuvering easier. Adaptive cruise control with stop-and-go functionality reduces fatigue during long drives.</p>
+<p>Additional safety features include collision mitigation, blind spot information system with trailer tow coverage, and reverse brake assist. Lane-keeping assist and lane departure warning help maintain proper positioning. The safety canopy system provides curtain airbags for first, second, and third row passengers.</p>
+<h3>Trims</h3>
+<ul><li><strong>XL:</strong> Entry-level trim with cloth seating, 18-inch wheels, and essential technology features for five passengers.</li>
+<li><strong>Active:</strong> Adds all-terrain tires, Ford Co-Pilot360 Assist 2.0 with lane centering, and seating for eight.</li>
+<li><strong>Tremor:</strong> Off-road-focused trim with a high-output engine, electronic-locking axle, and panoramic vista roof.</li>
+<li><strong>King Ranch:</strong> Luxury trim, featuring premium Del Rio leather, 22-inch wheels, and B&O Unleashed sound system.</li>
+<li><strong>Platinum:</strong> Top-tier trim with an available 440 horsepower engine, advanced driver assistance, and premium appointments.</li>
+</ul><h3>FAQs</h3>
+<p><strong>What engine powers the Expedition?</strong><br>The Expedition features a 3.5-liter six-cylinder twin-turbocharged EcoBoost engine, producing either 400 or 440 horsepower, depending on configuration.</p>
+<p><strong>How many passengers can the Expedition accommodate?</strong><br>Seating capacity ranges from five to eight passengers depending on trim level and second-row configuration.</p>
+<p><strong>What is BlueCruise?</strong><br>BlueCruise is the Ford brand’s hands-free highway driving technology that operates on 97-percent of controlled access highways.</p>
+<p><strong>What drivetrain options are available?</strong><br>The Expedition offers rear-wheel drive and part-time and full-time four-wheel drive options, depending on trim selection.</p>
+<h2>Harold Ford – Test Drive the New Ford Expedition Today</h2>
+<p>Shoppers may visit our local LaGrange-area Ford dealership to test drive the new <a href="/new-ford/suvs-angola-in.htm">2027 Ford Expedition,</a> and to discuss options in <a href="/financing/index.htm">financing and leasing.</a></p>`;
+
+if ($('preset-expedition-faqs')) {
+  $('preset-expedition-faqs').addEventListener('click', () => {
+    $('in-case-id').value = 'D-DEMO-FAQS';
+    $('in-title').value = 'New 2027 Ford Expedition for Sale in Angola, IN';
+    $('in-path').value = '/new-inventory/2027-ford-expedition-angola-in.htm';
+    if ($('in-layout')) $('in-layout').value = 'srp_standard_with_images';
+    if ($('cb-enable-faqs')) $('cb-enable-faqs').checked = true;
+    $('in-instructions').value = 'Create SRP Standard w/ Images page for New 2027 Ford Expedition with Accordion FAQs and FAQ Schema enabled.';
+    $('in-seo').value = EXPEDITION_FAQS_DEMO_SEO;
+    processInfo();
+  });
+}
+
+if ($('cb-enable-faqs')) {
+  $('cb-enable-faqs').addEventListener('change', () => {
+    if ($('in-title').value.trim() || $('in-path').value.trim()) {
+      processInfo();
+    }
+  });
+}
 
 if ($('preset-f350-images')) {
   $('preset-f350-images').addEventListener('click', () => {
