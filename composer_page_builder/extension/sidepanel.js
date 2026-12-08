@@ -1197,11 +1197,22 @@ async function extMainWorldDropAccordion(faqPosition) {
 
     const isVis = (el) => {
         if (!el || !el.isConnected) return false;
+        if (el.closest && el.closest('.x-hide-offsets, .x-hide-display, .x-hide-visibility, .x-panel-collapsed')) return false;
         const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
         const st = win.getComputedStyle(el);
         if (st.display === 'none' || st.visibility === 'hidden') return false;
         const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
+        if (r.width <= 0 || r.height <= 0 || r.left < -2000 || r.top < -8000) return false;
+        const body = el.ownerDocument && el.ownerDocument.body;
+        let p = el.parentElement;
+        for (let d = 0; d < 10 && p && p !== body; d++) {
+            const ps = win.getComputedStyle(p);
+            if (ps.display === 'none' || ps.visibility === 'hidden') return false;
+            const ovY = ps.overflowY || ps.overflow || '';
+            if ((ovY === 'hidden' || ovY === 'clip') && p.getBoundingClientRect().height < 2) return false;
+            p = p.parentElement;
+        }
+        return true;
     };
 
     const toTopRect = (el) => {

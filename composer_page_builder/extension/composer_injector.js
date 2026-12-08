@@ -124,11 +124,27 @@
     const isVisible = (el) => {
         if (!el || !el.isConnected) return false;
         try {
+            if (el.closest && el.closest('.x-hide-offsets, .x-hide-display, .x-hide-visibility, .x-panel-collapsed')) return false;
             const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
             const style = win.getComputedStyle(el);
             if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
             const rect = el.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0;
+            if (rect.width <= 0 || rect.height <= 0) return false;
+            // ExtJS 3 hideMode: 'offsets' parks inactive toolbars/buttons at (-10000px, -10000px)
+            if (rect.left < -2000 || rect.top < -8000) return false;
+            // Check for collapsed 0px overflow:hidden ancestor containers
+            const body = el.ownerDocument && el.ownerDocument.body;
+            let p = el.parentElement;
+            for (let d = 0; d < 12 && p && p !== body; d++) {
+                const ps = win.getComputedStyle(p);
+                if (ps.display === 'none' || ps.visibility === 'hidden') return false;
+                const ovY = ps.overflowY || ps.overflow || '';
+                const ovX = ps.overflowX || ps.overflow || '';
+                if ((ovY === 'hidden' || ovY === 'clip') && p.getBoundingClientRect().height < 2) return false;
+                if ((ovX === 'hidden' || ovX === 'clip') && p.getBoundingClientRect().width < 2) return false;
+                p = p.parentElement;
+            }
+            return true;
         } catch (e) {
             return true;
         }
@@ -2311,11 +2327,39 @@
                 };
             };
 
+            // Strictly verifies "Save Page" (#ext-gen185) is truly on-screen and hit-testable (NOT parked in ExtJS .x-hide-offsets at -10000px or clipped in a collapsed bar!)
             const findSavePageLayoutBtn = () => {
-                return findClickableByText(/^Save Page$/i, 'button');
+                const btns = Array.from(document.querySelectorAll('button')).filter(b => {
+                    if (!isVisible(b)) return false;
+                    const t = (b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (!/^Save Page$/i.test(t)) return false;
+                    const r = b.getBoundingClientRect();
+                    if (r.left < 0 || r.top < 0 || r.top > (window.innerHeight || 1200)) return false;
+                    const cx = Math.round(r.left + r.width / 2);
+                    const cy = Math.round(r.top + r.height / 2);
+                    const hit = document.elementFromPoint(cx, cy);
+                    if (!hit) return false;
+                    const btnWrap = b.closest('table.x-btn, .x-btn') || b;
+                    return hit === b || b.contains(hit) || btnWrap.contains(hit);
+                });
+                return btns.length > 0 ? { el: btns[0], doc: document } : null;
             };
 
-            const isEditWidgetsLayoutModeActive = () => Boolean(findSavePageLayoutBtn());
+            const findOnScreenAllWidgetsBtn = () => {
+                const btns = Array.from(document.querySelectorAll('button')).filter(b => {
+                    if (!isVisible(b)) return false;
+                    const t = (b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (!/^All Widgets$/i.test(t)) return false;
+                    const r = b.getBoundingClientRect();
+                    if (r.left < 0 || r.top < 0 || r.top > (window.innerHeight || 1200)) return false;
+                    const hit = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
+                    const btnWrap = b.closest('table.x-btn, .x-btn') || b;
+                    return Boolean(hit && (hit === b || b.contains(hit) || btnWrap.contains(hit)));
+                });
+                return btns.length > 0 ? { el: btns[0], doc: document } : null;
+            };
+
+            const isEditWidgetsLayoutModeActive = () => Boolean(findSavePageLayoutBtn() || findOnScreenAllWidgetsBtn());
 
             // Strictly finds a SAVED Accordion Content widget on the page canvas (NEVER a palette item in "All Widgets"!)
             const findAccordionWidget = () => {
@@ -2371,9 +2415,9 @@
                         8000
                     );
                     await humanClick(editWidgetsItem.el, '"Edit Widgets & Layout"');
-                    // Wait directly for "Save Page" / "All Widgets" toolbar to appear (do NOT let stray background spinners stall 10s!)
+                    // Wait directly for "Save Page" / "All Widgets" toolbar to appear on screen
                     await pollDirectShared(
-                        () => findSavePageLayoutBtn() || findClickableByText(/^All Widgets$/i, 'button'),
+                        () => findSavePageLayoutBtn() || findOnScreenAllWidgetsBtn(),
                         'barra de "Edit Widgets & Layout" (Save Page / All Widgets)',
                         12000
                     );
@@ -2385,14 +2429,16 @@
                     const allInps = Array.from(document.querySelectorAll('input.x-form-text, input[type="text"], input[type="search"]')).filter(inp => {
                         if (!isVisible(inp) || inp.disabled || inp.readOnly) return false;
                         if (inp.closest('#cmsc-page-editor-ct, .x-window')) return false;
+                        const r = inp.getBoundingClientRect();
+                        if (r.left < 0 || r.top < 0 || r.top > (window.innerHeight || 1200)) return false;
                         const val = (inp.value || '').toLowerCase();
                         if (val.startsWith('/') || val.includes('.htm')) return false;
                         return true;
                     });
                     const newlyAppeared = allInps.find(inp => !preInputs.has(inp));
                     if (newlyAppeared) return newlyAppeared;
-                    // Geometric match: input closest to "All Widgets" button
-                    const allWidgetsBtn = findClickableByText(/^All Widgets$/i, 'button');
+                    // Geometric match: input closest to on-screen "All Widgets" button
+                    const allWidgetsBtn = findOnScreenAllWidgetsBtn();
                     if (allWidgetsBtn && allInps.length > 1) {
                         const br = allWidgetsBtn.el.getBoundingClientRect();
                         allInps.sort((a, b) => {
