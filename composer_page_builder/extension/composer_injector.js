@@ -2311,114 +2311,59 @@
                 };
             };
 
+            const findSavePageLayoutBtn = () => {
+                return findClickableByText(/^Save Page$/i, 'button');
+            };
+
+            const isEditWidgetsLayoutModeActive = () => Boolean(findSavePageLayoutBtn());
+
+            // Strictly finds a SAVED Accordion Content widget on the page canvas (NEVER a palette item in "All Widgets"!)
             const findAccordionWidget = () => {
-                for (const doc of getAllDocs()) {
+                if (isEditWidgetsLayoutModeActive()) return null;
+                const allDocs = getAllDocs();
+                // Check preview iframe docs first, then main doc
+                const orderedDocs = [...allDocs.filter(d => d !== document), document];
+                for (const doc of orderedDocs) {
                     const els = Array.from(doc.querySelectorAll(
-                        '[data-widget-name="ws-accordion-content"], [data-widget-name*="accordion" i], .ws-accordion-content, [id*="accordion-content" i]'
-                    )).filter(el => !isInHdrOrFtr(el) && !el.closest('#cmsc-page-editor-ct'));
+                        '[data-widget-name="ws-accordion-content"], [data-widget-id*="accordion" i], .ddc-content.ws-accordion-content, .ws-accordion-content, [id^="accordion-content" i]'
+                    )).filter(el => {
+                        if (isInHdrOrFtr(el) || el.closest('#cmsc-page-editor-ct, #ddc-builder-hud')) return false;
+                        // Never match ExtJS palette / menu items in main document
+                        if (doc === document && (el.closest('.x-menu, .x-combo-list, .x-layer, .x-toolbar') || /^extdd-\d+$/i.test(el.id || ''))) return false;
+                        return true;
+                    });
                     for (const el of els) {
                         if (isVisible(el)) return { el, doc };
-                        if (el.parentElement && isVisible(el.parentElement)) return { el: el.parentElement, doc };
+                        let p = el.parentElement;
+                        for (let d = 0; d < 4 && p && p !== doc.body; d++) {
+                            if (isVisible(p)) return { el: p, rawEl: el, doc };
+                            p = p.parentElement;
+                        }
                     }
                 }
                 return null;
             };
 
             const findAccordionPaletteTile = () => {
-                // Search strictly in main document (Widget Palette lives in main ExtJS frame)
                 const candidates = Array.from(document.querySelectorAll('div, span, li, a, dd, td, p')).filter(el => {
                     if (!isVisible(el)) return false;
                     if (el.closest('#cmsc-page-editor-ct, #ddc-builder-hud, .x-window')) return false;
                     const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
                     if (!/^Accordion Content$/i.test(t)) return false;
                     const r = el.getBoundingClientRect();
-                    return r.width >= 20 && r.width <= 360 && r.height >= 10 && r.height <= 150;
+                    return r.width >= 20 && r.width <= 380 && r.height >= 10 && r.height <= 160;
                 });
                 if (!candidates.length) return null;
-                candidates.sort((a, b) => (a.children.length - b.children.length) || (a.getBoundingClientRect().width * a.getBoundingClientRect().height - b.getBoundingClientRect().width * b.getBoundingClientRect().height));
-                const leaf = candidates[0];
-                const wrapperEl = leaf.closest('.widget-item, .x-view-item, [draggable="true"], dd, li, tr') || leaf.parentElement || leaf;
-                return { el: leaf, wrapperEl, doc: document };
+                candidates.sort((a, b) => (a.children.length - b.children.length) || (a.getBoundingClientRect().width - b.getBoundingClientRect().width));
+                return { el: candidates[0], doc: document };
             };
 
-            const findEmptyDropZone = () => {
-                const allDocs = getAllDocs();
-                // Check iframe docs first (where .empty-one-1 / .ddc-container lives), then main doc overlays
-                const orderedDocs = [...allDocs.filter(d => d !== document), document];
-
-                const resolveVisibleBox = (node) => {
-                    if (isVisible(node) && node.getBoundingClientRect().width > 40 && node.getBoundingClientRect().height >= 8) return node;
-                    let p = node.parentElement;
-                    for (let d = 0; d < 4 && p && p !== node.ownerDocument.body; d++) {
-                        const r = p.getBoundingClientRect();
-                        if (isVisible(p) && r.width > 40 && r.height >= 8) return p;
-                        p = p.parentElement;
-                    }
-                    return isVisible(node) ? node : null;
-                };
-
-                // Priority 1: Explicit `empty-one` container from Composer's "Empty" section
-                for (const doc of orderedDocs) {
-                    const emptyOnes = Array.from(doc.querySelectorAll(
-                        '.empty-one-1, [class*="empty-one" i], [id*="empty-one" i], [data-container-name*="empty-one" i], [data-name*="empty-one" i]'
-                    )).filter(el => {
-                        if (isInHdrOrFtr(el) || el.closest('#cmsc-page-editor-ct, #ddc-builder-hud')) return false;
-                        return el.querySelectorAll('.ddc-content, [data-widget-name]').length === 0;
-                    });
-                    for (const eo of emptyOnes) {
-                        const box = resolveVisibleBox(eo);
-                        if (box) return { el: box, doc, matchedBy: eo.className || eo.id || 'empty-one' };
-                    }
-                }
-
-                // Priority 2: Any empty `.ddc-container` in page body (outside header/footer/inventory/page-title)
-                for (const doc of orderedDocs) {
-                    const emptyContainers = Array.from(doc.querySelectorAll(
-                        '.ddc-container, [data-container-name], [class*="ddc-container" i]'
-                    )).filter(el => {
-                        if (isInHdrOrFtr(el) || el.closest('#cmsc-page-editor-ct')) return false;
-                        const sig = `${el.id || ''} ${(el.className || '').toString()} ${el.getAttribute('data-container-name') || ''}`.toLowerCase();
-                        if (/inventory|ws-inv|page-title|header|footer|nav/.test(sig)) return false;
-                        // Exclude nested parent containers that wrap child .ddc-container
-                        if (el.querySelector('.ddc-container')) return false;
-                        return el.querySelectorAll('.ddc-content, [data-widget-name]').length === 0;
-                    });
-
-                    const visibleEmpty = emptyContainers.map(resolveVisibleBox).filter(Boolean);
-                    if (visibleEmpty.length > 0) {
-                        // Prefer the empty container located below the first body content widget if prose widgets exist
-                        const bodyContents = Array.from(doc.querySelectorAll('[data-widget-name="content-default"], .ddc-content.content-default')).filter(w => isVisible(w) && !isInHdrOrFtr(w));
-                        if (bodyContents.length > 0 && visibleEmpty.length > 1) {
-                            const firstTop = bodyContents[0].getBoundingClientRect().top;
-                            const belowIntro = visibleEmpty.filter(c => c.getBoundingClientRect().top >= firstTop - 10);
-                            if (belowIntro.length > 0) {
-                                return { el: belowIntro[0], doc, matchedBy: 'empty .ddc-container (body)' };
-                            }
-                        }
-                        return { el: visibleEmpty[0], doc, matchedBy: 'empty .ddc-container' };
-                    }
-                }
-
-                // Priority 3: Main-document overlay label mentioning "empty-one" in Edit Widgets & Layout mode
-                const overlayLbl = Array.from(document.querySelectorAll('div, span')).find(el => {
-                    if (!isVisible(el) || el.closest('#cmsc-page-editor-ct, #ddc-builder-hud')) return false;
-                    const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-                    return /^empty-one(?:-\d+)?$/i.test(t);
-                });
-                if (overlayLbl) {
-                    const box = overlayLbl.parentElement && isVisible(overlayLbl.parentElement) ? overlayLbl.parentElement : overlayLbl;
-                    return { el: box, doc: document, matchedBy: 'overlay("empty-one")' };
-                }
-
-                return null;
-            };
-
-            // ── 8.1 & 8.2: Activar "Edit Widgets & Layout", buscar "accordion" y arrastrar "Accordion Content" a "Empty" ──
+            // ── 8.1 & 8.2: Activar "Edit Widgets & Layout", buscar "accordion", arrastrar a "Empty" vía Ext.dd MAIN world, y dar clic en "Save Page" ──
             let accWidgetHit = findAccordionWidget();
             if (!accWidgetHit) {
                 const preInputs = new Set(Array.from(document.querySelectorAll('input')).filter(isVisible));
 
-                if (!findAccordionPaletteTile()) {
+                if (!isEditWidgetsLayoutModeActive()) {
                     await openTopEditPageDropdown(/Edit Widgets\s*(?:&|and)\s*Layout/i);
                     const editWidgetsItem = await pollDirectShared(
                         () => findExtMenuItemShared(/Edit Widgets\s*(?:&|and)\s*Layout/i),
@@ -2426,34 +2371,45 @@
                         8000
                     );
                     await humanClick(editWidgetsItem.el, '"Edit Widgets & Layout"');
-                    await waitUntilIdle(Math.max(1400, STEP_DELAY));
+                    // Wait directly for "Save Page" / "All Widgets" toolbar to appear (do NOT let stray background spinners stall 10s!)
+                    await pollDirectShared(
+                        () => findSavePageLayoutBtn() || findClickableByText(/^All Widgets$/i, 'button'),
+                        'barra de "Edit Widgets & Layout" (Save Page / All Widgets)',
+                        12000
+                    );
+                    await sleep(900);
                 }
 
-                // Find Widget Palette search input in main document (#ext-comp-1139 in recording)
+                // Find Widget Palette search input in main document (#ext-comp-1139 next to "All Widgets")
                 const findWidgetSearchInput = () => {
                     const allInps = Array.from(document.querySelectorAll('input.x-form-text, input[type="text"], input[type="search"]')).filter(inp => {
                         if (!isVisible(inp) || inp.disabled || inp.readOnly) return false;
                         if (inp.closest('#cmsc-page-editor-ct, .x-window')) return false;
                         const val = (inp.value || '').toLowerCase();
-                        // Never pick the top URL / deeplink navigation bar!
                         if (val.startsWith('/') || val.includes('.htm')) return false;
                         return true;
                     });
                     const newlyAppeared = allInps.find(inp => !preInputs.has(inp));
                     if (newlyAppeared) return newlyAppeared;
-                    const byHint = allInps.find(inp => {
-                        const meta = `${inp.placeholder || ''} ${inp.name || ''} ${inp.getAttribute('aria-label') || ''} ${(inp.parentElement && inp.parentElement.className) || ''}`.toLowerCase();
-                        return /filter|search|widget|palette/.test(meta);
-                    });
-                    return byHint || allInps[allInps.length - 1] || null;
+                    // Geometric match: input closest to "All Widgets" button
+                    const allWidgetsBtn = findClickableByText(/^All Widgets$/i, 'button');
+                    if (allWidgetsBtn && allInps.length > 1) {
+                        const br = allWidgetsBtn.el.getBoundingClientRect();
+                        allInps.sort((a, b) => {
+                            const ra = a.getBoundingClientRect();
+                            const rb = b.getBoundingClientRect();
+                            return Math.hypot(ra.right - br.left, ra.top - br.top) - Math.hypot(rb.right - br.left, rb.top - br.top);
+                        });
+                        return allInps[0];
+                    }
+                    return allInps[allInps.length - 1] || null;
                 };
 
                 reportStep(8, 'running', 'Filtrando librería de widgets por "accordion"...', 'Buscar "accordion"');
-                await sleep(500);
                 const widgetSearchInp = findWidgetSearchInput();
                 if (widgetSearchInp) {
+                    await humanClick(widgetSearchInp, 'Buscador de Widgets');
                     widgetSearchInp.focus();
-                    highlightEl(widgetSearchInp, '#3b82f6');
                     setNativeValue(widgetSearchInp, '');
                     await sleep(120);
                     setNativeValue(widgetSearchInp, 'accordion');
@@ -2463,131 +2419,60 @@
                     widgetSearchInp.dispatchEvent(new Event('input', { bubbles: true }));
                     widgetSearchInp.dispatchEvent(new Event('change', { bubbles: true }));
                     sendMsg('Filtro de Widgets = "accordion"', 'info');
-                    await sleep(800);
-                } else {
-                    sendMsg('⚠️ No se detectó buscador de Widgets; buscando "Accordion Content" directamente en la paleta...', 'warn');
-                }
+                    await sleep(750);
 
-                const tileHit = await pollDirectShared(findAccordionPaletteTile, 'widget "Accordion Content" en la paleta', 10000);
-                const dropHit = await pollDirectShared(findEmptyDropZone, 'contenedor vacío de la sección "Empty"', 10000);
-                sendMsg(`Sección "Empty" ubicada (${dropHit.matchedBy}). Arrastrando "Accordion Content"...`, 'info');
-
-                const performDragAttempt = async (sourceEl, useHtml5Fallback = false) => {
-                    // MUST scroll drop target into viewport BEFORE mousedown so Ext.dd.DragDropMgr.refreshCache() snapshots accurate coords!
-                    dropHit.el.scrollIntoView({ block: 'center', inline: 'center' });
-                    sourceEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                    await sleep(550);
-
-                    const srcBox = toMainWindowBox(sourceEl);
-                    const dstBox = toMainWindowBox(dropHit.el);
-                    const startX = Math.round(srcBox.centerX);
-                    const startY = Math.round(srcBox.centerY);
-                    const endX = Math.round(dstBox.centerX);
-                    const endY = Math.round(dstBox.centerY);
-
-                    highlightEl(sourceEl, '#f59e0b');
-                    highlightEl(dropHit.el, '#3b82f6');
-
-                    const mkMouse = (type, x, y, buttons = 1, winRef = window) => new MouseEvent(type, {
-                        bubbles: true,
-                        cancelable: true,
-                        view: winRef,
-                        clientX: x,
-                        clientY: y,
-                        screenX: x,
-                        screenY: y,
-                        button: 0,
-                        buttons
-                    });
-
-                    sourceEl.dispatchEvent(mkMouse('mouseover', startX, startY, 0));
-                    sourceEl.dispatchEvent(mkMouse('mousemove', startX, startY, 0));
-                    await sleep(100);
-
-                    try { sourceEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, view: window, clientX: startX, clientY: startY, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' })); } catch (e) {}
-                    sourceEl.dispatchEvent(mkMouse('mousedown', startX, startY, 1));
-                    await sleep(120);
-
-                    // Cross ExtJS 3px clickPixelThresh so startDrag() + activateShim() (#ext-dd-shim) fire!
-                    const threshX = startX + 8;
-                    const threshY = startY + 8;
-                    sourceEl.dispatchEvent(mkMouse('mousemove', threshX, threshY, 1));
-                    document.dispatchEvent(mkMouse('mousemove', threshX, threshY, 1));
-                    await sleep(150);
-
-                    const steps = 12;
-                    for (let s = 1; s <= steps; s++) {
-                        const t = s / steps;
-                        const mx = Math.round(threshX + (endX - threshX) * t);
-                        const my = Math.round(threshY + (endY - threshY) * t);
-                        const shim = document.getElementById('ext-dd-shim');
-                        const moveTarget = (shim && isVisible(shim))
-                            ? shim
-                            : (document.elementFromPoint(mx, my) || document.body);
-                        try { moveTarget.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, view: window, clientX: mx, clientY: my, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' })); } catch (e) {}
-                        moveTarget.dispatchEvent(mkMouse('mousemove', mx, my, 1));
-
-                        if (s >= steps - 2 && dropHit.doc !== document) {
-                            const iWin = dropHit.doc.defaultView || window;
-                            dropHit.el.dispatchEvent(mkMouse('mouseover', Math.round(dstBox.localCenterX), Math.round(dstBox.localCenterY), 1, iWin));
-                            dropHit.el.dispatchEvent(mkMouse('mousemove', Math.round(dstBox.localCenterX), Math.round(dstBox.localCenterY), 1, iWin));
+                    // If search trigger icon needs a click to expand the filtered popup list
+                    if (!findAccordionPaletteTile() && widgetSearchInp.parentElement) {
+                        const searchTrig = Array.from(widgetSearchInp.parentElement.querySelectorAll('.x-form-trigger, .x-form-search-trigger')).find(t => isVisible(t) && !(t.className || '').includes('clear'));
+                        if (searchTrig) {
+                            await humanClick(searchTrig, 'Lupa del buscador de Widgets');
+                            await sleep(650);
                         }
-                        await sleep(45);
                     }
-
-                    // Hold over target so ExtJS DragDropMgr registers valid drop zone
-                    await sleep(350);
-                    const shimEnd = document.getElementById('ext-dd-shim');
-                    const upTarget = (shimEnd && isVisible(shimEnd))
-                        ? shimEnd
-                        : (document.elementFromPoint(endX, endY) || document.body);
-                    upTarget.dispatchEvent(mkMouse('mousemove', endX, endY + 1, 1));
-                    await sleep(120);
-
-                    if (useHtml5Fallback) {
-                        try {
-                            const dt = new DataTransfer();
-                            sourceEl.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, clientX: startX, clientY: startY, dataTransfer: dt }));
-                            const dropOverlay = document.elementFromPoint(endX, endY) || dropHit.el;
-                            for (const tgt of [dropOverlay, dropHit.el]) {
-                                tgt.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, clientX: endX, clientY: endY, dataTransfer: dt }));
-                                tgt.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: endX, clientY: endY, dataTransfer: dt }));
-                                tgt.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: endX, clientY: endY, dataTransfer: dt }));
-                            }
-                            sourceEl.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, clientX: endX, clientY: endY, dataTransfer: dt }));
-                        } catch (e) {}
-                    }
-
-                    try { upTarget.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, view: window, clientX: endX, clientY: endY, button: 0, buttons: 0, pointerId: 1, pointerType: 'mouse' })); } catch (e) {}
-                    upTarget.dispatchEvent(mkMouse('mouseup', endX, endY, 0));
-                    document.dispatchEvent(mkMouse('mouseup', endX, endY, 0));
-                };
-
-                reportStep(8, 'running', 'Arrastrando "Accordion Content" dentro de la sección "Empty"...', 'Insertar Accordion');
-                await performDragAttempt(tileHit.el, false);
-
-                const waitDrop = async (ms) => {
-                    const end = Date.now() + ms;
-                    while (Date.now() < end) {
-                        const hit = findAccordionWidget();
-                        if (hit) return hit;
-                        await sleep(250);
-                    }
-                    return null;
-                };
-
-                accWidgetHit = await waitDrop(4500);
-                if (!accWidgetHit) {
-                    sendMsg('Reintentando arrastre de "Accordion Content" hacia la sección "Empty"...', 'warn');
-                    await performDragAttempt(tileHit.wrapperEl || tileHit.el, true);
-                    accWidgetHit = await waitDrop(5000);
                 }
 
-                if (!accWidgetHit) {
-                    throw new Error('No apareció el widget "Accordion Content" dentro de la sección "Empty" tras arrastrarlo.');
+                await pollDirectShared(findAccordionPaletteTile, 'widget "Accordion Content" en la paleta All Widgets', 10000);
+
+                reportStep(8, 'running', 'Arrastrando "Accordion Content" al contenedor vacío ("Empty")...', 'Soltar Accordion');
+                sendMsg('Ejecutando arrastre ExtJS (Ext.dd.DragDropMgr MAIN world) hacia la sección "Empty"...', 'info');
+
+                const dropResult = await new Promise((resolve) => {
+                    try {
+                        chrome.runtime.sendMessage(
+                            { type: 'BUILDER_EXT_DROP_ACCORDION', faqPosition: faqPlan.position || 'before_closing' },
+                            (resp) => resolve(resp || { ok: false, error: 'Sin respuesta del motor ExtJS DragDrop.' })
+                        );
+                    } catch (err) {
+                        resolve({ ok: false, error: err.message });
+                    }
+                });
+
+                if (!dropResult || !dropResult.ok) {
+                    throw new Error((dropResult && dropResult.error) || 'No se pudo soltar "Accordion Content" dentro de la sección "Empty".');
                 }
-                sendMsg('✅ Widget "Accordion Content" insertado en la sección "Empty".', 'success');
-                await waitUntilIdle(STEP_DELAY);
+
+                sendMsg(`✅ "Accordion Content" soltado en contenedor "${dropResult.dropId || 'Empty'}" (intento ${dropResult.attempt || 1}).`, 'success');
+                await sleep(600);
+
+                // CRITICAL STEP FROM RECORDING (#ext-gen185): Click "Save Page" to commit the dropped widget and exit "Edit Widgets & Layout" mode!
+                reportStep(8, 'running', 'Guardando disposición de widgets ("Save Page")...', 'Clic "Save Page"');
+                const savePageHit = await pollDirectShared(findSavePageLayoutBtn, 'botón "Save Page" (arriba a la derecha)', 8000);
+                await humanClick(savePageHit.el, 'botón "Save Page" (confirmar widget Accordion)');
+
+                // Wait for "Save Page" button to disappear as Composer exits wireframe mode and reloads live canvas
+                const exitWireframeEnd = Date.now() + 18000;
+                while (Date.now() < exitWireframeEnd) {
+                    if (!findSavePageLayoutBtn()) break;
+                    const confirmYes = findClickableByText(/^(?:Yes|OK|Confirm|Save)$/i, '.x-window button');
+                    if (confirmYes) {
+                        await humanClick(confirmYes.el, 'Confirmar diálogo de "Save Page"');
+                    }
+                    await sleep(300);
+                }
+                await waitUntilIdle(Math.max(1800, STEP_DELAY), 4500);
+                sendMsg('✅ "Save Page" completado: widget "Accordion Content" guardado en el canvas.', 'success');
+
+                accWidgetHit = await pollDirectShared(findAccordionWidget, 'widget "Accordion Content" guardado en la página', 12000);
             }
 
             // ── 8.3: LLENAR TODAS LAS PREGUNTAS Y RESPUESTAS PRIMERO Y GUARDAR (ANTES DE TOCAR HEADER / SCHEMA!) ──
@@ -2625,39 +2510,73 @@
                 return null;
             };
 
+            const waitAccWin = async (preWinEls, ms) => {
+                const end = Date.now() + ms;
+                while (Date.now() < end) {
+                    const hit = findAccordionEditorWin(preWinEls);
+                    if (hit) return hit;
+                    await sleep(220);
+                }
+                return null;
+            };
+
             const preAccWinEls = new Set(getVisibleXWindows().map(w => w.el));
             accWidgetHit = findAccordionWidget() || accWidgetHit;
             accWidgetHit.el.scrollIntoView({ block: 'center', inline: 'center' });
-            await sleep(450);
+            await sleep(500);
 
-            // Click widget body overlay in main document (#ext-gen6089 at offsetY ~ 84 in recording), avoiding top 26px toolbar icons!
+            // Try 1: Click widget body overlay in main document (#ext-gen6089 at offsetY ~ 84 in recording), avoiding top 26px toolbar icons!
             const accBox = toMainWindowBox(accWidgetHit.el);
             const bodyClickX = Math.round(accBox.centerX);
-            const bodyClickY = Math.round(accBox.top + Math.min(84, Math.max(32, accBox.height * 0.55)));
+            const bodyClickY = Math.round(accBox.top + Math.min(84, Math.max(28, accBox.height * 0.55)));
             const overlayTarget = document.elementFromPoint(bodyClickX, bodyClickY);
 
             if (overlayTarget && overlayTarget.tagName !== 'IFRAME') {
                 highlightEl(overlayTarget, '#f59e0b');
                 const mOpts = { bubbles: true, cancelable: true, view: window, clientX: bodyClickX, clientY: bodyClickY, button: 0, buttons: 1 };
+                overlayTarget.dispatchEvent(new MouseEvent('mouseover', mOpts));
+                overlayTarget.dispatchEvent(new MouseEvent('mousemove', mOpts));
                 overlayTarget.dispatchEvent(new MouseEvent('mousedown', mOpts));
                 overlayTarget.dispatchEvent(new MouseEvent('mouseup', mOpts));
                 overlayTarget.dispatchEvent(new MouseEvent('click', mOpts));
                 sendMsg(`Clic en cuerpo del widget Accordion Content <${overlayTarget.tagName.toLowerCase()}${overlayTarget.id ? '#' + overlayTarget.id : ''}>`);
             }
 
-            let accWinHit = null;
-            const firstTryEnd = Date.now() + 2200;
-            while (Date.now() < firstTryEnd && !accWinHit) {
-                accWinHit = findAccordionEditorWin(preAccWinEls);
-                if (accWinHit) break;
-                await sleep(220);
-            }
+            let accWinHit = await waitAccWin(preAccWinEls, 2400);
 
+            // Try 2: Click directly inside iframe widget ([ Click to Edit ] or widget body + dblclick)
             if (!accWinHit) {
-                // Fallback: click directly inside iframe widget ([ Click to Edit ] or widget body)
                 const clickLeaf = Array.from(accWidgetHit.el.querySelectorAll('p, span, div')).reverse().find(ch => isVisible(ch) && /Click to Edit|Accordion/i.test(ch.innerText || '')) || accWidgetHit.el;
                 await humanClick(clickLeaf, 'widget "Accordion Content" (abrir editor)');
-                accWinHit = await pollDirectShared(() => findAccordionEditorWin(preAccWinEls), 'ventana editora de Accordion Content', 8000);
+                clickLeaf.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: accWidgetHit.doc.defaultView || window }));
+                accWinHit = await waitAccWin(preAccWinEls, 2600);
+            }
+
+            // Try 3: Hover widget & click its floating Edit/Pencil toolbar icon (excluding Preferences/Gear and Delete/Trash)
+            if (!accWinHit) {
+                const wBox = toMainWindowBox(accWidgetHit.el);
+                const hWin = accWidgetHit.doc.defaultView || window;
+                accWidgetHit.el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, view: hWin, clientX: Math.round(wBox.localCenterX), clientY: Math.round(wBox.localCenterY) }));
+                accWidgetHit.el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, view: hWin, clientX: Math.round(wBox.localCenterX), clientY: Math.round(wBox.localCenterY) }));
+                await sleep(550);
+
+                for (const doc of getAllDocs()) {
+                    const isMain = doc === document;
+                    const editBtns = Array.from(doc.querySelectorAll('button, a, div, span, img, [role="button"]')).filter(el => {
+                        if (!isVisible(el) || el.closest('#cmsc-page-editor-ct, #ddc-builder-hud, .x-window')) return false;
+                        const box = isMain ? el.getBoundingClientRect() : toMainWindowBox(el);
+                        if (box.width < 8 || box.width > 46 || box.height < 8 || box.height > 46) return false;
+                        if (box.left < wBox.left - 30 || box.right > wBox.right + 30) return false;
+                        if (box.top < wBox.top - 40 || box.bottom > wBox.top + 60) return false;
+                        const meta = `${el.id || ''} ${(el.className || '').toString()} ${el.getAttribute('title') || ''} ${el.getAttribute('ext:qtip') || ''} ${el.getAttribute('qtip') || ''} ${el.getAttribute('data-qtip') || ''} ${el.getAttribute('aria-label') || ''}`;
+                        return /edit|content|pencil/i.test(meta) && !/pref|prop|config|setting|gear|delete|remove|trash/i.test(meta);
+                    });
+                    if (editBtns.length > 0) {
+                        await humanClick(editBtns[0], 'Ícono Edit del widget Accordion Content');
+                        break;
+                    }
+                }
+                accWinHit = await pollDirectShared(() => findAccordionEditorWin(preAccWinEls), 'ventana editora de Accordion Content', 6000);
             }
 
             const accWin = accWinHit.el;
@@ -2911,7 +2830,7 @@
             while (Date.now() < accCloseEnd && accWin.isConnected && isVisible(accWin)) {
                 await sleep(250);
             }
-            await waitUntilIdle(STEP_DELAY);
+            await waitUntilIdle(STEP_DELAY, 4500);
             sendMsg(`✅ ${faqItems.length} preguntas y respuestas guardadas en Accordion Content.`, 'success');
 
             // ── 8.4: RECIÉN AL FINAL: Abrir Preference Editor de Accordion Content → widgetHeading + Schema = true → Save ──

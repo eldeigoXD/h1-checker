@@ -500,7 +500,8 @@ function buildDebugReport() {
         docsAccessible: diag.docsAccessible,
         modals: (diag.modals || []).slice(0, 6),
         contentWidgets: (diag.contentWidgets || []).slice(0, 20),
-        visibleButtons: (diag.visibleButtons || []).slice(0, 15)
+        visibleButtons: (diag.visibleButtons || []).slice(0, 15),
+        extDdDebug: diag.extDdDebug || undefined
     };
     return JSON.stringify({
         version: chrome.runtime?.getManifest?.()?.version || '2.6.4',
@@ -1171,8 +1172,473 @@ async function buildPage() {
     }
 }
 
+// MAIN-world ExtJS 3 DragDropMgr helper: drops "Accordion Content" from "All Widgets" into the "Empty" dashed container
+async function extMainWorldDropAccordion(faqPosition) {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const debug = { faqPosition, attempts: [] };
+
+    const getAllWindows = () => {
+        const wins = [window];
+        const scan = (w, depth = 0) => {
+            if (depth > 3) return;
+            for (let i = 0; i < w.frames.length; i++) {
+                try {
+                    const fw = w.frames[i];
+                    if (fw && fw.document && !wins.includes(fw)) {
+                        wins.push(fw);
+                        scan(fw, depth + 1);
+                    }
+                } catch (e) {}
+            }
+        };
+        scan(window);
+        return wins;
+    };
+
+    const isVis = (el) => {
+        if (!el || !el.isConnected) return false;
+        const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+        const st = win.getComputedStyle(el);
+        if (st.display === 'none' || st.visibility === 'hidden') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+    };
+
+    const toTopRect = (el) => {
+        const r = el.getBoundingClientRect();
+        let ox = 0;
+        let oy = 0;
+        let cw = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+        while (cw && cw !== window && cw.frameElement) {
+            const fr = cw.frameElement.getBoundingClientRect();
+            ox += fr.left;
+            oy += fr.top;
+            cw = cw.parent;
+        }
+        return {
+            left: r.left + ox,
+            top: r.top + oy,
+            right: r.right + ox,
+            bottom: r.bottom + oy,
+            width: r.width,
+            height: r.height,
+            centerX: r.left + ox + r.width / 2,
+            centerY: r.top + oy + r.height / 2,
+            localX: r.left + r.width / 2,
+            localY: r.top + r.height / 2
+        };
+    };
+
+    const isBadArea = (el) => {
+        if (!el) return true;
+        if (el.closest('header, footer, .ddc-header, .ddc-footer, #hd, #ft, .page-hd, .page-ft, #cmsc-page-editor-ct, #ddc-builder-hud, .x-window, .x-menu, .x-toolbar')) return true;
+        let c = el;
+        for (let i = 0; i < 7 && c && c !== c.ownerDocument.body; i++) {
+            const s = `${c.id || ''} ${(c.className || '').toString()} ${c.getAttribute ? (c.getAttribute('data-container-name') || c.getAttribute('data-name') || '') : ''}`.toLowerCase();
+            if (/(?:^|[\s_-])(footer|header|site-footer|site-header|ddc-footer|ddc-header|alert-banner|navigation|page-title|inventory-search|ws-inv)(?:$|[\s_-])/.test(s)) return true;
+            c = c.parentElement;
+        }
+        return false;
+    };
+
+    const countExistingWidgetsInContainer = (el) => {
+        if (!el) return 0;
+        const ddcWidgets = el.querySelectorAll('.ddc-content, [data-widget-name]').length;
+        if (ddcWidgets > 0) return ddcWidgets;
+        // Wireframe mode widget headers look like "Content ( content9 )", "Lead Form ( ... )"
+        const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        const matches = txt.match(/\(\s*[a-z0-9_-]+\d+\s*\)/gi);
+        return matches ? matches.length : 0;
+    };
+
+    const findPaletteTile = () => {
+        const nodes = Array.from(document.querySelectorAll('div, span, li, a, dd, td, p')).filter(el => {
+            if (!isVis(el)) return false;
+            if (el.closest('#cmsc-page-editor-ct, #ddc-builder-hud, .x-window')) return false;
+            const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (!/^Accordion Content$/i.test(t)) return false;
+            const r = el.getBoundingClientRect();
+            return r.width >= 20 && r.width <= 380 && r.height >= 10 && r.height <= 160;
+        });
+        if (!nodes.length) return null;
+        nodes.sort((a, b) => (a.children.length - b.children.length) || (a.getBoundingClientRect().width - b.getBoundingClientRect().width));
+        const leaf = nodes[0];
+        const extDdEl = leaf.closest('[id^="extdd-"]') || leaf;
+        return { leaf, extDdEl };
+    };
+
+    const reopenSearchIfNeeded = async () => {
+        let tile = findPaletteTile();
+        if (tile) return tile;
+        const searchInp = Array.from(document.querySelectorAll('input.x-form-text, input[type="text"]')).find(inp => {
+            if (!isVis(inp) || inp.disabled || inp.readOnly) return false;
+            return (inp.value || '').trim().toLowerCase() === 'accordion';
+        });
+        if (searchInp) {
+            searchInp.focus();
+            searchInp.click();
+            searchInp.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'n', keyCode: 78, which: 78 }));
+            searchInp.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'n', keyCode: 78, which: 78 }));
+            searchInp.dispatchEvent(new Event('input', { bubbles: true }));
+            const trig = searchInp.parentElement && searchInp.parentElement.querySelector('.x-form-trigger, .x-form-search-trigger');
+            if (trig && isVis(trig) && !(trig.className || '').includes('clear')) trig.click();
+            await sleep(600);
+        }
+        return findPaletteTile();
+    };
+
+    const topExt = window.Ext;
+    const topDDM = topExt && topExt.dd && topExt.dd.DragDropMgr;
+    debug.hasTopExt = Boolean(topExt);
+    debug.hasTopDDM = Boolean(topDDM);
+
+    let tile = await reopenSearchIfNeeded();
+    if (!tile) {
+        return { ok: false, error: 'No se encontró "Accordion Content" visible en la paleta All Widgets.', debug };
+    }
+
+    // Identify DragSource & its ddGroups in Ext.dd.DragDropMgr
+    let sourceDD = null;
+    let sourceGroups = [];
+    if (topDDM) {
+        let curr = tile.leaf;
+        for (let d = 0; d < 5 && curr && curr !== document.body; d++) {
+            if (curr.id && typeof topDDM.getDDById === 'function') {
+                const dd = topDDM.getDDById(curr.id);
+                if (dd) {
+                    sourceDD = dd;
+                    sourceGroups = Object.keys(dd.groups || {}).filter(g => dd.groups[g]);
+                    break;
+                }
+            }
+            curr = curr.parentElement;
+        }
+    }
+    debug.sourceId = sourceDD ? sourceDD.id : (tile.extDdEl.id || null);
+    debug.sourceGroups = sourceGroups;
+
+    // Collect candidate DropTargets from Ext.dd.DragDropMgr across top window & child frames
+    const candidates = [];
+    const seenEls = new Set();
+    const allWins = getAllWindows();
+
+    for (const w of allWins) {
+        const ddm = w.Ext && w.Ext.dd && w.Ext.dd.DragDropMgr;
+        if (!ddm || !ddm.ids) continue;
+        const groupNames = Object.keys(ddm.ids);
+        for (const gName of groupNames) {
+            if (gName === 'default' && groupNames.length > 1 && sourceGroups.length > 0 && !sourceGroups.includes('default')) {
+                // Still inspect if group matches or if in child frame
+            }
+            const groupMap = ddm.ids[gName] || {};
+            for (const ddId of Object.keys(groupMap)) {
+                const dt = groupMap[ddId];
+                if (!dt || dt === sourceDD || dt.isTarget === false) continue;
+                if (w === window && sourceGroups.length > 0 && dt.groups) {
+                    const sharesGroup = sourceGroups.some(sg => dt.groups[sg]);
+                    if (!sharesGroup) continue;
+                }
+                let el = null;
+                try {
+                    el = (typeof dt.getEl === 'function' ? dt.getEl() : null) || (dt.el && dt.el.dom) || w.document.getElementById(dt.id);
+                } catch (e) {}
+                if (!el || !el.isConnected || seenEls.has(el)) continue;
+                if (el === tile.extDdEl || el.contains(tile.leaf) || tile.extDdEl.contains(el)) continue;
+                if (isBadArea(el)) continue;
+                const r = el.getBoundingClientRect();
+                if (r.width < 120) continue;
+                seenEls.add(el);
+
+                let emptyAnc = false;
+                let p = el;
+                for (let k = 0; k < 5 && p && p !== el.ownerDocument.body; k++) {
+                    const sig = `${p.id || ''} ${(p.className || '').toString()} ${p.getAttribute ? (p.getAttribute('data-container-name') || p.getAttribute('data-name') || '') : ''}`.toLowerCase();
+                    if (sig.includes('empty-one') || /\bempty\b/.test(sig)) { emptyAnc = true; break; }
+                    p = p.parentElement;
+                }
+                const wCount = countExistingWidgetsInContainer(el);
+                const st = (el.ownerDocument.defaultView || window).getComputedStyle(el);
+                const isDashed = /dashed/i.test(`${st.borderStyle} ${st.borderTopStyle} ${st.borderLeftStyle}`);
+                let score = 0;
+                if (emptyAnc) score += 1200;
+                if (wCount === 0) score += 800;
+                else score -= 1500 * wCount;
+                if (isDashed) score += 150;
+                if (r.height >= 24) score += 100;
+
+                candidates.push({
+                    ddId: dt.id,
+                    group: gName,
+                    dt,
+                    ddm,
+                    win: w,
+                    el,
+                    emptyAnc,
+                    wCount,
+                    isDashed,
+                    score,
+                    topY: toTopRect(el).top
+                });
+            }
+        }
+    }
+
+    // Fallback DOM scan if DDM didn't expose DropTargets until drag starts
+    if (candidates.length === 0) {
+        for (const w of allWins) {
+            const doc = w.document;
+            const els = Array.from(doc.querySelectorAll('.empty-one-1, [class*="empty-one" i], [id*="empty-one" i], .ddc-container, [id^="extdd-"]')).filter(el => {
+                if (!el.isConnected || isBadArea(el)) return false;
+                if (el === tile.extDdEl || el.contains(tile.leaf)) return false;
+                const r = el.getBoundingClientRect();
+                return r.width >= 150 && r.height >= 20 && countExistingWidgetsInContainer(el) === 0;
+            });
+            for (const el of els) {
+                const sig = `${el.id || ''} ${(el.className || '').toString()}`.toLowerCase();
+                candidates.push({
+                    ddId: el.id || null,
+                    group: 'dom_fallback',
+                    dt: null,
+                    ddm: topDDM,
+                    win: w,
+                    el,
+                    emptyAnc: sig.includes('empty'),
+                    wCount: 0,
+                    isDashed: true,
+                    score: sig.includes('empty') ? 1500 : 700,
+                    topY: toTopRect(el).top
+                });
+            }
+        }
+    }
+
+    if (candidates.length === 0) {
+        return { ok: false, error: 'No se encontró ningún contenedor DropTarget vacío para la sección "Empty".', debug };
+    }
+
+    // Tie-break: if multiple empty candidates exist and position is before_closing, prefer the one right above Closing Content (e.g. Content ( content9 ))
+    candidates.sort((a, b) => b.score - a.score || b.topY - a.topY);
+    const chosen = candidates[0];
+    const dropEl = chosen.el;
+    debug.chosenTarget = {
+        ddId: chosen.ddId,
+        group: chosen.group,
+        emptyAnc: chosen.emptyAnc,
+        wCount: chosen.wCount,
+        isDashed: chosen.isDashed,
+        score: chosen.score,
+        tag: dropEl.tagName,
+        id: dropEl.id,
+        cls: (dropEl.className || '').toString().slice(0, 80)
+    };
+    debug.totalCandidates = candidates.length;
+
+    const beforeChildCount = dropEl.children.length;
+    const beforeWidgetCount = countExistingWidgetsInContainer(dropEl);
+
+    const hasAccordionDropped = () => {
+        if (dropEl.children.length > beforeChildCount) return true;
+        if (countExistingWidgetsInContainer(dropEl) > beforeWidgetCount) return true;
+        const t = (dropEl.innerText || dropEl.textContent || '').toLowerCase();
+        if (t.includes('accordion')) return true;
+        if (dropEl.querySelector('[data-widget-name*="accordion" i], .ws-accordion-content, [id*="accordion-content" i]')) return true;
+        // Also check parent section in case dropEl was an inner placeholder replaced by widget sibling
+        const sec = dropEl.parentElement;
+        if (sec) {
+            const st = (sec.innerText || '').toLowerCase();
+            if (/accordion\s+content\s*\(\s*accordion-content/i.test(st)) return true;
+            if (sec.querySelector('.ws-accordion-content, [data-widget-name="ws-accordion-content"], [id^="accordion-content" i]')) return true;
+        }
+        return false;
+    };
+
+    // Execute up to 2 precision drag attempts:
+    // Attempt 0: Exact DDM.locationCache[chosen.ddId] coordinates (matches ExtJS fireEvents Point math 100%)
+    // Attempt 1: Visual viewport coordinates (toTopRect(dropEl))
+    for (let attempt = 0; attempt < 2; attempt++) {
+        // Scroll ONLY dropEl into center of viewport BEFORE mousedown (NEVER scroll palette sourceEl afterwards!)
+        dropEl.scrollIntoView({ block: 'center', inline: 'center' });
+        await sleep(500);
+
+        tile = await reopenSearchIfNeeded();
+        if (!tile) {
+            debug.attempts.push({ attempt, error: 'Palette tile disappeared' });
+            continue;
+        }
+
+        const dragEl = tile.extDdEl || tile.leaf;
+        const srcRect = dragEl.getBoundingClientRect();
+        const startX = Math.round(srcRect.left + srcRect.width / 2);
+        const startY = Math.round(srcRect.top + srcRect.height / 2);
+
+        const mkEv = (type, x, y, buttons = 1, viewWin = window) => new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            view: viewWin,
+            clientX: x,
+            clientY: y,
+            screenX: x,
+            screenY: y,
+            button: 0,
+            buttons
+        });
+
+        dragEl.dispatchEvent(mkEv('mouseover', startX, startY, 0));
+        dragEl.dispatchEvent(mkEv('mousemove', startX, startY, 0));
+        await sleep(80);
+
+        const downEv = mkEv('mousedown', startX, startY, 1);
+        dragEl.dispatchEvent(downEv);
+        await sleep(100);
+
+        if (topDDM && !topDDM.dragCurrent && sourceDD && topExt.EventObject) {
+            try {
+                topExt.EventObject.setEvent(downEv);
+                topDDM.handleMouseDown(topExt.EventObject, sourceDD);
+            } catch (e) {}
+        }
+
+        // Cross ExtJS 3px clickPixelThresh -> triggers startDrag(), activateShim(), and refreshCache()!
+        const thX = startX + 10;
+        const thY = startY + 10;
+        document.dispatchEvent(mkEv('mousemove', thX, thY, 1));
+        await sleep(150);
+
+        if (topDDM && topDDM.dragCurrent && typeof topDDM.refreshCache === 'function') {
+            try { topDDM.refreshCache(topDDM.dragCurrent.groups); } catch (e) {}
+        }
+
+        const dstVisual = toTopRect(dropEl);
+        let endX = Math.round(dstVisual.centerX);
+        let endY = Math.round(dstVisual.centerY);
+        let usedLocCache = false;
+        let locEntry = null;
+
+        if (attempt === 0 && topDDM && topDDM.locationCache && chosen.ddId && topDDM.locationCache[chosen.ddId]) {
+            const loc = topDDM.locationCache[chosen.ddId];
+            locEntry = { left: loc.left, top: loc.top, right: loc.right, bottom: loc.bottom };
+            if (typeof loc.left === 'number' && typeof loc.right === 'number' && (loc.right - loc.left) > 20) {
+                endX = Math.round((loc.left + loc.right) / 2 - (window.pageXOffset || 0));
+                endY = Math.round((loc.top + loc.bottom) / 2 - (window.pageYOffset || 0));
+                usedLocCache = true;
+            }
+        }
+
+        const getActiveShim = () => {
+            const s = document.getElementById('ext-dd-shim');
+            // CRITICAL: #ext-dd-shim in ExtJS 3 has opacity: 0! Check display !== 'none', NEVER opacity!
+            if (s && window.getComputedStyle(s).display !== 'none') return s;
+            return null;
+        };
+
+        const steps = 12;
+        for (let s = 1; s <= steps; s++) {
+            const t = s / steps;
+            const mx = Math.round(thX + (endX - thX) * t);
+            const my = Math.round(thY + (endY - thY) * t);
+            const shim = getActiveShim();
+            const tgt = shim || document.elementFromPoint(mx, my) || document.body;
+            const mv = mkEv('mousemove', mx, my, 1);
+            tgt.dispatchEvent(mv);
+            if (tgt !== document) document.dispatchEvent(mv);
+
+            if (s >= steps - 2 && dropEl.ownerDocument !== document) {
+                const iw = dropEl.ownerDocument.defaultView || window;
+                dropEl.dispatchEvent(mkEv('mouseover', Math.round(dstVisual.localX), Math.round(dstVisual.localY), 1, iw));
+                dropEl.dispatchEvent(mkEv('mousemove', Math.round(dstVisual.localX), Math.round(dstVisual.localY), 1, iw));
+            }
+            await sleep(45);
+        }
+
+        // Hold over drop container & nudge 2px so ExtJS onDragEnter + onDragOver highlight the drop slot
+        await sleep(380);
+        const nudgeTarget = getActiveShim() || document.elementFromPoint(endX, endY) || document;
+        nudgeTarget.dispatchEvent(mkEv('mousemove', endX, endY + 2, 1));
+        await sleep(140);
+
+        // Release mouse button (mouseup) across shim, top document, AND iframe target
+        const upEv = mkEv('mouseup', endX, endY, 0);
+        const shimUp = getActiveShim();
+        if (shimUp) shimUp.dispatchEvent(upEv);
+        const ptEl = document.elementFromPoint(endX, endY);
+        if (ptEl && ptEl !== shimUp) ptEl.dispatchEvent(upEv);
+        document.dispatchEvent(upEv);
+
+        if (dropEl.ownerDocument !== document) {
+            const iw = dropEl.ownerDocument.defaultView || window;
+            const iUp = mkEv('mouseup', Math.round(dstVisual.localX), Math.round(dstVisual.localY), 0, iw);
+            dropEl.dispatchEvent(iUp);
+            dropEl.ownerDocument.dispatchEvent(iUp);
+        }
+
+        await sleep(140);
+
+        // GUARANTEED RELEASE: If ExtJS DragDropMgr still holds dragCurrent, force handleMouseUp + stopDrag directly!
+        let forcedHandleMouseUp = false;
+        if (topDDM && topDDM.dragCurrent) {
+            forcedHandleMouseUp = true;
+            try {
+                if (topExt.EventObject && typeof topExt.EventObject.setEvent === 'function') {
+                    topExt.EventObject.setEvent(upEv);
+                    topDDM.handleMouseUp(topExt.EventObject);
+                } else {
+                    if (typeof topDDM.fireEvents === 'function') topDDM.fireEvents(upEv, true);
+                    if (typeof topDDM.stopDrag === 'function') topDDM.stopDrag(upEv);
+                }
+            } catch (e) {
+                try { topDDM.stopDrag(upEv); } catch (e2) {}
+            }
+        }
+
+        debug.attempts.push({
+            attempt,
+            startX,
+            startY,
+            endX,
+            endY,
+            usedLocCache,
+            locEntry,
+            forcedHandleMouseUp,
+            stillDraggingAfter: Boolean(topDDM && topDDM.dragCurrent)
+        });
+
+        // Poll up to 2.8s to confirm the widget actually landed inside the Empty container
+        const checkEnd = Date.now() + 2800;
+        while (Date.now() < checkEnd) {
+            if (hasAccordionDropped()) {
+                return { ok: true, attempt: attempt + 1, usedLocCache, dropId: chosen.ddId, debug };
+            }
+            await sleep(220);
+        }
+    }
+
+    return {
+        ok: false,
+        error: 'ExtJS finalizó el arrastre pero el contenedor Empty siguió vacío (no se soltó dentro del DropTarget).',
+        debug
+    };
+}
+
 // Listen for messages from injected script
-chrome.runtime.onMessage.addListener((msg) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (msg.type === 'BUILDER_EXT_DROP_ACCORDION') {
+        const targetTabId = (sender && sender.tab && sender.tab.id) || currentTabId;
+        chrome.scripting.executeScript({
+            target: { tabId: targetTabId },
+            world: 'MAIN',
+            func: extMainWorldDropAccordion,
+            args: [msg.faqPosition || 'before_closing']
+        }).then((results) => {
+            const res = (results && results[0] && results[0].result) || { ok: false, error: 'Sin respuesta de MAIN world.' };
+            if (res.debug) {
+                lastDiagnostics = { ...(lastDiagnostics || {}), extDdDebug: res.debug };
+            }
+            sendResponse(res);
+        }).catch((err) => {
+            sendResponse({ ok: false, error: err.message });
+        });
+        return true;
+    }
     if (msg.type === 'BUILDER_LOG') {
         addLog(msg.text, msg.level || 'info');
     } else if (msg.type === 'BUILDER_STEP') {
