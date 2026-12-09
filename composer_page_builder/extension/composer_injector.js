@@ -2365,9 +2365,10 @@
             };
 
             // Ground-truth check: has Composer's canvas actually switched into "Edit Widgets & Layout" wireframe mode?
-            // In wireframe mode, live `.ddc-content.content-default` preview blocks disappear and wireframe boxes like "Content ( content9 )" + `extdd-*` containers appear!
+            // In wireframe mode, live `.ddc-content.content-default` preview blocks disappear and wireframe boxes like "Content ( content9 )" or `.drag-handle` appear!
             const isWireframeCanvasLoaded = () => {
                 for (const doc of getAllDocs()) {
+                    if (doc.querySelector('.drag-handle, .unit-terminus')) return true;
                     const bodyTxt = (doc.body && (doc.body.innerText || '')) || '';
                     if (/\bContent\s*\(\s*content\d+\s*\)/i.test(bodyTxt) || /\(\s*(?:raw-content|inventory|page-title|lead-form)[a-z0-9_-]*\d*\s*\)/i.test(bodyTxt)) {
                         return true;
@@ -2549,18 +2550,28 @@
                 sendMsg(`Esperando guardado de "Edit Widgets & Layout" (${(doubleLayoutWaitMs / 1000).toFixed(1)}s + recarga del canvas)...`, 'info');
                 await sleep(doubleLayoutWaitMs);
 
-                // Wait for wireframe mode to exit and live preview canvas to reload
-                const exitWireframeEnd = Date.now() + 22000;
+                // Wait for wireframe mode (.unit-terminus / .drag-handle) to exit and live preview canvas (.ddc-content) to reload
+                const hasLivePreviewReloaded = () => {
+                    for (const doc of getAllDocs()) {
+                        if (doc === document) continue;
+                        const liveAcc = doc.querySelector('[data-widget-name="ws-accordion-content"], .ddc-content.ws-accordion-content, [id^="accordion-content" i]');
+                        const liveBody = doc.querySelector('[data-widget-name="content-default"], .ddc-content.content-default');
+                        if ((liveAcc && isVisible(liveAcc)) || (liveBody && isVisible(liveBody))) return true;
+                    }
+                    return false;
+                };
+
+                const exitWireframeEnd = Date.now() + 25000;
                 while (Date.now() < exitWireframeEnd) {
                     const confirmYes = findClickableByText(/^(?:Yes|OK|Confirm|Save)$/i, '.x-window button');
                     if (confirmYes) {
                         await humanClick(confirmYes.el, 'Confirmar diálogo de "Save Page"');
                     }
-                    if (!isWireframeCanvasLoaded() && !findSavePageLayoutBtn()) break;
+                    if (!isWireframeCanvasLoaded() && hasLivePreviewReloaded()) break;
                     await sleep(350);
                 }
                 // Extra doubled settle pause after "Save Page" reload so the newly saved Accordion widget is interactive
-                await waitUntilIdle(Math.max(STEP_DELAY * 2, 3000), 6000);
+                await sleep(Math.max(STEP_DELAY * 2, 3000));
                 sendMsg('✅ "Save Page" completado: widget "Accordion Content" guardado en el canvas.', 'success');
 
                 accWidgetHit = await pollDirectShared(findAccordionWidget, 'widget "Accordion Content" guardado en la página', 15000);

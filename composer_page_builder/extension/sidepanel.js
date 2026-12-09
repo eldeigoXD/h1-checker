@@ -1561,21 +1561,36 @@ async function extMainWorldDropAccordion(faqPosition) {
     };
     debug.totalCandidates = candidates.length;
 
+    const dropDoc = dropEl.ownerDocument || document;
+    const countDroppedAccordionsOnCanvas = () => {
+        return Array.from(dropDoc.querySelectorAll(
+            '.drag-handle.ws-accordion-content, .ws-accordion-content, [data-widget-name="ws-accordion-content"], [id*="accordion-content" i]'
+        )).filter(n => {
+            if (!n.isConnected) return false;
+            // Palette tile in top tray is ~180px wide; dropped wireframe bar on canvas is ~900-1350px wide (e.g. 1324x50)!
+            const nr = n.getBoundingClientRect();
+            if (nr.width >= 400) return true;
+            return Boolean(dropEl.parentElement && dropEl.parentElement.contains(n));
+        }).length;
+    };
+
+    const beforeCanvasAccCount = countDroppedAccordionsOnCanvas();
     const beforeChildCount = dropEl.children.length;
     const beforeWidgetCount = countExistingWidgetsInContainer(dropEl);
+    const beforePrevSibling = dropEl.previousElementSibling;
 
     const hasAccordionDropped = () => {
+        // Note: dropEl is often `.unit-terminus` (the dashed bottom sentinel div), so SiteBuilder inserts `.drag-handle.ws-accordion-content` BEFORE dropEl!
+        if (countDroppedAccordionsOnCanvas() > beforeCanvasAccCount) return true;
+        if (dropEl.previousElementSibling && dropEl.previousElementSibling !== beforePrevSibling) return true;
         if (dropEl.children.length > beforeChildCount) return true;
         if (countExistingWidgetsInContainer(dropEl) > beforeWidgetCount) return true;
-        const t = (typeof dropEl.innerText === 'string' ? dropEl.innerText : '').toLowerCase();
-        if (t.includes('accordion')) return true;
-        if (dropEl.querySelector('[data-widget-name*="accordion" i], .ws-accordion-content, [id*="accordion-content" i]')) return true;
-        // Also check parent section in case dropEl was an inner placeholder replaced by widget sibling
-        const sec = dropEl.parentElement;
-        if (sec) {
-            const st = (sec.innerText || '').toLowerCase();
-            if (/accordion\s+content\s*\(\s*accordion-content/i.test(st)) return true;
-            if (sec.querySelector('.ws-accordion-content, [data-widget-name="ws-accordion-content"], [id^="accordion-content" i]')) return true;
+        let anc = dropEl.parentElement;
+        for (let k = 0; k < 3 && anc && anc !== dropDoc.body; k++) {
+            if (anc.querySelector('.drag-handle.ws-accordion-content, .ws-accordion-content, [data-widget-name="ws-accordion-content"], [id^="accordion-content" i]')) {
+                return true;
+            }
+            anc = anc.parentElement;
         }
         return false;
     };
