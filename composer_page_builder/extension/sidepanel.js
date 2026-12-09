@@ -1563,15 +1563,23 @@ async function extMainWorldDropAccordion(faqPosition) {
 
     const dropDoc = dropEl.ownerDocument || document;
     const countDroppedAccordionsOnCanvas = () => {
-        return Array.from(dropDoc.querySelectorAll(
-            '.drag-handle.ws-accordion-content, .ws-accordion-content, [data-widget-name="ws-accordion-content"], [id*="accordion-content" i]'
-        )).filter(n => {
-            if (!n.isConnected) return false;
-            // Palette tile in top tray is ~180px wide; dropped wireframe bar on canvas is ~900-1350px wide (e.g. 1324x50)!
-            const nr = n.getBoundingClientRect();
-            if (nr.width >= 400) return true;
-            return Boolean(dropEl.parentElement && dropEl.parentElement.contains(n));
-        }).length;
+        let count = 0;
+        for (const w of getAllWindows()) {
+            try {
+                const els = Array.from(w.document.querySelectorAll(
+                    '.drag-handle.ws-accordion-content, .ws-accordion-content, [data-widget-name="ws-accordion-content"], [id*="accordion-content" i]'
+                ));
+                for (const n of els) {
+                    if (!n.isConnected) continue;
+                    // Palette tile in top tray is ~180px wide; dropped wireframe bar on canvas is ~900-1350px wide (e.g. 1324x50)!
+                    const nr = n.getBoundingClientRect();
+                    if (nr.width >= 400 || (dropEl.parentElement && dropEl.parentElement.contains(n))) {
+                        count++;
+                    }
+                }
+            } catch (e) {}
+        }
+        return count;
     };
 
     const beforeCanvasAccCount = countDroppedAccordionsOnCanvas();
@@ -1746,9 +1754,8 @@ async function extMainWorldDropAccordion(faqPosition) {
             stillDraggingAfter: Boolean(topDDM && topDDM.dragCurrent)
         });
 
-        // Poll up to 2.8s to confirm the widget actually landed inside the Empty container
-        const checkEnd = Date.now() + 2800;
-        while (Date.now() < checkEnd) {
+        // CRITICAL: NEVER use `Date.now() + ms` in Composer MAIN world! Dealer.com loads legacy `date.js` where `Date.now()` returns a `Date` object, making `Date.now() + 2800` a string (`NaN`) so `while (Date.now() < checkEnd)` ran 0 times!
+        for (let checkIdx = 0; checkIdx < 15; checkIdx++) {
             if (hasAccordionDropped()) {
                 return { ok: true, attempt: attempt + 1, usedLocCache, dropId: chosen.ddId, debug };
             }
