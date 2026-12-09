@@ -2364,18 +2364,19 @@
                 return btns.length > 0 ? { el: btns[0], doc: document } : null;
             };
 
-            // Ground-truth check: has Composer's canvas actually switched into "Edit Widgets & Layout" wireframe mode?
-            // In wireframe mode, live `.ddc-content.content-default` preview blocks disappear and wireframe boxes like "Content ( content9 )" or `.drag-handle` appear!
+            // Ground-truth check: has Composer's canvas IFRAME actually switched into "Edit Widgets & Layout" wireframe mode?
+            // CRITICAL: NEVER inspect `main` document here (main document holds hidden `.drag-handle` cards inside `#ext-comp-1138` All Widgets tray!).
+            // Inside the child canvas iframe, live `.ddc-content.content-default` preview blocks disappear and visible `.unit-terminus` dashed drop zones + "Content ( content9 )" wireframe headers appear!
             const isWireframeCanvasLoaded = () => {
                 for (const doc of getAllDocs()) {
-                    if (doc.querySelector('.drag-handle, .unit-terminus')) return true;
+                    if (doc === document) continue;
+                    const hasLivePreviewContent = Array.from(doc.querySelectorAll('[data-widget-name="content-default"], .ddc-content.content-default')).some(isVisible);
+                    if (hasLivePreviewContent) continue;
+
+                    if (Array.from(doc.querySelectorAll('.unit-terminus')).some(isVisible)) return true;
                     const bodyTxt = (doc.body && (doc.body.innerText || '')) || '';
                     if (/\bContent\s*\(\s*content\d+\s*\)/i.test(bodyTxt) || /\(\s*(?:raw-content|inventory|page-title|lead-form)[a-z0-9_-]*\d*\s*\)/i.test(bodyTxt)) {
                         return true;
-                    }
-                    if (doc !== document) {
-                        const extDdBoxes = doc.querySelectorAll('[id^="extdd-"]');
-                        if (extDdBoxes.length >= 4) return true;
                     }
                 }
                 return false;
