@@ -1253,12 +1253,14 @@ async function extMainWorldDropAccordion(faqPosition) {
 
     const countExistingWidgetsInContainer = (el) => {
         if (!el) return 0;
-        const ddcWidgets = el.querySelectorAll('.ddc-content, [data-widget-name]').length;
-        if (ddcWidgets > 0) return ddcWidgets;
-        // Wireframe mode widget headers look like "Content ( content9 )", "Lead Form ( ... )"
-        const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-        const matches = txt.match(/\(\s*[a-z0-9_-]+\d+\s*\)/gi);
-        return matches ? matches.length : 0;
+        const visDdcWidgets = Array.from(el.querySelectorAll('.ddc-content, [data-widget-name]')).filter(isVis).length;
+        if (visDdcWidgets > 0) return visDdcWidgets;
+        // CRITICAL: NEVER fall back from "" (empty innerText) to textContent! textContent reads hidden <script> tags full of "(a1)"!
+        const txt = (typeof el.innerText === 'string' ? el.innerText : '').replace(/\s+/g, ' ').trim();
+        if (!txt) return 0;
+        const matches = (txt.match(/[A-Za-z]\s*\(\s*[a-z0-9_-]+\d+\s*\)/gi) || [])
+            .filter(m => !/empty-one/i.test(m));
+        return matches.length;
     };
 
     const findPaletteTile = () => {
@@ -1327,33 +1329,77 @@ async function extMainWorldDropAccordion(faqPosition) {
     debug.sourceId = sourceDD ? sourceDD.id : (tile.extDdEl.id || null);
     debug.sourceGroups = sourceGroups;
 
+    const findByIdAcrossWins = (allWins, id) => {
+        if (!id) return null;
+        for (const fw of allWins) {
+            try {
+                const found = fw.document.getElementById(id);
+                if (found) return found;
+            } catch (e) {}
+        }
+        return null;
+    };
+
+    const resolveVisibleContainerBox = (node) => {
+        if (!node || !node.isConnected) return null;
+        // Prefer an inner dashed drop box if node is an outer .page-section wrapper
+        const innerDashed = Array.from(node.querySelectorAll('div')).find(ch => {
+            const cr = ch.getBoundingClientRect();
+            if (cr.width < 120 || cr.height < 20) return false;
+            const cst = (ch.ownerDocument.defaultView || window).getComputedStyle(ch);
+            return /dashed/i.test(`${cst.borderStyle} ${cst.borderTopStyle} ${cst.borderLeftStyle}`);
+        });
+        if (innerDashed) return innerDashed;
+
+        const r = node.getBoundingClientRect();
+        if (r.width >= 80 && r.height >= 16) return node;
+        let p = node.parentElement;
+        for (let d = 0; d < 4 && p && p !== node.ownerDocument.body; d++) {
+            const pr = p.getBoundingClientRect();
+            if (pr.width >= 80 && pr.height >= 20) return p;
+            p = p.parentElement;
+        }
+        return r.width >= 60 ? node : null;
+    };
+
     // Poll up to 10s for DropTarget containers to finish registering in Ext.dd.DragDropMgr / DOM
     const collectDropCandidates = () => {
         const list = [];
         const seenEls = new Set();
         const allWins = getAllWindows();
+        const ddmGroupsInfo = {};
 
+        // Pass 1: Registered Ext.dd.DragDropMgr DropTargets (resolving dt.id across ALL child iframe documents!)
         for (const w of allWins) {
             const ddm = w.Ext && w.Ext.dd && w.Ext.dd.DragDropMgr;
             if (!ddm || !ddm.ids) continue;
             const groupNames = Object.keys(ddm.ids);
             for (const gName of groupNames) {
                 const groupMap = ddm.ids[gName] || {};
-                for (const ddId of Object.keys(groupMap)) {
+                const keys = Object.keys(groupMap);
+                ddmGroupsInfo[`${w === window ? 'top' : 'frame'}:${gName}`] = keys.length;
+
+                for (const ddId of keys) {
                     const dt = groupMap[ddId];
                     if (!dt || dt === sourceDD || dt.isTarget === false) continue;
                     let el = null;
                     try {
-                        el = (typeof dt.getEl === 'function' ? dt.getEl() : null) || (dt.el && dt.el.dom) || w.document.getElementById(dt.id);
-                    } catch (e) {}
+                        el = (typeof dt.getEl === 'function' ? dt.getEl() : null) || (dt.el && dt.el.dom) || findByIdAcrossWins(allWins, dt.id);
+                    } catch (e) {
+                        el = findByIdAcrossWins(allWins, dt.id);
+                    }
                     if (!el || !el.isConnected || seenEls.has(el)) continue;
                     if (el === tile.extDdEl || el.contains(tile.leaf) || tile.extDdEl.contains(el)) continue;
                     if (isBadArea(el)) continue;
                     const r = el.getBoundingClientRect();
                     if (r.width < 80) continue;
+
+                    const wCount = countExistingWidgetsInContainer(el);
+                    // Skip whole-page DropZone wrappers that contain multiple sections/widgets (Pass 2 picks the exact inner empty dashed box!)
+                    if (wCount > 0) continue;
                     seenEls.add(el);
 
-                    const sharesGroup = sourceGroups.length === 0 || Boolean(dt.groups && sourceGroups.some(sg => dt.groups[sg]));
+                    const sharesGroup = sourceGroups.length === 0 || gName === 'sitebuilder-widgets' || Boolean(dt.groups && sourceGroups.some(sg => dt.groups[sg]));
                     let emptyAnc = false;
                     let invOrTitleAnc = false;
                     let p = el;
@@ -1365,15 +1411,12 @@ async function extMainWorldDropAccordion(faqPosition) {
                     }
                     if (invOrTitleAnc && !emptyAnc) continue;
 
-                    const wCount = countExistingWidgetsInContainer(el);
                     const st = (el.ownerDocument.defaultView || window).getComputedStyle(el);
                     const isDashed = /dashed/i.test(`${st.borderStyle} ${st.borderTopStyle} ${st.borderLeftStyle}`);
-                    let score = 0;
-                    if (sharesGroup) score += 500;
-                    if (emptyAnc) score += 1200;
-                    if (wCount === 0) score += 900;
-                    else score -= 1500 * wCount;
-                    if (isDashed) score += 200;
+                    let score = 1000; // wCount === 0
+                    if (sharesGroup) score += 700;
+                    if (emptyAnc) score += 1500;
+                    if (isDashed) score += 300;
                     if (r.height >= 20) score += 100;
 
                     list.push({
@@ -1385,7 +1428,7 @@ async function extMainWorldDropAccordion(faqPosition) {
                         win: w,
                         el,
                         emptyAnc,
-                        wCount,
+                        wCount: 0,
                         isDashed,
                         score,
                         topY: toTopRect(el).top
@@ -1394,45 +1437,107 @@ async function extMainWorldDropAccordion(faqPosition) {
             }
         }
 
-        // Fallback DOM scan if DDM didn't expose DropTargets directly
-        if (list.length === 0) {
-            for (const w of allWins) {
-                const doc = w.document;
-                const els = Array.from(doc.querySelectorAll('.empty-one-1, [class*="empty-one" i], [id*="empty-one" i], .ddc-container, [id^="extdd-"]')).filter(el => {
-                    if (!el.isConnected || isBadArea(el)) return false;
-                    if (el === tile.extDdEl || el.contains(tile.leaf)) return false;
-                    const r = el.getBoundingClientRect();
-                    return r.width >= 80 && countExistingWidgetsInContainer(el) === 0;
+        // Pass 2: ALWAYS also scan DOM across all frames for explicit "empty-one" sections AND empty dashed wireframe boxes!
+        // (Handles Case B where SiteBuilder registers a single canvas-wide DropZone on iframe <body> for "sitebuilder-widgets"!)
+        for (const w of allWins) {
+            const doc = w.document;
+            if (!doc || !doc.body) continue;
+
+            // 2A: Explicit empty-one markers
+            const emptyMarkers = Array.from(doc.querySelectorAll(
+                '.empty-one-1, [class*="empty-one" i], [id*="empty-one" i], [data-container-name*="empty" i], [data-name*="empty" i]'
+            ));
+            for (const rawNode of emptyMarkers) {
+                const el = resolveVisibleContainerBox(rawNode);
+                if (!el || seenEls.has(el) || isBadArea(el)) continue;
+                if (el === tile.extDdEl || el.contains(tile.leaf)) continue;
+                if (countExistingWidgetsInContainer(el) > 0) continue;
+                seenEls.add(el);
+                const st = (doc.defaultView || window).getComputedStyle(el);
+                const isDashed = /dashed/i.test(`${st.borderStyle} ${st.borderTopStyle} ${st.borderLeftStyle}`);
+                list.push({
+                    ddId: el.id || rawNode.id || null,
+                    group: 'dom_empty_one',
+                    sharesGroup: true,
+                    dt: null,
+                    ddm: topDDM,
+                    win: w,
+                    el,
+                    emptyAnc: true,
+                    wCount: 0,
+                    isDashed,
+                    score: 2600 + (isDashed ? 300 : 0),
+                    topY: toTopRect(el).top
                 });
-                for (const el of els) {
-                    const sig = `${el.id || ''} ${(el.className || '').toString()}`.toLowerCase();
-                    if (/page-title|inventory-search|alert-banner/.test(sig) && !sig.includes('empty')) continue;
+            }
+
+            // 2B: Leaf dashed-border wireframe containers with 0 widgets (exact visual match to the empty dashed box above "Content ( content9 )"!)
+            const bodyTxt = doc.body.innerText || '';
+            const isWireframeDoc = /\bContent\s*\(\s*content\d+\s*\)/i.test(bodyTxt) || doc !== document;
+            if (isWireframeDoc) {
+                const contentBoxesY = Array.from(doc.querySelectorAll('div')).filter(d => {
+                    const dt = (typeof d.innerText === 'string' ? d.innerText : '').trim();
+                    return /^Content\s*\(\s*content\d+\s*\)$/i.test(dt);
+                }).map(d => toTopRect(d).top).sort((a, b) => a - b);
+
+                const allDivs = Array.from(doc.querySelectorAll('div, section'));
+                for (const div of allDivs) {
+                    if (seenEls.has(div) || isBadArea(div)) continue;
+                    const r = div.getBoundingClientRect();
+                    if (r.width < 180 || r.height < 28 || r.height > 900) continue;
+                    const st = (doc.defaultView || window).getComputedStyle(div);
+                    const isDashed = /dashed/i.test(`${st.borderStyle} ${st.borderTopStyle} ${st.borderLeftStyle}`);
+                    if (!isDashed && !div.classList.contains('ddc-container')) continue;
+                    // Must be a leaf container (not wrapping another dashed container) and have 0 existing widgets
+                    const wrapsAnotherDashed = Array.from(div.querySelectorAll('div')).some(ch => {
+                        const cr = ch.getBoundingClientRect();
+                        if (cr.width < 180 || cr.height < 28) return false;
+                        const cst = (doc.defaultView || window).getComputedStyle(ch);
+                        return /dashed/i.test(`${cst.borderStyle} ${cst.borderTopStyle} ${cst.borderLeftStyle}`);
+                    });
+                    if (wrapsAnotherDashed) continue;
+                    if (countExistingWidgetsInContainer(div) > 0) continue;
+
+                    const sig = `${div.id || ''} ${(div.className || '').toString()}`.toLowerCase();
+                    if (/page-title|inventory-search|alert-banner/.test(sig)) continue;
+                    seenEls.add(div);
+
+                    const topY = toTopRect(div).top;
+                    let posBonus = 0;
+                    if (contentBoxesY.length >= 2) {
+                        const firstY = contentBoxesY[0];
+                        const lastY = contentBoxesY[contentBoxesY.length - 1];
+                        if (faqPosition === 'before_closing' && topY > firstY && topY < lastY) posBonus = 450;
+                        else if (topY > firstY) posBonus = 250;
+                    }
+
                     list.push({
-                        ddId: el.id || null,
-                        group: 'dom_fallback',
+                        ddId: div.id || null,
+                        group: 'dom_dashed_empty',
                         sharesGroup: true,
                         dt: null,
                         ddm: topDDM,
                         win: w,
-                        el,
+                        el: div,
                         emptyAnc: sig.includes('empty'),
                         wCount: 0,
-                        isDashed: true,
-                        score: sig.includes('empty') ? 1500 : 700,
-                        topY: toTopRect(el).top
+                        isDashed,
+                        score: 2100 + posBonus + (sig.includes('empty') ? 600 : 0),
+                        topY
                     });
                 }
             }
         }
+
+        debug.ddmGroups = ddmGroupsInfo;
         return list;
     };
 
     let candidates = [];
-    const pollEnd = Date.now() + 10000;
-    while (Date.now() < pollEnd) {
+    for (let pollIdx = 0; pollIdx < 20; pollIdx++) {
         candidates = collectDropCandidates();
-        if (candidates.some(c => c.wCount === 0)) break;
-        await sleep(400);
+        if (candidates.length > 0) break;
+        await sleep(450);
     }
 
     if (candidates.length === 0) {
@@ -1462,7 +1567,7 @@ async function extMainWorldDropAccordion(faqPosition) {
     const hasAccordionDropped = () => {
         if (dropEl.children.length > beforeChildCount) return true;
         if (countExistingWidgetsInContainer(dropEl) > beforeWidgetCount) return true;
-        const t = (dropEl.innerText || dropEl.textContent || '').toLowerCase();
+        const t = (typeof dropEl.innerText === 'string' ? dropEl.innerText : '').toLowerCase();
         if (t.includes('accordion')) return true;
         if (dropEl.querySelector('[data-widget-name*="accordion" i], .ws-accordion-content, [id*="accordion-content" i]')) return true;
         // Also check parent section in case dropEl was an inner placeholder replaced by widget sibling
@@ -1489,7 +1594,8 @@ async function extMainWorldDropAccordion(faqPosition) {
             continue;
         }
 
-        const dragEl = tile.extDdEl || tile.leaf;
+        // Always start mousedown on tile.leaf so Ext.dd.DragZone (#ext-comp-1138 "sitebuilder-widgets") resolves getDragData(e) via e.getTarget()!
+        const dragEl = tile.leaf;
         const srcRect = dragEl.getBoundingClientRect();
         const startX = Math.round(srcRect.left + srcRect.width / 2);
         const startY = Math.round(srcRect.top + srcRect.height / 2);
