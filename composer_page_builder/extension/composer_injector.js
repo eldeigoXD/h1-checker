@@ -2448,12 +2448,12 @@
                     sendMsg(`Esperando carga completa de "Edit Widgets & Layout" (${(doubleLayoutWaitMs / 1000).toFixed(1)}s + verificación de contenedores)...`, 'info');
                     await sleep(doubleLayoutWaitMs);
 
-                    // Wait until wireframe canvas ("Content ( content... )" + dashed containers) actually loads; retry click once after 8s if needed
+                    // Wait until wireframe canvas (.unit-terminus) actually loads; give VDI 14s on first click before retrying so we don't double-reload!
                     let retriedMenu = false;
                     const wfStart = Date.now();
-                    while (Date.now() - wfStart < 22000) {
+                    while (Date.now() - wfStart < 25000) {
                         if (isWireframeCanvasLoaded()) break;
-                        if (!retriedMenu && Date.now() - wfStart > 8000) {
+                        if (!retriedMenu && Date.now() - wfStart > 14000) {
                             retriedMenu = true;
                             sendMsg('El modo "Edit Widgets & Layout" aún no carga en el canvas; reintentando clic en el menú...', 'warn');
                             await clickEditWidgetsOption(' (reintento)');
@@ -2591,13 +2591,34 @@
                 return wins;
             };
 
+            // Strictly returns ONLY the "Title:" Question inputs (1 per "List Editor" fieldset), ignoring Image / Image Aria Label / Alignment / Enable inputs!
             const getAccordionQuestionInputs = (winEl) => {
-                return Array.from(winEl.querySelectorAll('input.x-form-text, input[type="text"], input:not([type])')).filter(inp => {
+                const allTextInps = Array.from(winEl.querySelectorAll('input.x-form-text, input[type="text"], input:not([type])')).filter(inp => {
                     if (!isVisible(inp) || inp.disabled || inp.readOnly) return false;
                     if (inp.classList.contains('x-trigger-noedit')) return false;
                     if (inp.closest('.x-toolbar, .x-html-editor-tb, .x-window-tbar, .x-window-bbar, .x-panel-tbar, .x-panel-bbar')) return false;
                     return true;
                 });
+
+                // Priority 1: Match .x-form-item whose <label> is "Title:"
+                const byTitleLabel = allTextInps.filter(inp => {
+                    const formItem = inp.closest('.x-form-item');
+                    if (!formItem) return false;
+                    const lbl = formItem.querySelector('label.x-form-item-label, label');
+                    if (!lbl) return false;
+                    const lt = (lbl.innerText || lbl.textContent || '').replace(/\s+/g, ' ').trim();
+                    return /^Title:?$/i.test(lt);
+                });
+                if (byTitleLabel.length > 0) return byTitleLabel;
+
+                // Priority 2: First editable text input inside each "List Editor" <fieldset>
+                const fieldsets = Array.from(winEl.querySelectorAll('fieldset')).filter(isVisible);
+                if (fieldsets.length > 0) {
+                    const firstPerFieldset = fieldsets.map(fs => allTextInps.find(inp => fs.contains(inp))).filter(Boolean);
+                    if (firstPerFieldset.length > 0) return firstPerFieldset;
+                }
+
+                return allTextInps;
             };
 
             const findAccordionEditorWin = (preWinEls) => {
@@ -2686,15 +2707,16 @@
             const accDoc = accWinHit.doc;
             await sleep(450);
 
-            // Add slots until we have enough Question/Answer pairs (default starts with 2 slots; click top-left "Add" button for 3..N)
+            // Adjust "List Editor" slot count: default starts with 2 slots; click bottom-left "Add New" for 3..N (or "Remove" if only 1 FAQ!)
             const findAddFaqSlotBtn = () => {
-                const tbLeftBtn = accWin.querySelector('td.x-toolbar-left button, .x-window-tbar .x-toolbar-left button, .x-toolbar-left .x-btn button');
-                if (tbLeftBtn && isVisible(tbLeftBtn)) return tbLeftBtn;
-                return Array.from(accWin.querySelectorAll('.x-toolbar button, button')).find(b => {
+                const byText = Array.from(accWin.querySelectorAll('button')).find(b => {
                     if (!isVisible(b)) return false;
                     const t = (b.innerText || b.textContent || b.getAttribute('ext:qtip') || b.title || '').replace(/\s+/g, ' ').trim();
-                    return /^(?:\+?\s*Add(?:\s+\w+)?|New(?:\s+\w+)?)$/i.test(t);
-                }) || null;
+                    return /^(?:\+?\s*Add(?:\s+New|\s+Item)?|New(?:\s+Item)?)$/i.test(t);
+                });
+                if (byText) return byText;
+                const tbLeftBtn = accWin.querySelector('td.x-toolbar-left button, .x-window-bbar .x-toolbar-left button, .x-window-tbar .x-toolbar-left button');
+                return (tbLeftBtn && isVisible(tbLeftBtn)) ? tbLeftBtn : null;
             };
 
             let addGuard = 0;
@@ -2703,220 +2725,232 @@
                 const currCount = getAccordionQuestionInputs(accWin).length;
                 const addSlotBtn = findAddFaqSlotBtn();
                 if (!addSlotBtn) {
-                    throw new Error(`Solo hay ${currCount} campos de pregunta y no se encontró el botón "Add" en Accordion Content.`);
+                    throw new Error(`Solo hay ${currCount} bloques "List Editor" y no se encontró el botón "Add New" en Accordion Content Editor.`);
                 }
-                await humanClick(addSlotBtn, `botón "Add" pregunta (${currCount + 1}/${faqItems.length})`);
-                await sleep(500);
+                await humanClick(addSlotBtn, `botón "Add New" pregunta (${currCount + 1}/${faqItems.length})`);
+                await sleep(550);
             }
 
-            sendMsg(`Slots de FAQs listos en Accordion: ${getAccordionQuestionInputs(accWin).length} (necesarios: ${faqItems.length}).`, 'info');
+            // If ticket has only 1 FAQ and Accordion started with 2 default blocks, remove extra trailing blocks so "Accordion Title 2" doesn't remain
+            let remGuard = 0;
+            while (faqItems.length >= 1 && getAccordionQuestionInputs(accWin).length > faqItems.length && remGuard < 4) {
+                remGuard++;
+                const curInps = getAccordionQuestionInputs(accWin);
+                const lastFs = curInps[curInps.length - 1].closest('fieldset');
+                const removeBtn = lastFs && Array.from(lastFs.querySelectorAll('button')).find(b => isVisible(b) && /^Remove$/i.test((b.innerText || b.textContent || '').trim()));
+                if (!removeBtn) break;
+                await humanClick(removeBtn, 'botón "Remove" bloque extra por defecto');
+                await sleep(450);
+            }
 
-            // Fill each Question & Answer in strict order 1..N
+            sendMsg(`Slots "List Editor" listos en Accordion: ${getAccordionQuestionInputs(accWin).length} (necesarios: ${faqItems.length}).`, 'info');
+
+            // Fill each Question (Title: plain text + Enter) & Answer (Content: -> html-editor-overlay -> HTML mode -> paste HTML -> Ok) in strict order 1..N
             for (let qIdx = 0; qIdx < faqItems.length; qIdx++) {
                 const item = faqItems[qIdx];
                 const faqTag = `[FAQ ${qIdx + 1}/${faqItems.length}] `;
-                reportStep(8, 'running', `${faqTag}Cargando: "${item.question.slice(0, 42)}..."`, `${faqTag}Q&A`);
+                const plainQuestion = String(item.question || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+                reportStep(8, 'running', `${faqTag}Cargando: "${plainQuestion.slice(0, 42)}..."`, `${faqTag}Q&A`);
 
                 const qInputs = getAccordionQuestionInputs(accWin);
                 const qInp = qInputs[qIdx];
                 if (!qInp) {
-                    throw new Error(`${faqTag}No se encontró el campo de texto para la Pregunta #${qIdx + 1}.`);
+                    throw new Error(`${faqTag}No se encontró el campo "Title:" para la Pregunta #${qIdx + 1}.`);
                 }
 
-                // 1. Set Question input (#ext-comp-1338 / #ext-comp-1347 / #ext-comp-1422)
+                // 1. Overwrite Question in "Title:" (plain text, select-all + overwrite default "Accordion Title N", then press Enter!)
                 qInp.scrollIntoView({ block: 'center' });
-                await sleep(200);
+                await sleep(220);
                 highlightEl(qInp, '#3b82f6');
                 qInp.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: accDoc.defaultView || window }));
                 qInp.click();
                 qInp.focus();
-                setNativeValue(qInp, item.question);
-                qInp.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '?' }));
+                try { if (typeof qInp.select === 'function') qInp.select(); } catch (e) {}
+                setNativeValue(qInp, '');
+                await sleep(80);
+                setNativeValue(qInp, plainQuestion);
+                for (const evType of ['keydown', 'keypress', 'keyup']) {
+                    qInp.dispatchEvent(new KeyboardEvent(evType, { bubbles: true, cancelable: true, key: 'Enter', code: 'Enter', keyCode: 13, which: 13 }));
+                }
                 qInp.dispatchEvent(new Event('change', { bubbles: true }));
                 qInp.blur();
+                if (qInp.value !== plainQuestion) {
+                    setNativeValue(qInp, plainQuestion);
+                }
                 highlightEl(qInp, '#10b981');
-                sendMsg(`${faqTag}Pregunta = "${item.question.slice(0, 65)}"`, 'info');
-                await sleep(260);
+                sendMsg(`${faqTag}Title (Pregunta) = "${plainQuestion.slice(0, 65)}"`, 'info');
+                await sleep(280);
 
-                // 2. Locate paired Answer box (#ext-comp-(N+1) from recording, with structural sibling fallback)
+                // 2. Locate paired "Content:" Answer box inside the SAME "List Editor" <fieldset> (or #ext-comp-(N+1))
                 let ansEl = null;
-                const idMatch = (qInp.id || '').match(/^ext-comp-(\d+)$/);
-                if (idMatch) {
-                    const nextComp = accDoc.getElementById(`ext-comp-${Number(idMatch[1]) + 1}`);
-                    if (nextComp && accWin.contains(nextComp) && isVisible(nextComp)) {
-                        ansEl = nextComp;
+                const fs = qInp.closest('fieldset');
+                if (fs) {
+                    const contentFormItem = Array.from(fs.querySelectorAll('.x-form-item')).find(fi => {
+                        const lbl = fi.querySelector('label.x-form-item-label, label');
+                        return lbl && /^Content:?$/i.test((lbl.innerText || lbl.textContent || '').replace(/\s+/g, ' ').trim());
+                    });
+                    if (contentFormItem) {
+                        const elemWrap = contentFormItem.querySelector('.x-form-element');
+                        const innerBox = elemWrap && Array.from(elemWrap.children).find(ch => isVisible(ch) && ch.getBoundingClientRect().height >= 24);
+                        ansEl = innerBox || elemWrap || contentFormItem;
                     }
                 }
                 if (!ansEl) {
-                    // Climb to single-FAQ item container (contains ONLY this qInp among all qInputs)
-                    let itemRoot = qInp.parentElement;
-                    for (let d = 0; d < 6 && itemRoot && itemRoot !== accWin; d++) {
-                        if (getAccordionQuestionInputs(itemRoot).length === 1) {
-                            const candidates = Array.from(itemRoot.querySelectorAll('.x-html-editor-wrap, [class*="richtext" i], [class*="answer" i], .x-form-item, div')).filter(el => {
-                                if (!isVisible(el) || el.contains(qInp) || qInp.contains(el)) return false;
-                                const r = el.getBoundingClientRect();
-                                return r.width > 160 && r.height >= 36 && r.top >= qInp.getBoundingClientRect().bottom - 4;
-                            });
-                            if (candidates.length > 0) {
-                                ansEl = candidates[0];
-                                break;
-                            }
+                    const idMatch = (qInp.id || '').match(/^ext-comp-(\d+)$/);
+                    if (idMatch) {
+                        const nextComp = accDoc.getElementById(`ext-comp-${Number(idMatch[1]) + 1}`);
+                        if (nextComp && accWin.contains(nextComp) && isVisible(nextComp)) {
+                            ansEl = nextComp;
                         }
-                        itemRoot = itemRoot.parentElement;
                     }
                 }
                 if (!ansEl) {
-                    throw new Error(`${faqTag}No se encontró el cuadro de Respuesta debajo de la Pregunta #${qIdx + 1}.`);
+                    throw new Error(`${faqTag}No se encontró el cuadro "Content:" debajo de la Pregunta #${qIdx + 1}.`);
                 }
 
-                // Snapshot existing modals & toolbar buttons right before clicking Answer box
+                // 3. Click "Content:" box to open `.x-window.html-editor-overlay` (inline Rich/HTML editor locked until "Ok" is clicked!)
                 const preAnsWins = new Set(getVisibleXWindows().map(w => w.el));
-                const preAnsBtns = new Set(Array.from(accDoc.querySelectorAll('table.x-btn, button, a[role="button"]')).filter(isVisible));
-
                 ansEl.scrollIntoView({ block: 'center' });
                 highlightEl(ansEl, '#f59e0b');
                 await sleep(250);
 
-                // Click inside the editable body of Answer box (offsetY ~ 58px matches recording lines 255 & 501!)
-                const ansRect = ansEl.getBoundingClientRect();
-                const ansClickX = ansRect.left + Math.min(200, Math.max(40, ansRect.width * 0.45));
-                const ansClickY = ansRect.top + Math.min(58, Math.max(18, ansRect.height * 0.5));
-                const ansWinView = accDoc.defaultView || window;
-                const ansClickTarget = accDoc.elementFromPoint(ansClickX, ansClickY) || ansEl;
-                const ansMouseOpts = { bubbles: true, cancelable: true, view: ansWinView, clientX: ansClickX, clientY: ansClickY, button: 0, buttons: 1 };
-                ansClickTarget.dispatchEvent(new MouseEvent('mousedown', ansMouseOpts));
-                ansClickTarget.dispatchEvent(new MouseEvent('mouseup', ansMouseOpts));
-                ansClickTarget.dispatchEvent(new MouseEvent('click', ansMouseOpts));
-                ansClickTarget.dispatchEvent(new MouseEvent('dblclick', ansMouseOpts));
-                await sleep(550);
-
-                // Find the HTML Source button (#ext-gen6246 / #ext-gen6312 / #ext-gen6404)
-                const getBtnMetaStr = (node) => {
-                    const innerBtn = node.tagName === 'BUTTON' ? node : node.querySelector('button');
-                    const parts = [
-                        node.id || '',
-                        (node.className || '').toString(),
-                        node.getAttribute('title') || '',
-                        node.getAttribute('ext:qtip') || '',
-                        node.getAttribute('qtip') || '',
-                        node.getAttribute('data-qtip') || '',
-                        node.getAttribute('aria-label') || '',
-                        (node.innerText || node.textContent || '').trim()
-                    ];
-                    if (innerBtn && innerBtn !== node) {
-                        parts.push(
-                            (innerBtn.className || '').toString(),
-                            innerBtn.getAttribute('title') || '',
-                            innerBtn.getAttribute('ext:qtip') || '',
-                            innerBtn.getAttribute('qtip') || '',
-                            innerBtn.getAttribute('data-qtip') || '',
-                            innerBtn.getAttribute('aria-label') || ''
-                        );
-                    }
-                    return parts.join(' ');
+                const clickContentBox = () => {
+                    const ansRect = ansEl.getBoundingClientRect();
+                    const ansClickX = Math.round(ansRect.left + Math.min(180, Math.max(36, ansRect.width * 0.35)));
+                    const ansClickY = Math.round(ansRect.top + Math.min(36, Math.max(14, ansRect.height * 0.45)));
+                    const ansWinView = accDoc.defaultView || window;
+                    const ansClickTarget = accDoc.elementFromPoint(ansClickX, ansClickY) || ansEl;
+                    const ansMouseOpts = { bubbles: true, cancelable: true, view: ansWinView, clientX: ansClickX, clientY: ansClickY, button: 0, buttons: 1 };
+                    ansClickTarget.dispatchEvent(new MouseEvent('mousedown', ansMouseOpts));
+                    ansClickTarget.dispatchEvent(new MouseEvent('mouseup', ansMouseOpts));
+                    ansClickTarget.dispatchEvent(new MouseEvent('click', ansMouseOpts));
                 };
 
-                const findAnswerHtmlBtn = () => {
-                    const htmlHintRx = /\bhtml\b|source|sourceedit|mce_code|cke_button__source|\bcode\b|markup|<\/?>/i;
-                    // Check newly appeared toolbar buttons first (avoiding accWin's own Add/Save/Cancel buttons)
-                    const allToolbarBtns = Array.from(accDoc.querySelectorAll('.x-html-editor-tb table.x-btn, .x-toolbar table.x-btn, .x-toolbar button, a.mceButton, button')).filter(b => {
-                        if (!isVisible(b)) return false;
-                        // Exclude accWin's main top "Add" bar & bottom "Save / Cancel" bar
-                        if (b.parentElement && b.closest('.x-window-bbar, .x-panel-btns') && b.closest('.x-window') === accWin) return false;
-                        if (b.closest('.x-window-tbar') && b.closest('.x-window') === accWin) return false;
-                        return true;
-                    });
-
-                    const newBtns = allToolbarBtns.filter(b => !preAnsBtns.has(b));
-                    const pool = newBtns.length > 0 ? newBtns : allToolbarBtns.filter(b => ansEl.contains(b) || (ansEl.parentElement && ansEl.parentElement.contains(b)));
-
-                    // Priority 1: Explicit HTML/Source class, ext:qtip, title, or label
-                    const explicitHit = pool.find(b => htmlHintRx.test(getBtnMetaStr(b))) ||
-                                        allToolbarBtns.find(b => (ansEl.contains(b) || !preAnsBtns.has(b)) && htmlHintRx.test(getBtnMetaStr(b)));
-                    if (explicitHit) return explicitHit.querySelector('button') || explicitHit;
-
-                    // Priority 2: Rightmost icon button on the newly-activated Answer formatting toolbar
-                    if (newBtns.length > 0) {
-                        const lastNew = newBtns[newBtns.length - 1];
-                        return lastNew.querySelector('button') || lastNew;
+                const findHtmlEditorOverlay = () => {
+                    for (const doc of getAllDocs()) {
+                        const overlays = Array.from(doc.querySelectorAll('.x-window.html-editor-overlay, .html-editor-overlay')).filter(isVisible);
+                        if (overlays.length > 0) return { el: overlays[overlays.length - 1], doc };
                     }
-                    return null;
+                    const childWins = getVisibleXWindows().filter(w => !preAnsWins.has(w.el) && w.el !== accWin);
+                    return childWins.length > 0 ? childWins[childWins.length - 1] : null;
                 };
 
-                // Check if clicking ansEl ALREADY opened a child HTML/textarea modal directly
-                let childHtmlWin = getVisibleXWindows().find(w => !preAnsWins.has(w.el) && w.el !== accWin);
-                let htmlSourceBtn = null;
-
-                if (!childHtmlWin || !childHtmlWin.el.querySelector('textarea, #contentWrap')) {
-                    htmlSourceBtn = findAnswerHtmlBtn();
-                    if (!htmlSourceBtn) {
-                        await sleep(450);
-                        await humanClick(ansEl, `${faqTag}Cuadro Respuesta (reintento foco)`);
-                        await sleep(500);
-                        htmlSourceBtn = findAnswerHtmlBtn();
-                    }
-                    if (!htmlSourceBtn) {
-                        throw new Error(`${faqTag}No apareció el botón HTML Source al activar el cuadro de Respuesta.`);
-                    }
-                    await humanClick(htmlSourceBtn, `${faqTag}Botón HTML Source`);
-                    await sleep(550);
+                clickContentBox();
+                let overlayHit = null;
+                const ovWait1 = Date.now() + 2500;
+                while (Date.now() < ovWait1 && !overlayHit) {
+                    overlayHit = findHtmlEditorOverlay();
+                    if (overlayHit) break;
+                    await sleep(200);
+                }
+                if (!overlayHit) {
+                    await humanClick(ansEl, `${faqTag}Cuadro "Content:" (abrir editor)`);
+                    overlayHit = await pollDirectShared(findHtmlEditorOverlay, `${faqTag}editor de texto (html-editor-overlay)`, 6000);
                 }
 
-                // Wait for child HTML Source window (<textarea> #ext-comp-1358 / #ext-comp-1390 / #ext-comp-1432, or #contentWrap, or inline textarea)
-                let htmlTarget = null;
-                const htmlWaitEnd = Date.now() + 7000;
-                while (Date.now() < htmlWaitEnd && !htmlTarget) {
-                    const topChild = getVisibleXWindows().filter(w => !preAnsWins.has(w.el) && w.el !== accWin).pop();
-                    if (topChild) {
-                        const ta = Array.from(topChild.el.querySelectorAll('textarea')).find(isVisible);
-                        const cw = topChild.el.querySelector('#contentWrap');
-                        if (ta) { htmlTarget = { mode: 'modal_textarea', el: ta, win: topChild.el, doc: topChild.doc }; break; }
-                        if (cw) { htmlTarget = { mode: 'modal_contentwrap', el: cw, win: topChild.el, doc: topChild.doc }; break; }
-                    }
-                    const inlineTa = Array.from(ansEl.querySelectorAll('textarea')).find(isVisible);
-                    if (inlineTa) {
-                        htmlTarget = { mode: 'inline_textarea', el: inlineTa, win: null, doc: accDoc };
-                        break;
-                    }
-                    await sleep(220);
-                }
+                await sleep(350);
+                let activeEditorWin = overlayHit.el;
 
-                if (!htmlTarget) {
-                    throw new Error(`${faqTag}No se abrió el editor de código HTML (<textarea>) para la Respuesta #${qIdx + 1}.`);
-                }
+                // 4. Inside `.html-editor-overlay`: click the HTML Source toggle button (`button.x-edit-sourceedit`, rightmost button on `.x-html-editor-tb`)!
+                // Note: `.html-editor-overlay` ALREADY contains a hidden `<textarea>` in WYSIWYG mode, so we MUST check `isVisible(ta)` and click HTML Source when hidden!
+                let visibleTa = Array.from(activeEditorWin.querySelectorAll('textarea')).find(isVisible);
+                if (!visibleTa) {
+                    const findOverlayHtmlToggleBtn = () => {
+                        // Priority 1: ExtJS 3 HtmlEditor built-in source-edit button class `x-edit-sourceedit`
+                        const directSrc = activeEditorWin.querySelector('button.x-edit-sourceedit, [class*="sourceedit" i], .mce_code, .cke_button__source');
+                        if (directSrc && isVisible(directSrc)) return directSrc;
 
-                const answerHtml = String(item.answer_html || '').trim();
-                if (htmlTarget.mode === 'modal_contentwrap') {
-                    htmlTarget.el.focus();
-                    htmlTarget.el.textContent = answerHtml;
-                    htmlTarget.el.dispatchEvent(new Event('input', { bubbles: true }));
-                    htmlTarget.el.dispatchEvent(new Event('change', { bubbles: true }));
-                } else {
-                    htmlTarget.el.focus();
-                    htmlTarget.el.click();
-                    setNativeValue(htmlTarget.el, answerHtml);
-                    htmlTarget.el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '>' }));
-                }
-                highlightEl(htmlTarget.el, '#10b981');
-                await sleep(300);
+                        // Priority 2: Any button in the top formatting toolbar (.x-html-editor-tb / .x-toolbar, excluding bottom Ok/Cancel) with HTML/Source hint
+                        const tbBtns = Array.from(activeEditorWin.querySelectorAll('.x-html-editor-tb button, .x-panel-tbar button, .x-toolbar button')).filter(b => {
+                            if (!isVisible(b)) return false;
+                            const txt = (b.innerText || b.textContent || '').trim();
+                            if (/^(?:Ok|OK|Cancel|Save)$/i.test(txt)) return false;
+                            if (b.closest('.x-window-bbar, .x-panel-btns')) return false;
+                            return true;
+                        });
 
-                if (htmlTarget.win) {
-                    // Click Save / Update / OK on THIS child HTML Source window (#ext-gen6198 / #ext-gen6263 / #ext-comp-1434 — NEVER accWin!)
-                    const childBtns = Array.from(htmlTarget.win.querySelectorAll('.x-window-bbar button, .x-panel-btns button, button')).filter(isVisible);
-                    const confirmBtn = childBtns.find(b => /^(?:Save|Update|OK|Apply|Insert|Done)$/i.test((b.innerText || b.textContent || '').trim())) ||
-                                       childBtns.find(b => !/cancel|close/i.test((b.innerText || b.textContent || '').trim()));
-                    if (!confirmBtn) {
-                        throw new Error(`${faqTag}No se encontró botón Save/OK en la sub-ventana HTML de la Respuesta #${qIdx + 1}.`);
+                        const byMeta = tbBtns.find(b => {
+                            const tbl = b.closest('table.x-btn') || b;
+                            const meta = `${b.id || ''} ${b.className || ''} ${tbl.className || ''} ${b.title || ''} ${b.getAttribute('ext:qtip') || ''} ${b.getAttribute('qtip') || ''} ${b.getAttribute('data-qtip') || ''} ${(b.innerText || '').trim()}`;
+                            return /source|html|code|markup|<\/?>/i.test(meta);
+                        });
+                        if (byMeta) return byMeta;
+
+                        // Priority 3: Rightmost icon button on `.x-html-editor-tb` (exact position in Composer's html-editor-overlay toolbar!)
+                        return tbBtns.length > 0 ? tbBtns[tbBtns.length - 1] : null;
+                    };
+
+                    const htmlToggleBtn = findOverlayHtmlToggleBtn();
+                    if (!htmlToggleBtn) {
+                        throw new Error(`${faqTag}No se encontró el botón para activar modo HTML en el editor de respuesta.`);
                     }
-                    await humanClick(confirmBtn, `${faqTag}Guardar HTML Respuesta`);
-                    const closeChildEnd = Date.now() + 7000;
-                    while (Date.now() < closeChildEnd && htmlTarget.win.isConnected && isVisible(htmlTarget.win)) {
+                    await humanClick(htmlToggleBtn, `${faqTag}Botón activar modo HTML`);
+                    await sleep(450);
+
+                    // Poll for the `<textarea>` inside `.html-editor-overlay` (or a child source sub-window) to become visible
+                    const taWaitEnd = Date.now() + 6000;
+                    while (Date.now() < taWaitEnd && !visibleTa) {
+                        // Check if clicking HTML button opened another top-most `.x-window` on top of overlayHit
+                        const newestWins = getVisibleXWindows().filter(w => !preAnsWins.has(w.el) && w.el !== accWin);
+                        for (let wIdx = newestWins.length - 1; wIdx >= 0; wIdx--) {
+                            const ta = Array.from(newestWins[wIdx].el.querySelectorAll('textarea')).find(isVisible);
+                            if (ta) {
+                                visibleTa = ta;
+                                activeEditorWin = newestWins[wIdx].el;
+                                break;
+                            }
+                        }
+                        if (!visibleTa) {
+                            visibleTa = Array.from(overlayHit.el.querySelectorAll('textarea')).find(isVisible) || null;
+                        }
+                        if (visibleTa) break;
                         await sleep(200);
                     }
-                } else if (htmlTarget.mode === 'inline_textarea' && htmlSourceBtn) {
-                    // Toggle inline source-edit off so ExtJS HtmlEditor syncs textarea HTML back to its iframe
-                    await humanClick(htmlSourceBtn, `${faqTag}Aplicar HTML inline`);
                 }
+
+                if (!visibleTa) {
+                    throw new Error(`${faqTag}No apareció el área de código HTML (<textarea>) tras activar modo HTML en la Respuesta #${qIdx + 1}.`);
+                }
+
+                // 5. Overwrite default "Accordion Content N" with the exact FAQ Answer HTML (`<p>...</p>`, `<ul><li>...</li></ul>`, etc.)
+                const answerHtml = String(item.answer_html || '').trim();
+                visibleTa.focus();
+                visibleTa.click();
+                try { if (typeof visibleTa.select === 'function') visibleTa.select(); } catch (e) {}
+                setNativeValue(visibleTa, '');
+                await sleep(80);
+                setNativeValue(visibleTa, answerHtml);
+                visibleTa.dispatchEvent(new Event('input', { bubbles: true }));
+                visibleTa.dispatchEvent(new Event('change', { bubbles: true }));
+                visibleTa.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '>' }));
+                highlightEl(visibleTa, '#10b981');
+                await sleep(320);
+
+                // 6. Click "Ok" (or Save/Update) on `.html-editor-overlay` (and if a sub-window opened above `.html-editor-overlay`, close both cleanly!)
+                const closeOverlayWithOk = async (winNode, label) => {
+                    const btns = Array.from(winNode.querySelectorAll('.x-window-bbar button, .x-panel-btns button, button')).filter(b => {
+                        if (!isVisible(b)) return false;
+                        if (b.closest('.x-html-editor-tb')) return false;
+                        return true;
+                    });
+                    const okBtn = btns.find(b => /^(?:Ok|OK|Save|Update|Apply|Done)$/i.test((b.innerText || b.textContent || '').trim())) ||
+                                  btns.find(b => !/cancel|close/i.test((b.innerText || b.textContent || '').trim()));
+                    if (!okBtn) {
+                        throw new Error(`${faqTag}No se encontró el botón "Ok" para guardar la Respuesta #${qIdx + 1}.`);
+                    }
+                    await humanClick(okBtn, label);
+                    const cEnd = Date.now() + 7000;
+                    while (Date.now() < cEnd && winNode.isConnected && isVisible(winNode)) {
+                        await sleep(200);
+                    }
+                };
+
+                await closeOverlayWithOk(activeEditorWin, `${faqTag}Botón "Ok" (guardar HTML respuesta)`);
+                if (activeEditorWin !== overlayHit.el && overlayHit.el.isConnected && isVisible(overlayHit.el)) {
+                    await sleep(250);
+                    await closeOverlayWithOk(overlayHit.el, `${faqTag}Botón "Ok" (cerrar editor respuesta)`);
+                }
+                sendMsg(`${faqTag}✅ Respuesta HTML guardada.`, 'success');
                 await sleep(350);
             }
 
