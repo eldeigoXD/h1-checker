@@ -615,6 +615,19 @@ def is_standard_valid_cta(text: str, href: str) -> bool:
         return True
     if 'center' in t_low and 'center' in h_low:
         return True
+    if 'about' in t_low and 'about' in h_low:
+        return True
+
+    # 4b. Trade-in / Appraisal / Sell Your Car alignment ("Trade-in", "Trade in", "Trade In", "Value Your Trade")
+    if any(k in t_low for k in ['trade-in', 'trade in', 'trade', 'apprais', 'kbb', 'kelley blue book', 'sell your', 'sell us']):
+        if any(k in h_low for k in ['trade', 'apprais', 'kbb', 'value', 'sell', 'edmunds', 'accutrade', 'accu-trade', 'cash-offer']):
+            return True
+
+    # 4c. Test Drive & Bargain / Under-$Xk inventory alignment
+    if any(k in t_low for k in ['test drive', 'test-drive']) and any(k in h_low for k in ['test-drive', 'testdrive', 'schedule', 'contact']):
+        return True
+    if any(k in t_low for k in ['under $', 'bargain', 'affordable']) and any(k in h_low for k in ['bargain', 'under', 'used-inventory', '/used']):
+        return True
 
     # 5. EV / Hybrid / Electric inventory alignment
     if any(k in t_low for k in ['ev', 'hybrid', 'electric', 'phev', 'electrified']):
@@ -652,6 +665,8 @@ EXAMPLES OF COMPLETELY VALID CTAS (DO NOT REPORT AS BUGS):
 - "BMW XM" -> "/new-inventory/index.htm?model=XM" (Model names as button text are 100% VALID)
 - "new BMW portfolio" -> "/new-inventory/index.htm" (Portfolio/lineup buttons are 100% VALID)
 - "finance center" -> "/financing/center.htm" (Department & finance links are 100% VALID)
+- "Trade-in" -> "/trade-in-form.htm" (Trade-in / Trade in / Trade In / Value Your Trade links are 100% VALID)
+- "Trade in" -> "/value-your-trade.htm" (Both hyphenated 'Trade-in' and spaced 'Trade in' / 'Trade In' are 100% VALID)
 - "View EV/Hybrid Inventory" -> "/new-inventory/hyundai-hybird-evs-for-sale.htm" (EV and Hybrid inventory links are 100% VALID)
 - "Get Pre-Qualified" -> "/finance.htm" (Standard, coherent, valid)
 
@@ -665,7 +680,7 @@ CRITICAL CONSTRAINTS TO PREVENT FALSE POSITIVES:
 - NEVER claim standard, correctly spelled words like 'Home' are typos or spelling errors.
 - NEVER report typos inside destination URLs or URL paths (e.g. '/hyundai-hybird-evs-for-sale.htm'). URL paths are existing site pages and are NOT button label typos. Only evaluate spelling inside the button's visible text.
 - Do NOT flag EV / Hybrid buttons (e.g. 'View EV/Hybrid Inventory') as errors or ambiguities when pointing to EV / hybrid pages.
-- NEVER complain about capitalization, uppercase, or lowercase (e.g. 'finance center' vs 'Finance Center'). Both lowercase linked text in SEO content and title-case buttons are standard and NEVER typos or bugs.
+- NEVER complain about capitalization, uppercase, lowercase, or hyphenation vs spacing (e.g. 'finance center' vs 'Finance Center', 'Trade-in' vs 'Trade In' vs 'Trade in', 'Pre-owned' vs 'Pre-Owned' vs 'Pre owned', 'Plug-in' vs 'Plug in'). All of these forms are standard English and NEVER typos or bugs.
 - NEVER complain that a button label lacks an action verb (e.g. 'BMW XM' instead of 'Shop BMW XM' or 'new BMW portfolio' instead of 'Browse New BMW Portfolio'). Noun-based and model-based button labels are standard automotive practice and are NEVER typos or bugs.
 - A 'cta_typo' is ONLY for genuinely misspelled English words (e.g. 'inventroy', 'shcedule'). Suggesting alternative wording, action verbs, or phrasing is NEVER a typo.
 - Do NOT report on address or map links (e.g. Google Maps).
@@ -891,20 +906,30 @@ def audit_cta_and_brand_coherence(
                                 print(f"[SemanticQA] Suppressed typo claimed in URL path on '{iss_txt}': {iss_msg}")
                                 continue
 
-                            # 1. Suppress capitalization / casing complaints (e.g. 'finance center' should be 'Finance Center', or 'compare' should be 'Compare')
-                            diff_match = re.search(r"['\"]([^'\"]+)['\"]\s+should be\s+['\"]([^'\"]+)['\"]", iss_msg, re.IGNORECASE)
+                            # 1. Suppress capitalization, casing, and hyphen-vs-space complaints
+                            #    (e.g. "'Trade-in' should be 'Trade In'", "'Trade in' should be 'Trade-In'", "'finance center' should be 'Finance Center'")
+                            def _letters_only(s: str) -> str:
+                                return re.sub(r'[\s\-_/.,!?:;\'"()\[\]{}]+', '', (s or '').lower())
+
+                            diff_match = re.search(
+                                r"['\"]([^'\"]+)['\"]\s+(?:should be|instead of|rather than|->|to)\s+['\"]([^'\"]+)['\"]",
+                                iss_msg,
+                                re.IGNORECASE
+                            )
                             if diff_match:
                                 w1 = diff_match.group(1).strip()
                                 w2 = diff_match.group(2).strip()
-                                if w1.lower() == w2.lower():
-                                    print(f"[SemanticQA] Suppressed word capitalization complaint on '{iss_txt}': {iss_msg}")
+                                if _letters_only(w1) == _letters_only(w2):
+                                    print(f"[SemanticQA] Suppressed casing/hyphenation complaint on '{iss_txt}': {iss_msg}")
                                     continue
 
-                            sugg_match = re.search(r"should be ['\"]([^'\"]+)['\"]", iss_msg, re.IGNORECASE)
+                            sugg_match = re.search(r"(?:should be|use)\s+['\"]([^'\"]+)['\"]", iss_msg, re.IGNORECASE)
                             if sugg_match:
                                 sugg_text = sugg_match.group(1).strip()
-                                if sugg_text.lower() == iss_txt.lower() or (sugg_text.lower() in iss_txt.lower() and sugg_text.istitle()):
-                                    print(f"[SemanticQA] Suppressed case/capitalization complaint on '{iss_txt}': {iss_msg}")
+                                if _letters_only(sugg_text) == _letters_only(iss_txt) or (
+                                    _letters_only(sugg_text) in _letters_only(iss_txt) and (sugg_text.istitle() or '-' in iss_txt or '-' in sugg_text)
+                                ):
+                                    print(f"[SemanticQA] Suppressed casing/hyphenation complaint on '{iss_txt}': {iss_msg}")
                                     continue
 
                             # 2. Suppress copywriting / styling suggestions masquerading as typos (e.g. "should be 'Shop BMW XM'")
@@ -917,16 +942,22 @@ def audit_cta_and_brand_coherence(
                                 continue
 
                             valid_common_words = {
+                                'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'up', 'out', 'under', 'over',
+                                'your', 'our', 'my', 'us', 'me', 'the', 'a', 'an', 'and', 'or', 'all', 'now', 'today',
                                 'home', 'about', 'contact', 'service', 'parts', 'finance', 'financing', 'center',
                                 'new', 'used', 'inventory', 'specials', 'special', 'deals', 'directions', 'hours', 'search',
-                                'view', 'shop', 'schedule', 'more', 'details', 'apply', 'get', 'pre-qualified',
-                                'quote', 'value', 'trade', 'vehicles', 'cars', 'trucks', 'suvs', 'certified',
+                                'view', 'shop', 'schedule', 'more', 'details', 'apply', 'get', 'pre', 'qualified', 'pre-qualified',
+                                'quote', 'value', 'trade', 'trade-in', 'tradein', 'form', 'appraisal', 'appraise', 'worth',
+                                'sell', 'buy', 'instant', 'cash', 'offer', 'kbb', 'owned', 'pre-owned', 'preowned', 'cpo',
+                                'plug', 'plug-in', 'bargain', 'affordable', 'test', 'book', 'appointment', 'online',
+                                'custom', 'order', 'reserve', 'build', 'credit', 'approval', 'approved', 'qualify',
+                                'vehicles', 'vehicle', 'cars', 'car', 'trucks', 'suvs', 'certified',
                                 'call', 'visit', 'find', 'explore', 'drive', 'offers', 'incentives', 'info',
                                 'information', 'estimate', 'payment', 'calculator', 'chat', 'message',
                                 'portfolio', 'lineup', 'showroom', 'model', 'models', 'trim', 'trims',
                                 'compare', 'discover', 'learn', 'see', 'configurations', 'configuration', 'features', 'feature', 'reviews', 'overview',
                                 'lincoln', 'nautilus', 'navigator', 'aviator', 'corsair',
-                                'selection', 'gallery', 'specs', 'features', 'options', 'warranty', 'lease',
+                                'selection', 'gallery', 'specs', 'options', 'warranty', 'lease',
                                 'hub', 'desk', 'department', 'dept', 'team', 'group', 'store', 'location', 'facility', 'dealership',
                                 'suv', 'sedan', 'coupe', 'truck', 'van', 'wagon', 'convertible', 'hybrid',
                                 'electric', 'ev', 'phev', 'diesel', 'gas', 'awd', '4wd', 'fwd', 'rwd',
@@ -938,16 +969,28 @@ def audit_cta_and_brand_coherence(
                                 'registration', 'dealer', 'processing', 'msrp', 'invoice', 'package', 'packages',
                                 'accessories', 'equipment', 'transportation', 'delivery', 'cost', 'costs'
                             }
-                            words = [w.strip(" .,!?:;'\"-()[]{}") for w in txt_l.split()]
-                            words = [w for w in words if w]
-                            if words and all(
-                                w in valid_common_words or w in _MODEL_SLUG_MAP or any(w == m.lower() for m in ALL_AUTO_MAKES.values())
-                                for w in words
-                            ):
+                            def _is_valid_phrase_tokens(phrase_str: str) -> bool:
+                                toks = [
+                                    tk.strip(" .,!?:;'\"-()[]{}")
+                                    for tk in re.split(r'[\s\-/&]+', (phrase_str or '').lower())
+                                ]
+                                toks = [tk for tk in toks if tk]
+                                return bool(toks) and all(
+                                    tk in valid_common_words
+                                    or bool(re.match(r'^\$?\d[\d,.]*k?$', tk))
+                                    or tk in _MODEL_SLUG_MAP
+                                    or any(tk == m.lower() for m in ALL_AUTO_MAKES.values())
+                                    for tk in toks
+                                )
+
+                            if _is_valid_phrase_tokens(txt_l):
                                 print(f"[SemanticQA] Suppressed hallucinated typo/spelling on valid text '{iss_txt}': {iss_msg}")
                                 continue
-                            if quoted_typos and any(qt.lower() in valid_common_words for qt in quoted_typos):
-                                print(f"[SemanticQA] Suppressed hallucinated typo on valid word '{quoted_typos}' on '{iss_txt}': {iss_msg}")
+                            # Note: do NOT suppress solely because quoted_typos[1] is the suggested correction (e.g. 'Schdule' should be 'Schedule'!),
+                            # only check the FIRST quoted token (the alleged misspelled word inside iss_txt)!
+                            first_quoted_in_btn = [qt for qt in quoted_typos if qt.lower() in txt_l]
+                            if first_quoted_in_btn and all(_is_valid_phrase_tokens(qt) for qt in first_quoted_in_btn):
+                                print(f"[SemanticQA] Suppressed hallucinated typo on valid word '{first_quoted_in_btn}' on '{iss_txt}': {iss_msg}")
                                 continue
 
                         # Suppress pedantic meta-complaints and style suggestions from small LLMs
