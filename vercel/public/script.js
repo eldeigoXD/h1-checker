@@ -1172,23 +1172,111 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const mediaCard = document.getElementById('media-audit-card');
         const mediaBadge = document.getElementById('media-audit-badge');
+        const contentImgsAudit = Array.isArray(data.content_images_audit) ? data.content_images_audit : [];
+        const hasAltTitleFailures = contentImgsAudit.some(ci => ci.status === 'fail');
 
-        if (data.media_audit_desktop && data.media_audit_mobile && mediaCard) {
+        if ((data.media_audit_desktop || contentImgsAudit.length > 0) && mediaCard) {
             mediaCard.style.display = 'block';
 
-            const renderAuditSpace = (ma, containerId, dealerIdId, galleryId) => {
-                const container = document.getElementById(containerId);
-                const dealerElem = document.getElementById(dealerIdId);
-                if (!container || !ma) return;
-
-                if (ma.dealer_id) {
-                    dealerElem.textContent = `Dealer Account ID: ${ma.dealer_id}`;
-                } else {
-                    dealerElem.textContent = 'Dealer Account ID: Not detected';
+            const buildContentAltTitleTable = () => {
+                let harvestBanner = '';
+                if (data.image_harvest && data.image_harvest.status === 'success' && data.image_harvest.harvested_count > 0) {
+                    const hMake = (data.image_harvest.make && data.image_harvest.make !== 'unknown') ? data.image_harvest.make : '';
+                    const hModel = (data.image_harvest.model && data.image_harvest.model !== 'unknown') ? data.image_harvest.model : '';
+                    const vehTag = [hMake, hModel].filter(Boolean).join(' ') || 'General';
+                    harvestBanner = `<div style="margin-top: 0.9rem; padding: 0.55rem 0.8rem; border-radius: 6px; background: rgba(79,195,247,0.08); border: 1px solid rgba(79,195,247,0.25); font-size: 0.8rem; color: #81d4fa; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                        <span>📸 <strong>Image Bank Harvester:</strong> ${data.image_harvest.harvested_count} image${data.image_harvest.harvested_count !== 1 ? 's' : ''} collected &amp; indexed</span>
+                        <span style="background: rgba(0,0,0,0.35); padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; color: #e1f5fe;">${escapeHTML(vehTag)}</span>
+                    </div>`;
                 }
 
-                let analyzedCount = ma.analyzed_images ? ma.analyzed_images.length : 0;
-                let summaryText = analyzedCount > 0 ? `<p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">Analyzed ${analyzedCount} content image${analyzedCount !== 1 ? 's' : ''}.</p>` : '';
+                if (contentImgsAudit.length === 0) {
+                    return harvestBanner + `<div style="margin-top: 1rem; padding: 0.7rem 0.9rem; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); font-size: 0.82rem; color: var(--text-muted);">
+                        ℹ️ No inline <code>&lt;img&gt;</code> tags detected inside content blocks (section/widget background images are exempt from ALT/TITLE rules).
+                    </div>`;
+                }
+
+                const failCount = contentImgsAudit.filter(ci => ci.status === 'fail').length;
+                const hdrSummary = failCount === 0
+                    ? `<span style="color: #4caf50; font-weight: 600;">✅ ${contentImgsAudit.length}/${contentImgsAudit.length} Valid</span>`
+                    : `<span style="color: #ff5252; font-weight: 600;">❌ ${failCount} of ${contentImgsAudit.length} Failed QA Guidelines</span>`;
+
+                let tbl = harvestBanner + `
+                    <div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.1);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; flex-wrap: wrap; gap: 0.5rem;">
+                            <h4 style="margin: 0; font-size: 0.92rem; color: #fff;">🖼️ Content Images ALT &amp; TITLE Audit</h4>
+                            <div style="font-size: 0.8rem;">${hdrSummary}</div>
+                        </div>
+                        <div style="overflow-x: auto; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                            <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem; text-align: left;">
+                                <thead>
+                                    <tr style="background: rgba(255,255,255,0.05); color: #aaa; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.04em;">
+                                        <th style="padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.08);">Image</th>
+                                        <th style="padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.08);">ALT (&lt;125 chars)</th>
+                                        <th style="padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.08);">TITLE (Short &amp; Distinct)</th>
+                                        <th style="padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: center;">QA</th>
+                                    </tr>
+                                </thead>
+                                <tbody>`;
+
+                contentImgsAudit.forEach(ci => {
+                    const imgSrc = ci.src ? (ci.src.startsWith('//') ? 'https:' + ci.src : ci.src) : '';
+                    const altBad = !ci.alt_ok || ci.is_duplicate;
+                    const titleBad = !ci.title_ok || ci.is_duplicate;
+                    const altColor = altBad ? '#ff6b6b' : '#4caf50';
+                    const titleColor = titleBad ? '#ff6b6b' : '#4caf50';
+
+                    const altErrList = [...(ci.alt_reasons || [])];
+                    if (ci.is_duplicate) altErrList.push('Duplicated with TITLE');
+                    const titleErrList = [...(ci.title_reasons || [])];
+                    if (ci.is_duplicate) titleErrList.push('Duplicated with ALT');
+
+                    tbl += `
+                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.06); background: ${ci.status === 'fail' ? 'rgba(255,77,77,0.05)' : 'transparent'};">
+                            <td style="padding: 8px 10px; vertical-align: top; width: 72px;">
+                                ${imgSrc ? `<a href="${escapeHTML(imgSrc)}" target="_blank" rel="noreferrer" title="Widget: ${escapeHTML(ci.widget || 'Content')}">
+                                    <img src="${escapeHTML(imgSrc)}" style="width: 52px; height: 40px; object-fit: cover; border-radius: 4px; background: #111; border: 1px solid rgba(255,255,255,0.15);" onerror="this.style.display='none'">
+                                </a>` : '<span style="color:#666;">N/A</span>'}
+                                <div style="font-size: 0.68rem; color: #888; margin-top: 2px; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHTML(ci.widget || 'Content')}">${escapeHTML(ci.widget || 'Content')}</div>
+                            </td>
+                            <td style="padding: 8px 10px; vertical-align: top; word-break: break-word;">
+                                <div style="color: ${altColor}; font-weight: 600;">${ci.alt ? escapeHTML(ci.alt) : '<em>MISSING</em>'}</div>
+                                ${ci.alt ? `<div style="font-size: 0.7rem; color: #888; margin-top: 2px;">${ci.alt.length}/125 chars</div>` : ''}
+                                ${altErrList.length > 0 ? `<div style="font-size: 0.72rem; color: #ff8a80; margin-top: 3px;">⚠️ ${escapeHTML(altErrList.join(' • '))}</div>` : ''}
+                            </td>
+                            <td style="padding: 8px 10px; vertical-align: top; word-break: break-word;">
+                                <div style="color: ${titleColor}; font-weight: 600;">${ci.title ? escapeHTML(ci.title) : '<em>MISSING</em>'}</div>
+                                ${titleErrList.length > 0 ? `<div style="font-size: 0.72rem; color: #ff8a80; margin-top: 3px;">⚠️ ${escapeHTML(titleErrList.join(' • '))}</div>` : ''}
+                            </td>
+                            <td style="padding: 8px 10px; vertical-align: middle; text-align: center; white-space: nowrap;">
+                                ${ci.status === 'pass'
+                                    ? '<span style="background: rgba(76,175,80,0.15); color: #4caf50; padding: 2px 7px; border-radius: 10px; font-weight: 700; font-size: 0.72rem;">PASS</span>'
+                                    : '<span style="background: rgba(255,77,77,0.18); color: #ff5252; padding: 2px 7px; border-radius: 10px; font-weight: 700; font-size: 0.72rem;">FAIL</span>'}
+                            </td>
+                        </tr>`;
+                });
+
+                tbl += `</tbody></table></div></div>`;
+                return tbl;
+            };
+
+            const contentTableHtml = buildContentAltTitleTable();
+
+            const renderAuditSpace = (ma, containerId, dealerIdId, galleryId, includeContentTable = false) => {
+                const container = document.getElementById(containerId);
+                const dealerElem = document.getElementById(dealerIdId);
+                if (!container) return;
+
+                if (dealerElem) {
+                    if (ma && ma.dealer_id) {
+                        dealerElem.textContent = `Dealer Account ID: ${ma.dealer_id}`;
+                    } else {
+                        dealerElem.textContent = 'Dealer Account ID: Not detected';
+                    }
+                }
+
+                let analyzedCount = (ma && ma.analyzed_images) ? ma.analyzed_images.length : 0;
+                let summaryText = analyzedCount > 0 ? `<p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">Analyzed ${analyzedCount} page media asset${analyzedCount !== 1 ? 's' : ''}.</p>` : '';
 
                 let galleryHtml = '';
                 if (analyzedCount > 0) {
@@ -1214,9 +1302,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     galleryHtml += `</div></div>`;
                 }
 
-                if (ma.status === 'pass') {
-                    container.innerHTML = summaryText + '<p style="color: #4caf50; margin: 0.5rem 0;">✅ All content images are hosted in the dealer\'s Media Library.</p>' + galleryHtml;
-                } else if (ma.status === 'fail') {
+                const extraHtml = includeContentTable ? contentTableHtml : '';
+
+                if (ma && ma.status === 'pass') {
+                    container.innerHTML = summaryText + '<p style="color: #4caf50; margin: 0.5rem 0;">✅ All content images are hosted in the dealer\'s Media Library.</p>' + extraHtml + galleryHtml;
+                } else if (ma && ma.status === 'fail') {
                     const offCount = ma.offending_images.length;
                     let html = summaryText + `<p style="color: #ff4d4d; margin-bottom: 1rem;">⚠️ ${offCount} image${offCount > 1 ? 's' : ''} found that ${offCount > 1 ? 'are' : 'is'} not hosted in the Dealer's Media Library.</p>`;
                     html += `<div style="display: flex; flex-direction: column; gap: 0.8rem;">`;
@@ -1231,26 +1321,36 @@ document.addEventListener('DOMContentLoaded', () => {
                             </div>
                         `;
                     });
-                    html += `</div>` + galleryHtml;
+                    html += `</div>` + extraHtml + galleryHtml;
                     container.innerHTML = html;
-                } else if (ma.status === 'no_id') {
-                    container.innerHTML = '<p style="color: var(--text-muted);">Could not detect Dealer Account ID on this page. Image audit skipped.</p>';
+                } else if (ma && ma.status === 'no_id') {
+                    container.innerHTML = '<p style="color: var(--text-muted);">Could not detect Dealer Account ID on this page. Library check skipped.</p>' + extraHtml;
                 } else {
-                    container.innerHTML = '<p style="color: var(--text-muted);">Media audit skipped or not applicable for this page.</p>';
+                    container.innerHTML = '<p style="color: var(--text-muted);">Media library check skipped or not applicable for this page.</p>' + extraHtml;
                 }
             };
 
-            renderAuditSpace(data.media_audit_desktop, 'media-audit-container-desktop', 'media-audit-dealer-id-desktop', 'media-gallery-desktop');
-            renderAuditSpace(data.media_audit_mobile, 'media-audit-container-mobile', 'media-audit-dealer-id-mobile', 'media-gallery-mobile');
+            renderAuditSpace(data.media_audit_desktop, 'media-audit-container-desktop', 'media-audit-dealer-id-desktop', 'media-gallery-desktop', true);
+            renderAuditSpace(data.media_audit_mobile, 'media-audit-container-mobile', 'media-audit-dealer-id-mobile', 'media-gallery-mobile', false);
 
-            // Combined Badge
-            const dStatus = data.media_audit_desktop.status;
-            const mStatus = data.media_audit_mobile.status;
-            if (dStatus === 'fail' || mStatus === 'fail') {
+            // Combined Badge (Media Library + Content ALT/TITLE)
+            const dStatus = data.media_audit_desktop ? data.media_audit_desktop.status : 'skipped';
+            const mStatus = data.media_audit_mobile ? data.media_audit_mobile.status : 'skipped';
+            const libFail = (dStatus === 'fail' || mStatus === 'fail');
+
+            if (libFail && hasAltTitleFailures) {
+                mediaBadge.textContent = 'Library + ALT/Title Issues ❌';
+                mediaBadge.style.color = '#ff4d4d';
+                mediaCard.style.borderLeftColor = '#ff4d4d';
+            } else if (libFail) {
                 mediaBadge.textContent = 'Library Mismatch ❌';
                 mediaBadge.style.color = '#ff4d4d';
                 mediaCard.style.borderLeftColor = '#ff4d4d';
-            } else if (dStatus === 'pass' && mStatus === 'pass') {
+            } else if (hasAltTitleFailures) {
+                mediaBadge.textContent = 'ALT / Title Issues ❌';
+                mediaBadge.style.color = '#ff4d4d';
+                mediaCard.style.borderLeftColor = '#ff4d4d';
+            } else if ((dStatus === 'pass' && mStatus === 'pass') || contentImgsAudit.length > 0) {
                 mediaBadge.textContent = 'All Images OK ✅';
                 mediaBadge.style.color = '#4caf50';
                 mediaCard.style.borderLeftColor = '#4caf50';

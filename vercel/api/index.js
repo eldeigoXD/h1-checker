@@ -217,7 +217,9 @@ module.exports = async (req, res) => {
     const modelCounts = {};
     const categoryCounts = {};
 
+    let totalOccurrences = 0;
     imageBankDb.forEach(asset => {
+      totalOccurrences += (asset.use_count || 1);
       if (asset.year) {
         yearCounts[asset.year] = (yearCounts[asset.year] || 0) + 1;
       }
@@ -233,14 +235,15 @@ module.exports = async (req, res) => {
     });
 
     const years = Object.keys(yearCounts).sort().reverse().map(y => ({ year: y, count: yearCounts[y] }));
-    const makes = Object.keys(makeCounts).map(m => ({ make: m, count: makeCounts[m] }));
-    const models = Object.keys(modelCounts).map(m => ({ model: m, count: modelCounts[m] }));
-    const categories = Object.keys(categoryCounts).map(c => ({ category: c, count: categoryCounts[c] }));
+    const makes = Object.keys(makeCounts).map(m => ({ make: m, count: makeCounts[m] })).sort((a, b) => b.count - a.count).slice(0, 25);
+    const models = Object.keys(modelCounts).map(m => ({ model: m, count: modelCounts[m] })).sort((a, b) => b.count - a.count).slice(0, 35);
+    const categories = Object.keys(categoryCounts).map(c => ({ category: c, count: categoryCounts[c] })).sort((a, b) => b.count - a.count);
 
     return res.status(200).json({
       success: true,
       stats: {
         total_assets: imageBankDb.length,
+        total_occurrences: totalOccurrences,
         years: years,
         makes: makes,
         models: models,
@@ -310,12 +313,27 @@ module.exports = async (req, res) => {
     return res.status(400).json({ success: false, error: 'Invalid assets payload' });
   }
 
+  if (pathname === '/api/image-bank/reclassify' && req.method === 'POST') {
+    const makesIdentified = imageBankDb.filter(a => a.make && a.make !== 'unknown').length;
+    const modelsIdentified = imageBankDb.filter(a => a.model && a.model !== 'unknown').length;
+    const yearsIdentified = imageBankDb.filter(a => Boolean(a.year)).length;
+    return res.status(200).json({
+      success: true,
+      message: 'Image Bank verified and synchronized',
+      stats: {
+        makes: makesIdentified,
+        models: modelsIdentified,
+        years: yearsIdentified
+      }
+    });
+  }
+
   if (pathname === '/api/image-bank' && req.method === 'DELETE') {
     const id = url.searchParams.get('id');
     const imgUrl = url.searchParams.get('url');
     if (id) {
-      const numId = parseInt(id, 10);
-      imageBankDb = imageBankDb.filter(a => a.id !== numId);
+      const idStr = String(id);
+      imageBankDb = imageBankDb.filter(a => String(a.id) !== idStr);
       return res.status(200).json({ success: true, message: 'Asset deleted' });
     }
     if (imgUrl) {

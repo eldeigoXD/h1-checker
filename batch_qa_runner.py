@@ -1245,6 +1245,25 @@ def build_rich_audit_result(html, target_url, dyn_data):
                 'message': f"Low SEO content coverage ({seo_coverage}%). Dynamics paragraphs not detected on page."
             })
 
+    # 4. Content Images ALT & TITLE QA Validation
+    content_images_audit = []
+    if app and hasattr(app, 'audit_content_images_in_soup') and soup:
+        try:
+            img_issues, content_images_audit = app.audit_content_images_in_soup(soup, page_url=target_url)
+            for issue in img_issues:
+                img_u = issue.get('src') or ''
+                for prob in issue.get('problems', []):
+                    bugs.append({
+                        'platform': prob.get('platform', 'D/M'),
+                        'type': prob.get('type', 'Failed'),
+                        'category': prob.get('category', 'Content'),
+                        'message': prob.get('message', '') + (f" ({img_u})" if img_u else ''),
+                        'img': img_u,
+                        'screenshot_link': img_u
+                    })
+        except Exception:
+            pass
+
     return {
         "success": True,
         "url": target_url,
@@ -1257,6 +1276,7 @@ def build_rich_audit_result(html, target_url, dyn_data):
             "target": expected_title,
             "found": primary_h1_text
         },
+        "content_images_audit": content_images_audit,
         "seo_coverage": seo_coverage,
         "seo_missing_chunks": missing_chunks,
         "total_links_analyzed": len(anchors),

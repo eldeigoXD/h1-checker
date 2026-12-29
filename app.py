@@ -552,7 +552,9 @@ BUG_REGISTRY = {
     'cta_coherence_yellow':    {'platform': 'D',   'type': 'Failed',    'category': 'Link'},
     'seo_coverage_low':        {'platform': 'D',   'type': 'Critical',  'category': 'Content'},
     'seo_coverage_low_mobile': {'platform': 'M',   'type': 'Critical',  'category': 'Content'},
-    'img_no_title':            {'platform': 'D',   'type': 'Failed',    'category': 'Styling'},
+    'img_no_title':            {'platform': 'D/M', 'type': 'Failed',    'category': 'Content'},
+    'img_title_invalid':       {'platform': 'D/M', 'type': 'Failed',    'category': 'Content'},
+    'img_alt_title_duplicate': {'platform': 'D/M', 'type': 'Failed',    'category': 'Content'},
     'img_no_w100':             {'platform': 'D',   'type': 'Failed',    'category': 'Styling'},
     'img_no_alt':              {'platform': 'D/M', 'type': 'Failed',    'category': 'Content'},
     'img_alt_invalid':         {'platform': 'D/M', 'type': 'Failed',    'category': 'Content'},
@@ -578,6 +580,492 @@ def make_bug(bug_type: str, message: str, **extra) -> dict:
     base.update(extra)  # allow caller to override platform/type/category or add selector info
     return base
 
+
+# =====================================================================
+# CONTENT IMAGE ALT & TITLE QA ENGINE
+# Enforces team QA guidelines ONLY on <img> tags inserted inside content
+# blocks/widgets (exempting CSS/section/sub-section/widget backgrounds):
+#   - ALT: brief, natural description (< ~125 chars), no hyphens/raw slugs,
+#          no file extensions (.jpg, .png...), no internal codes (L01, L08, S16...)
+#   - TITLE: mandatory on ALL content images, short (< ~70 chars), clean
+#   - DO NOT DUPLICATE ALT AND TITLE
+# =====================================================================
+_IMG_GENERIC_ALT_PHRASES = {
+    'image', 'photo', 'picture', 'pic', 'img', 'banner', 'graphic', 'logo', 'icon',
+    'car', 'vehicle', 'truck', 'suv', 'sedan', 'coupe', 'van', 'automobile',
+    'placeholder', 'untitled', 'test', 'asset', 'thumbnail', 'thumb',
+    'new car', 'used car', 'new vehicle', 'used vehicle',
+    'car image', 'car photo', 'car picture', 'vehicle image', 'vehicle photo', 'vehicle picture',
+    'truck image', 'truck photo', 'suv image', 'suv photo',
+    'dealership image', 'dealership photo', 'dealership picture',
+    'stock image', 'stock photo', 'featured vehicle', 'inventory image', 'inventory photo',
+    'image of car', 'picture of car', 'photo of car', 'image of vehicle', 'photo of vehicle',
+    'interior', 'exterior', 'front view', 'side view', 'rear view',
+    'ford', 'chevy', 'chevrolet', 'honda', 'toyota', 'nissan', 'jeep', 'ram', 'dodge',
+    'hyundai', 'kia', 'subaru', 'gmc', 'cadillac', 'buick', 'chrysler', 'bmw', 'mercedes',
+    'lincoln', 'volkswagen', 'vw', 'audi', 'volvo', 'mazda', 'kia', 'acura', 'lexus', 'infiniti'
+}
+
+_IMG_GENERIC_TITLE_PHRASES = {
+    'image', 'photo', 'picture', 'pic', 'img', 'banner', 'graphic', 'logo', 'icon',
+    'placeholder', 'untitled', 'test', 'asset', 'thumbnail', 'thumb', 'default'
+}
+
+_IMG_STOP_WORDS = {
+    'the', 'and', 'for', 'with', 'from', 'that', 'this', 'our', 'your', 'are', 'in', 'of', 'to', 'a', 'an', 'on', 'at', 'by'
+}
+
+_OFFICIAL_HYPHEN_BRANDS_AND_MODELS = {
+    'mercedes-benz', 'rolls-royce', 'alfa-romeo', 'aston-martin',
+    'f-150', 'f-250', 'f-350', 'f-450', 'f-550', 'f-650', 'f-750',
+    'e-150', 'e-250', 'e-350', 'e-450', 'e-transit', 'mach-e',
+    'cr-v', 'hr-v', 'br-v', 'zr-v', 'wr-v',
+    'cx-3', 'cx-5', 'cx-30', 'cx-50', 'cx-70', 'cx-90', 'mx-5', 'mx-30', 'rx-7', 'rx-8',
+    'gt-r', 'i-pace', 'f-pace', 'e-pace', 'f-type', 'x-trail', 'v-series',
+    'ct4-v', 'ct5-v', 'ct6-v', 'e-tron', 'e-ray', 'i-force', '4-runner',
+    'a-class', 'b-class', 'c-class', 'e-class', 'g-class', 's-class', 'g-wagon',
+    'ev-6', 'ev-9', 's-10', 's-15', 'pro-4x', 'z-71', 'fx-4', 'trd-pro', 'wi-fi', 'usb-c'
+}
+
+_VALID_MULTI_HYPHEN_IDIOMS = {
+    'state-of-the-art', 'best-in-class', 'up-to-date', 'bumper-to-bumper',
+    'end-to-end', 'day-to-day', 'one-of-a-kind', 'fun-to-drive', 'easy-to-use',
+    'ready-to-work', 'over-the-air', 'certified-pre-owned', 'stop-and-go',
+    'hands-free-driving', 'four-wheel-drive', 'all-wheel-drive', 'rear-wheel-drive', 'front-wheel-drive'
+}
+
+_AUTO_MAKE_PREFIX_RE = re.compile(
+    r'\b(?:ford|chevy|chevrolet|gmc|buick|cadillac|chrysler|dodge|jeep|ram|toyota|lexus|'
+    r'honda|acura|nissan|infiniti|hyundai|kia|genesis|subaru|mazda|volkswagen|vw|audi|'
+    r'bmw|mini|volvo|lincoln|mitsubishi|porsche|jaguar|land-rover|tesla|rivian)-[a-z0-9]{2,}\b',
+    re.I
+)
+
+_EXPLICIT_CONTENT_WIDGETS = {
+    'content-default', 'content-raw', 'raw-html', 'content-expandable',
+    'accordion-content', 'ws-accordion', 'ws-accordion-content',
+    'tabbed-content', 'ws-tabbed-content', 'tabbed-text-content',
+    'image', 'content-image', 'ws-image'
+}
+
+_HARD_EXEMPT_ANCESTOR_KWS = [
+    'content-alert-banner', 'alert-banner', 'ws-alert', 'content-disclaimer', 'disclaimer',
+    'header-default', 'ws-navigation', 'navigation-default', 'links-locale', 'mycars',
+    'page-title', 'title-ctas', 'offset-vehicle-hero', 'vehicle-hero', 'js-hero-content',
+    'hero-content', 'hero-collage', 'background-slideshow', 'slideshow', 'carousel',
+    'color-swatch', 'swatch-picker',
+    'inventory-featured', 'ws-inventory', 'ws-inv-', 'inventory-listing', 'inventory-search',
+    'campaign', 'special', 'coupon', 'promo', 'incentive',
+    'dialog-popup', 'tracking-', 'ws-tagging', 'ws-tracking',
+    'audioeye', 'userway', 'grecaptcha', 'recaptcha', 'cookie-banner', 'cookie-consent',
+    'livechat', 'chat-widget', 'intercom', 'podium', 'carnow', 'gubagoo', 'activengage'
+]
+
+_OUTER_BG_WIDGET_KWS = [
+    'content-w-image', 'content-with-image', 'content-w/-image',
+    'content-background-image', 'content-background', 'background-image',
+    'hero', 'banner', 'card', 'logo', 'badge'
+]
+
+
+def inspect_image_attr_text(val: str, attr_label: str, raw_src: str = "") -> list:
+    """
+    Checks an ALT or TITLE string for prohibited raw filename patterns:
+    URLs/paths, file extensions (.jpg, .png...), hyphen/underscore filename slugs,
+    and internal studio/asset codes (L01, L08, S16, Lifestyle-31, IMG_1234, UUIDs).
+    """
+    reasons = []
+    if not val:
+        return reasons
+    v = val.strip()
+    v_low = v.lower()
+
+    # 1. URL or file path
+    if v_low.startswith(('http://', 'https://', '//', '/', 'www.')) or 'pictures.dealer.com' in v_low or 'images.dealer.com' in v_low:
+        reasons.append(f"{attr_label} is a URL/file path instead of readable text")
+        return reasons
+
+    # 2. File extension (.jpg, .png, .webp, etc.)
+    ext_m = re.search(r'\.(jpe?g|png|webp|gif|svg|avif|bmp|tiff?|heic)(?:\b|$|\?)', v, re.I)
+    if ext_m:
+        reasons.append(f"{attr_label} includes file extension '.{ext_m.group(1)}'")
+
+    # Extract raw filename stem from src URL if available
+    src_stem = ""
+    if raw_src and not raw_src.startswith('data:'):
+        try:
+            from urllib.parse import unquote as _unquote
+            base_file = _unquote(raw_src.split('?')[0].split('#')[0].rstrip('/').split('/')[-1])
+            src_stem = re.sub(r'\.(?:jpe?g|png|webp|gif|svg|avif|bmp|tiff?|heic)$', '', base_file, flags=re.I).strip()
+        except Exception:
+            src_stem = ""
+
+    # 3. Underscores or Hyphenated Filename Slugs
+    if re.search(r'[A-Za-z0-9]_[A-Za-z0-9]', v):
+        reasons.append(f"{attr_label} uses underscores/raw filename formatting")
+    else:
+        # Mask whitelisted hyphenated brands/models and English multi-hyphen idioms
+        masked = v_low
+        for idiom in sorted(_VALID_MULTI_HYPHEN_IDIOMS, key=len, reverse=True):
+            masked = re.sub(rf'\b{re.escape(idiom)}\b', lambda m: m.group(0).replace('-', ' '), masked)
+        for token in sorted(_OFFICIAL_HYPHEN_BRANDS_AND_MODELS, key=len, reverse=True):
+            masked = re.sub(rf'\b{re.escape(token)}\b', lambda m: m.group(0).replace('-', ''), masked)
+
+        has_hyphen_slug = False
+        if ' ' not in masked and '-' in masked:
+            # Entire attribute is a space-less hyphenated slug (e.g. "GMC-Lifestyle-31", "exterior-view")
+            has_hyphen_slug = True
+        elif re.search(r'\b[a-z0-9]+(?:-[a-z0-9]+){2,}\b', masked):
+            # Multi-hyphen chain (e.g. "2023-GMC-Acadia-Denali")
+            has_hyphen_slug = True
+        elif re.search(r'\b(?:19|20)\d{2}-[a-z]{2,}\b|\b[a-z]{2,}-(?:19|20)\d{2}\b', masked):
+            # Year hyphenated to word (e.g. "2023-GMC")
+            has_hyphen_slug = True
+        elif _AUTO_MAKE_PREFIX_RE.search(masked):
+            # Make hyphenated to model/word (e.g. "GMC-Acadia", "GMC-Lifestyle", "Ford-Explorer")
+            has_hyphen_slug = True
+        elif re.search(r'\b[a-z]{3,}-\d{2,4}\b', masked):
+            # Word hyphenated to trailing asset number (e.g. "Lifestyle-31", "Exterior-02")
+            has_hyphen_slug = True
+
+        if has_hyphen_slug:
+            reasons.append(f"{attr_label} contains hyphenated filename formatting")
+        elif src_stem and len(src_stem) >= 6 and (' ' not in src_stem) and v_low == src_stem.lower():
+            reasons.append(f"{attr_label} uses the raw image filename")
+
+    # 4. Internal studio / OEM / Media Library codes (e.g. L01, L08, S16, E01, I01, JB01, Lifestyle-31, IMG_1234, UUID)
+    code_patterns = [
+        r'\b([LSEID]0\d)\b',
+        r'\b(S(?:1[6-9]|2\d|3\d)|JB\d{1,3}|EXT\d{1,3}|INT\d{1,3})\b',
+        r'\b((?:IMG|DSC|PIC|PHOTO|ASSET|IMAGE|SCREENSHOT)[-_ ]?\d{2,})\b',
+        r'\b(Lifestyle[-_ ]+\d+|Lineups?[-_ ]+[A-Z]?\d+)\b',
+        r'\b([0-9a-f]{16,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b'
+    ]
+    for c_pat in code_patterns:
+        cm = re.search(c_pat, v, re.I)
+        if cm:
+            reasons.append(f"{attr_label} contains internal code '{cm.group(1)}'")
+            break
+
+    return reasons
+
+
+def validate_content_image_alt_title(alt_val: str, title_val: str, raw_src: str = "", w_name: str = "Content") -> dict:
+    """
+    Validates ALT and TITLE attributes on a single content <img> according to team QA rules.
+    Returns structured validation dict including alt_reasons, title_reasons, is_duplicate, and problems list.
+    """
+    alt_clean = (alt_val or '').strip()
+    title_clean = (title_val or '').strip()
+
+    alt_reasons = []
+    title_reasons = []
+    is_duplicate = False
+
+    # --- 1. ALT Validation ---
+    if not alt_clean:
+        alt_reasons.append("missing ALT text")
+    else:
+        alt_reasons.extend(inspect_image_attr_text(alt_clean, "ALT", raw_src))
+        if len(alt_clean) > 125:
+            alt_reasons.append(f"ALT exceeds ~125 characters ({len(alt_clean)} chars)")
+        if not alt_reasons:
+            if len(alt_clean.split()) <= 1 or len(alt_clean) < 6:
+                alt_reasons.append(f"ALT '{alt_clean}' is too short (write a brief natural description)")
+            elif alt_clean.lower() in _IMG_GENERIC_ALT_PHRASES:
+                alt_reasons.append(f"ALT '{alt_clean}' is generic and non-descriptive")
+            else:
+                tokens = re.findall(r'\b[a-zA-Z]{3,}\b', alt_clean.lower())
+                from collections import Counter as _Counter
+                counts = _Counter(tokens)
+                stuffed = [w for w, c in counts.items() if c >= 3 and w not in _IMG_STOP_WORDS]
+                comma_parts = [p.strip() for p in alt_clean.split(',') if p.strip()]
+                has_comma_stuffing = False
+                if len(comma_parts) >= 4:
+                    part_tokens = [set(re.findall(r'\b[a-zA-Z]{3,}\b', p.lower())) - _IMG_STOP_WORDS for p in comma_parts]
+                    overlap = sum(1 for i in range(len(part_tokens) - 1) if part_tokens[i] & part_tokens[i + 1])
+                    if overlap >= 2:
+                        has_comma_stuffing = True
+                if stuffed:
+                    alt_reasons.append(f"ALT has keyword stuffing ('{stuffed[0]}' repeated {counts[stuffed[0]]}x)")
+                elif has_comma_stuffing:
+                    alt_reasons.append("ALT has comma-separated keyword stuffing")
+
+    # --- 2. TITLE Validation (Mandatory on ALL content <img> tags) ---
+    if not title_clean:
+        title_reasons.append("missing TITLE attribute")
+    else:
+        title_reasons.extend(inspect_image_attr_text(title_clean, "TITLE", raw_src))
+        if len(title_clean) > 70:
+            title_reasons.append(f"TITLE is too long ({len(title_clean)} chars; keep TITLE short)")
+        elif not title_reasons and (len(title_clean) < 2 or title_clean.lower() in _IMG_GENERIC_TITLE_PHRASES):
+            title_reasons.append(f"TITLE '{title_clean}' is generic and non-descriptive")
+
+    # --- 3. Duplicate ALT & TITLE Check ---
+    if alt_clean and title_clean:
+        norm_alt = re.sub(r'[\s.!?,;:]+$', '', re.sub(r'\s+', ' ', alt_clean.lower()))
+        norm_title = re.sub(r'[\s.!?,;:]+$', '', re.sub(r'\s+', ' ', title_clean.lower()))
+        if norm_alt and norm_alt == norm_title:
+            is_duplicate = True
+
+    # Build consolidated QA bug problem(s) so each offending content image yields a clear, actionable report
+    problems = []
+    if alt_reasons or title_reasons or is_duplicate:
+        all_reasons = list(alt_reasons) + list(title_reasons)
+        if is_duplicate:
+            all_reasons.append("ALT and TITLE must NOT be duplicated")
+
+        if not alt_clean:
+            primary_bug_type = 'img_no_alt'
+        elif alt_reasons:
+            primary_bug_type = 'img_alt_invalid'
+        elif not title_clean:
+            primary_bug_type = 'img_no_title'
+        elif title_reasons:
+            primary_bug_type = 'img_title_invalid'
+        else:
+            primary_bug_type = 'img_alt_title_duplicate'
+
+        alt_disp = f'"{alt_clean}"' if alt_clean else 'MISSING'
+        title_disp = f'"{title_clean}"' if title_clean else 'MISSING'
+        reasons_str = "; ".join(all_reasons)
+
+        problems.append({
+            'bug_type': primary_bug_type,
+            'category': 'Content',
+            'type': 'Failed',
+            'platform': 'D/M',
+            'message': (
+                f"Content image in '{w_name}' has invalid ALT/TITLE attributes "
+                f"(ALT={alt_disp} | TITLE={title_disp}): {reasons_str}. "
+                f"Guidelines: Write a brief natural ALT description under ~125 chars without hyphens, extensions, or internal codes "
+                f"(e.g. 'Exterior view of the 2023 GMC Acadia Denali SUV'), keep TITLE short (e.g. '2023 GMC Acadia Denali'), "
+                f"and do NOT duplicate ALT and TITLE."
+            )
+        })
+
+    return {
+        'alt': alt_clean,
+        'title': title_clean,
+        'alt_ok': len(alt_reasons) == 0,
+        'title_ok': len(title_reasons) == 0,
+        'is_duplicate': is_duplicate,
+        'alt_reasons': alt_reasons,
+        'title_reasons': title_reasons,
+        'status': 'pass' if (not alt_reasons and not title_reasons and not is_duplicate) else 'fail',
+        'problems': problems
+    }
+
+
+def audit_content_images_in_soup(
+    search_dom,
+    page_url: str = "",
+    extract_src_fn=None,
+    is_placeholder_fn=None,
+    is_system_img_fn=None,
+    is_inv_featured_fn=None
+) -> tuple:
+    """
+    Scans search_dom for HTML <img> tags inserted inside content blocks/widgets.
+    Strictly exempts section/sub-section/widget background images (CSS background-image,
+    Dealer.com data-responsive-image-bg shims, Content w/ Image background panes, Hero banners),
+    plus headers, footers, navigation, alert banners, disclaimers, inventory cards, and system icons.
+    Returns: (image_issues, content_images_audit)
+    """
+    if not search_dom:
+        return [], []
+
+    def _default_placeholder(u):
+        if not u:
+            return True
+        ul = u.strip().lower()
+        return ul.startswith('data:image/') or any(
+            p in ul for p in ('blank.gif', 'spacer.gif', 'pixel.gif', 'transparent.png', 'cleardot.gif', 'empty.gif')
+        )
+
+    def _default_system_img(u, t):
+        ul = (u or '').lower()
+        if any(k in ul for k in (
+            'adchoices', 'ad-choices', 'doubleclick.net', 'googleadservices.com',
+            'facebook.com/tr', 'bat.bing.com', 'carfax', 'autocheck', 'edmunds', 'kbb.com',
+            '/static/ws/', 'ddc-logo', 'dealer-com-logo'
+        )):
+            return True
+        if ul.endswith('.svg') and ('logo' in ul or 'icon' in ul or 'badge' in ul):
+            return True
+        return False
+
+    def _default_extract_src(t, base_u):
+        for attr in ('data-src', 'data-lazy-src', 'data-original', 'data-highres', 'src'):
+            val = (t.get(attr) or '').strip()
+            if val and not _default_placeholder(val):
+                return urljoin(base_u, val) if base_u else val
+        return (t.get('src') or '').strip()
+
+    check_placeholder = is_placeholder_fn or _default_placeholder
+    check_system = is_system_img_fn or _default_system_img
+    get_src = extract_src_fn or _default_extract_src
+
+    def _is_exempt_or_background(tag) -> tuple:
+        if not tag or tag.name != 'img':
+            return True, "Not an HTML <img> tag"
+
+        if tag.has_attr('hidden') or tag.get('role') in ('presentation', 'none'):
+            return True, "Hidden or presentation background shim"
+        if str(tag.get('aria-hidden', '')).lower() == 'true':
+            return True, "aria-hidden=true"
+
+        img_classes = [str(c).lower() for c in (tag.get('class') or [])]
+        if any(k in img_classes for k in ('ddc-loader', 'hide', 'd-none', 'hidden')):
+            return True, "Hidden or loader image"
+        if any(k in c for c in img_classes for k in ('bg', 'background', 'bg-img', 'bg-image', 'hero-bg', 'cover-bg', 'banner-bg')):
+            return True, "Background image class"
+
+        style = (tag.get('style') or '').lower().replace(' ', '')
+        if 'display:none' in style or 'visibility:hidden' in style or 'z-index:-1' in style:
+            return True, "Hidden or z-index:-1 background layer"
+        if 'position:absolute' in style and ('width:100%' in style or 'height:100%' in style or 'object-fit:cover' in style or 'inset:0' in style):
+            return True, "CSS positioned as background layer"
+
+        w_attr = str(tag.get('width') or '').strip()
+        h_attr = str(tag.get('height') or '').strip()
+        if w_attr.isdigit() and h_attr.isdigit():
+            wv, hv = int(w_attr), int(h_attr)
+            if (wv <= 1 and hv <= 1) or (wv <= 24 and hv <= 24):
+                return True, "Small icon or tracking pixel"
+
+        candidate_src = ''
+        for attr in ('data-src', 'data-lazy-src', 'data-original', 'src'):
+            v = (tag.get(attr) or '').strip()
+            if v and not v.lower().startswith('data:image/gif'):
+                candidate_src = v
+                break
+        if not candidate_src:
+            candidate_src = (tag.get('src') or '').strip()
+
+        if check_placeholder(candidate_src):
+            return True, "Placeholder/spacer image"
+        if check_system(candidate_src, tag):
+            return True, "System/compliance/tracking image"
+        if is_inv_featured_fn and is_inv_featured_fn(tag):
+            return True, "Inside inventory featured widget"
+
+        inside_content_widget = False
+        inside_page_body_container = False
+        curr = tag.parent
+        depth = 0
+        while curr and curr.name != '[document]' and depth < 14:
+            c_tag = (curr.name or '').lower()
+            if c_tag in ('header', 'nav', 'footer'):
+                return True, f"Inside <{c_tag}>"
+
+            c_role = (curr.get('role') or '').lower()
+            if c_role in ('banner', 'navigation', 'contentinfo'):
+                return True, f"Inside {c_role} landmark"
+
+            if str(curr.get('data-responsive-image-bg', '')).lower() == 'true' or str(curr.get('data-responsive-image-group', '')).lower() == 'true':
+                return True, "Responsive CSS background-image container"
+
+            w_attr = (curr.get('data-widget-name') or '').strip().lower()
+            d_name = (curr.get('data-name') or '').strip().lower()
+            el_id = (curr.get('id') or '').strip().lower()
+            p_classes = [str(c).lower() for c in (curr.get('class') or [])]
+
+            if d_name.startswith('background-image') or d_name.startswith('hero-'):
+                return True, f"Inside background/hero sub-section ({d_name})"
+
+            if c_tag in ('main', 'article', 'section') or 'page-section' in p_classes or 'ddc-content' in p_classes or 'content' in p_classes:
+                inside_page_body_container = True
+
+            if 'text-content-container' in p_classes or w_attr in _EXPLICIT_CONTENT_WIDGETS:
+                inside_content_widget = True
+
+            combined = f"{w_attr} {d_name} {el_id} {' '.join(p_classes)}"
+            if any(hk in combined for hk in _HARD_EXEMPT_ANCESTOR_KWS):
+                return True, f"Inside exempt non-content widget ({w_attr or d_name or el_id})"
+            if any(cls in p_classes for cls in ('credit', 'vehicle-card', 'results-list', 'social-icons')):
+                return True, "Inside exempt footer/inventory/social container"
+            if w_attr in ('hero', 'banner', 'header', 'footer', 'logo', 'badge'):
+                return True, f"Inside exempt widget ({w_attr})"
+
+            # Only treat outer background/layout containers as exempt when the <img> is NOT inside an explicit content widget
+            if not inside_content_widget:
+                if any(bk in combined for bk in _OUTER_BG_WIDGET_KWS):
+                    return True, f"Inside background/composite widget ({w_attr or d_name or el_id})"
+                p_style = (curr.get('style') or '').lower()
+                if 'background-image:' in p_style and 'url(' in p_style:
+                    return True, "Inside container with CSS background-image url()"
+
+            curr = curr.parent
+            depth += 1
+
+        if not inside_content_widget and not inside_page_body_container:
+            return True, "Outside page content containers"
+
+        return False, "Content image"
+
+    image_issues = []
+    content_images_audit = []
+    seen_evaluated = set()
+
+    for img in search_dom.find_all('img'):
+        is_exempt, _ = _is_exempt_or_background(img)
+        if is_exempt:
+            continue
+
+        # Prefer nearest data-widget-name so inner content widgets aren't overshadowed by outer section data-name
+        widget_el = img.find_parent(lambda t: t.has_attr('data-widget-name'))
+        section_el = img.find_parent(lambda t: t.has_attr('data-name'))
+        w_attr_raw = (widget_el.get('data-widget-name') or '').strip() if widget_el else ''
+        w_name = w_attr_raw or ((section_el.get('data-name') or '').strip() if section_el else '') or 'Content'
+        is_standalone_widget = bool(w_attr_raw and 'image' in w_attr_raw.lower())
+
+        raw_src = get_src(img, page_url)
+        alt_val = (img.get('alt') or '').strip()
+        title_val = (img.get('title') or '').strip()
+        img_classes = [str(c).lower() for c in (img.get('class') or [])]
+
+        dedup_key = (raw_src or str(img)[:80], alt_val, title_val)
+        if dedup_key in seen_evaluated:
+            continue
+        seen_evaluated.add(dedup_key)
+
+        eval_res = validate_content_image_alt_title(alt_val, title_val, raw_src=raw_src, w_name=w_name)
+        problems = list(eval_res['problems'])
+
+        if is_standalone_widget and 'w-100' not in img_classes:
+            problems.append({
+                'bug_type': 'img_no_w100',
+                'category': 'Styling',
+                'type': 'Failed',
+                'platform': 'D',
+                'message': f"Image widget '{w_name}' is missing the 'w-100' class."
+            })
+
+        content_images_audit.append({
+            'src': raw_src,
+            'widget': w_name,
+            'alt': eval_res['alt'],
+            'title': eval_res['title'],
+            'alt_ok': eval_res['alt_ok'],
+            'title_ok': eval_res['title_ok'],
+            'is_duplicate': eval_res['is_duplicate'],
+            'alt_reasons': eval_res['alt_reasons'],
+            'title_reasons': eval_res['title_reasons'],
+            'status': eval_res['status']
+        })
+
+        if problems:
+            image_issues.append({
+                'src': raw_src,
+                'widget': w_name,
+                'alt': eval_res['alt'],
+                'title': eval_res['title'],
+                'problems': problems
+            })
+
+    return image_issues, content_images_audit
+
 app = Flask(__name__, static_folder='static')
 CORS(app)
 
@@ -594,9 +1082,52 @@ def serve_static(path):
     return resp
 
 
-@app.route('/api/history', methods=['GET'])
+@app.route('/api/history', methods=['GET', 'POST'])
+@app.route('/api/save-history', methods=['POST'])
 def get_audit_history():
-    return jsonify(load_audit_history())
+    if request.method == 'POST':
+        record = request.get_json(silent=True) or {}
+        if not record.get('id') and not record.get('url'):
+            return jsonify({'success': False, 'error': 'Invalid history record payload'}), 400
+        data = load_audit_history()
+        rec_id = record.get('id') or record.get('case_id') or f"D-{int(time.time())}"
+        rec_url = record.get('url') or record.get('completed_page_url') or ''
+        rec_path = record.get('path') or (urlparse(rec_url).path if rec_url else '')
+        entry = {
+            'id': rec_id,
+            'title': record.get('title') or record.get('page_title') or 'Scanned Page',
+            'url': rec_url,
+            'path': rec_path,
+            'timestamp': record.get('timestamp') or int(time.time()),
+            'has_bugs': bool(record.get('bugs')) if isinstance(record.get('bugs'), list) else bool(record.get('has_bugs')),
+            'bug_count': len(record.get('bugs')) if isinstance(record.get('bugs'), list) else (record.get('bug_count') or 0),
+            'bugs': record.get('bugs') or [],
+            'full_result': record.get('full_result') or record
+        }
+        replaced = False
+        for idx, existing in enumerate(data):
+            if (rec_id and existing.get('id') == rec_id) or (rec_url and existing.get('url') == rec_url):
+                data[idx] = entry
+                replaced = True
+                break
+        if not replaced:
+            data.insert(0, entry)
+        data = data[:250]
+        try:
+            with open(HISTORY_DB, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=2)
+        except Exception as e:
+            print(f"Error saving full audit history: {e}")
+        return jsonify({'success': True, 'message': 'History record saved successfully'})
+
+    case_id = request.args.get('id')
+    data = load_audit_history()
+    if case_id:
+        for item in data:
+            if item.get('id') == case_id or item.get('url') == case_id:
+                return jsonify({'success': True, 'data': item})
+        return jsonify({'success': False, 'error': 'Case not found'}), 404
+    return jsonify(data)
 
 # =====================================================================
 # LOCAL INVENTORY INFERENCE ENGINE (0 tokens, pure Python)
@@ -6247,258 +6778,32 @@ def extract_h1():
                 print(f"Mobile coverage error: {e}")
 
 
-        # -------- IMAGE & ALT TEXT VALIDATION --------
-        # Audits HTML <img> tags and image widgets for descriptive alt text, titles, and w-100.
-        # Explicitly exempts background images, headers, footers, and composite layout widgets
-        # (Content w/ Image Right / Left, Hero headers, etc.) as requested.
-        image_issues = []
-        
+        # -------- CONTENT IMAGE ALT & TITLE VALIDATION --------
+        # Audits HTML <img> tags inserted inside content blocks/widgets for:
+        #   1. Descriptive ALT text (< ~125 chars, no raw filenames, hyphens, extensions, or internal codes like L01/L08)
+        #   2. Concise TITLE attribute (mandatory on ALL content images, no raw filenames/hyphens/extensions/codes)
+        #   3. Non-duplicated ALT and TITLE (ALT != TITLE)
+        # Strictly exempts background images on sections, sub-sections, or widgets
+        # (e.g. Content w/ Image Left/Right backgroundImageUrl, CSS backgrounds, Hero banners),
+        # as well as headers, footers, nav, alert banners, inventory listings, and system icons.
+        image_issues, content_images_audit = audit_content_images_in_soup(
+            search_dom,
+            page_url=url,
+            extract_src_fn=extract_real_img_src,
+            is_placeholder_fn=is_placeholder_url,
+            is_system_img_fn=_is_system_or_oem_image,
+            is_inv_featured_fn=is_inside_inventory_featured
+        )
+
         SKIP_WIDGET_KWS = [
-            'content-w-image', 'content-with-image', 'content-w/-image', 'content-image',
+            'content-w-image', 'content-with-image', 'content-w/-image',
             'content-background-image', 'content-background', 'background-image',
-            'content-wrapper', 'content-50-50', 'content-split', 'content-column',
             'page-title-ctas', 'page-title-and-ctas', 'page-title', 'title-ctas',
             'offset-vehicle-hero', 'vehicle-hero', 'js-hero-content', 'hero',
             'inventory-featured', 'inventory-featured-default', 'ws-inventory-featured',
             'campaign', 'special', 'coupon', 'promo', 'incentive',
             'banner', 'header', 'footer', 'logo', 'badge', 'card'
         ]
-
-        GENERIC_ALT_PHRASES = {
-            'image', 'photo', 'picture', 'pic', 'img', 'banner', 'graphic', 'logo', 'icon',
-            'car', 'vehicle', 'truck', 'suv', 'sedan', 'coupe', 'van', 'automobile',
-            'placeholder', 'untitled', 'test', 'asset', 'thumbnail', 'thumb',
-            'new car', 'used car', 'new vehicle', 'used vehicle',
-            'car image', 'car photo', 'car picture', 'vehicle image', 'vehicle photo', 'vehicle picture',
-            'truck image', 'truck photo', 'suv image', 'suv photo',
-            'dealership image', 'dealership photo', 'dealership picture',
-            'stock image', 'stock photo', 'featured vehicle', 'inventory image', 'inventory photo',
-            'image of car', 'picture of car', 'photo of car', 'image of vehicle', 'photo of vehicle',
-            'interior', 'exterior', 'front view', 'side view', 'rear view',
-            'ford', 'chevy', 'chevrolet', 'honda', 'toyota', 'nissan', 'jeep', 'ram', 'dodge',
-            'hyundai', 'kia', 'subaru', 'gmc', 'cadillac', 'buick', 'chrysler', 'bmw', 'mercedes'
-        }
-
-        STOP_WORDS = {'the', 'and', 'for', 'with', 'from', 'that', 'this', 'our', 'your', 'are', 'in', 'of', 'to', 'a', 'an'}
-
-        def is_background_or_exempt_image(tag) -> tuple:
-            """
-            Identifies if an <img> element is a background image, part of a composite section
-            (Content w/ Image Right / Left, Hero headers), inside header/nav/footer, or system graphic.
-            """
-            if not tag or tag.name != 'img':
-                return True, "Not an HTML <img> tag (CSS background)"
-
-            # Check direct img attributes
-            if tag.get('role') in ['presentation', 'none']:
-                return True, "role=presentation/none"
-            if str(tag.get('aria-hidden', '')).lower() == 'true':
-                return True, "aria-hidden=true"
-
-            img_classes = [str(c).lower() for c in (tag.get('class') or [])]
-            if any(k in img_classes for k in ['ddc-loader', 'hide', 'd-none', 'hidden']):
-                return True, "Hidden or loader image"
-            if any(k in c for c in img_classes for k in ['bg', 'background', 'bg-img', 'bg-image', 'hero-bg', 'cover-bg', 'banner-bg']):
-                return True, "Background image class"
-
-            style = (tag.get('style') or '').lower()
-            if 'z-index: -1' in style or ('position: absolute' in style and ('width: 100%' in style or 'height: 100%' in style or 'object-fit: cover' in style)):
-                return True, "CSS positioned as background layer"
-
-            w_attr = str(tag.get('width') or '')
-            h_attr = str(tag.get('height') or '')
-            if w_attr.isdigit() and h_attr.isdigit():
-                w_val, h_val = int(w_attr), int(h_attr)
-                if (w_val <= 1 and h_val <= 1) or (w_val <= 24 and h_val <= 24):
-                    return True, "Small icon or tracking pixel"
-
-            raw_src = (tag.get('src') or tag.get('data-src') or '').lower()
-            if is_placeholder_url(raw_src):
-                return True, "Placeholder/spacer image"
-            if _is_system_or_oem_image(raw_src, tag):
-                return True, "System/compliance/tracking image"
-
-            if is_inside_inventory_featured(tag):
-                return True, "Inside inventory featured widget"
-
-            # Check ancestors up to 12 levels
-            curr = tag.parent
-            depth = 0
-            while curr and curr.name != '[document]' and depth < 12:
-                c_tag = curr.name.lower()
-                if c_tag in ['header', 'nav']:
-                    return True, f"Inside header/navigation (<{c_tag}>)"
-                if c_tag in ['footer']:
-                    return True, "Inside footer"
-
-                c_role = (curr.get('role') or '').lower()
-                if c_role in ['banner', 'navigation', 'contentinfo']:
-                    return True, f"Inside {c_role} landmark"
-
-                w_name = (curr.get('data-widget-name') or curr.get('data-name') or '').lower()
-                el_id = (curr.get('id') or '').lower()
-                p_classes = [str(c).lower() for c in (curr.get('class') or [])]
-                combined = f"{w_name} {el_id} {' '.join(p_classes)}"
-
-                if any(skip in combined for skip in SKIP_WIDGET_KWS):
-                    return True, f"Inside exempt/background widget ({w_name or el_id})"
-
-                p_style = (curr.get('style') or '').lower()
-                if 'background-image:' in p_style or 'background:' in p_style:
-                    return True, "Inside container with CSS background-image"
-
-                curr = curr.parent
-                depth += 1
-
-            return False, "Not exempt"
-
-        def is_exempt_image_widget(element):
-            exempt, _ = is_background_or_exempt_image(element)
-            return exempt
-
-        # Collect and evaluate all candidate HTML <img> elements on page
-        seen_evaluated_imgs = set()
-        for img in search_dom.find_all('img'):
-            is_exempt, exempt_reason = is_background_or_exempt_image(img)
-            if is_exempt:
-                continue
-
-            # Identify parent widget context
-            widget_parent = img.find_parent(lambda t: t.has_attr('data-widget-name') or t.has_attr('data-name'))
-            w_name = (widget_parent.get('data-widget-name') or widget_parent.get('data-name') or '').strip() if widget_parent else 'Content'
-            is_standalone_widget = bool(widget_parent and 'image' in w_name.lower())
-
-            raw_src = extract_real_img_src(img, url)
-            alt_val = (img.get('alt') or '').strip()
-            title_val = (img.get('title') or '').strip()
-            img_classes = [str(c).lower() for c in (img.get('class') or [])]
-
-            # Deduplication key by src & alt to prevent duplicate reports for the same image
-            dedup_key = (raw_src or str(img)[:80], alt_val)
-            if dedup_key in seen_evaluated_imgs:
-                continue
-            seen_evaluated_imgs.add(dedup_key)
-
-            problems = []
-
-            # 1. Missing Alt Text
-            if not alt_val:
-                problems.append({
-                    'bug_type': 'img_no_alt',
-                    'category': 'Content',
-                    'type': 'Failed',
-                    'platform': 'D/M',
-                    'message': f"Image is missing alt text: <img> in {w_name} requires descriptive alt text (e.g. 'interior of a 2026 Honda Accord')."
-                })
-            else:
-                # 2. Filename or URL as Alt Text
-                if re.search(r'\.(jpg|jpeg|png|webp|gif|svg|avif|bmp)$', alt_val, re.I):
-                    problems.append({
-                        'bug_type': 'img_alt_invalid',
-                        'category': 'Content',
-                        'type': 'Failed',
-                        'platform': 'D/M',
-                        'message': f"Image alt text contains a filename ('{alt_val}'). Please use descriptive, natural human-readable text (e.g. 'interior of a 2026 Honda Accord')."
-                    })
-                elif alt_val.startswith(('http://', 'https://', '//', '/', 'www.')):
-                    problems.append({
-                        'bug_type': 'img_alt_invalid',
-                        'category': 'Content',
-                        'type': 'Failed',
-                        'platform': 'D/M',
-                        'message': f"Image alt text is a URL ('{alt_val}'). Please use descriptive, human-readable text."
-                    })
-                elif ('_' in alt_val and ' ' not in alt_val) or re.match(r'^(img|image|pic|photo|banner|asset)[-_0-9]+$', alt_val, re.I):
-                    problems.append({
-                        'bug_type': 'img_alt_invalid',
-                        'category': 'Content',
-                        'type': 'Failed',
-                        'platform': 'D/M',
-                        'message': f"Image alt text contains a raw file slug ('{alt_val}'). Please use descriptive text (e.g. 'interior of a 2026 Honda Accord')."
-                    })
-                # 3. Single Word Alt Text
-                elif len(alt_val.split()) <= 1:
-                    problems.append({
-                        'bug_type': 'img_alt_invalid',
-                        'category': 'Content',
-                        'type': 'Failed',
-                        'platform': 'D/M',
-                        'message': f"Image alt text is not descriptive: '{alt_val}' is only a single word. Alt text should clearly describe the image (e.g. 'interior of a 2026 Honda Accord')."
-                    })
-                # 4. Generic Descriptions
-                elif alt_val.lower().strip() in GENERIC_ALT_PHRASES:
-                    problems.append({
-                        'bug_type': 'img_alt_invalid',
-                        'category': 'Content',
-                        'type': 'Failed',
-                        'platform': 'D/M',
-                        'message': f"Image alt text is not descriptive: '{alt_val}' is a generic description. Alt text should clearly describe the image (e.g. 'interior of a 2026 Honda Accord')."
-                    })
-                else:
-                    # 5. Keyword Stuffing Detection
-                    tokens = re.findall(r'\b[a-zA-Z]{3,}\b', alt_val.lower())
-                    from collections import Counter as _Counter
-                    counts = _Counter(tokens)
-                    stuffed = [w for w, c in counts.items() if c >= 3 and w not in STOP_WORDS]
-                    
-                    comma_parts = [p.strip() for p in alt_val.split(',') if p.strip()]
-                    has_comma_stuffing = False
-                    if len(comma_parts) >= 4:
-                        part_tokens = [set(re.findall(r'\b[a-zA-Z]{3,}\b', p.lower())) - STOP_WORDS for p in comma_parts]
-                        overlap = sum(1 for i in range(len(part_tokens)-1) if part_tokens[i] & part_tokens[i+1])
-                        if overlap >= 2:
-                            has_comma_stuffing = True
-
-                    if stuffed:
-                        problems.append({
-                            'bug_type': 'img_alt_invalid',
-                            'category': 'Content',
-                            'type': 'Failed',
-                            'platform': 'D/M',
-                            'message': f"Image alt text appears to have keyword stuffing (word '{stuffed[0]}' repeated {counts[stuffed[0]]} times in '{alt_val}'). Descriptions should be natural, clear, and meaningful."
-                        })
-                    elif has_comma_stuffing:
-                        problems.append({
-                            'bug_type': 'img_alt_invalid',
-                            'category': 'Content',
-                            'type': 'Failed',
-                            'platform': 'D/M',
-                            'message': f"Image alt text appears to have keyword stuffing via comma-separated phrases ('{alt_val}'). Descriptions should be natural, clear, and meaningful."
-                        })
-                    elif len(alt_val) > 160:
-                        problems.append({
-                            'bug_type': 'img_alt_invalid',
-                            'category': 'Content',
-                            'type': 'Failed',
-                            'platform': 'D/M',
-                            'message': f"Image alt text is excessively long ({len(alt_val)} characters). Descriptions should be natural, concise, and meaningful (under 125 characters)."
-                        })
-
-            # Check standalone image widget requirements (Title & w-100)
-            if is_standalone_widget:
-                if not title_val:
-                    problems.append({
-                        'bug_type': 'img_no_title',
-                        'category': 'Styling',
-                        'type': 'Failed',
-                        'platform': 'D',
-                        'message': f"Image widget '{w_name}' is missing a title attribute (e.g. title=\"2026 Honda Accord\")."
-                    })
-                if 'w-100' not in img_classes:
-                    problems.append({
-                        'bug_type': 'img_no_w100',
-                        'category': 'Styling',
-                        'type': 'Failed',
-                        'platform': 'D',
-                        'message': f"Image widget '{w_name}' is missing the 'w-100' class."
-                    })
-
-            if problems:
-                image_issues.append({
-                    'src': raw_src,
-                    'widget': w_name,
-                    'problems': problems
-                })
 
 
 
@@ -6840,6 +7145,7 @@ def extract_h1():
             'seo_coverage_mobile': locals().get('seo_coverage_mobile', None),
             'seo_missing_chunks_mobile': locals().get('seo_missing_chunks_mobile', []),
             'image_issues': image_issues,
+            'content_images_audit': content_images_audit,
             'media_audit': media_audit,
             'media_audit_desktop': media_audit_desktop,
             'media_audit_mobile': media_audit_mobile,
@@ -6911,7 +7217,7 @@ def capture_bug_screenshots(bugs, url):
                 if match:
                     val = match.group(1).replace("'", "\\'")
                     selector = f"//a[contains(text(), '{val}')] | //a[contains(@href, '{val}')]"
-            elif btype in ['img_no_title', 'img_no_w100', 'img_no_alt', 'img_alt_invalid']:
+            elif btype in ['img_no_title', 'img_title_invalid', 'img_alt_title_duplicate', 'img_no_w100', 'img_no_alt', 'img_alt_invalid']:
                 img_src = (bug.get('img') or bug.get('screenshot_link') or '').strip()
                 if img_src:
                     clean_file = img_src.split('?')[0].split('/')[-1]

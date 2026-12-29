@@ -76,7 +76,7 @@ def save_harvested_image(image_url, make, model, condition, category, surroundin
     
     try:
         # Check if asset already exists
-        cursor.execute("SELECT id, use_count, make, model, category, condition, year FROM image_assets WHERE image_url = ?", (image_url,))
+        cursor.execute("SELECT id, use_count, make, model, category, condition, year, alt_text, section_title, surrounding_text FROM image_assets WHERE image_url = ?", (image_url,))
         row = cursor.fetchone()
         
         if row:
@@ -89,12 +89,25 @@ def save_harvested_image(image_url, make, model, condition, category, surroundin
             new_year = year if (year and not row['year']) else (row['year'] or '')
             new_category = category if (category and category != 'general' and row['category'] == 'general') else row['category']
             new_condition = condition if (condition and condition != 'general' and row['condition'] == 'general') else row['condition']
+
+            old_alt = (row['alt_text'] or '').strip()
+            clean_new_alt = (alt_text or '').strip()[:250]
+            old_alt_is_raw_file = bool(old_alt and (old_alt.lower().endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif')) or (' ' not in old_alt and '-' in old_alt)))
+            new_alt_is_raw_file = bool(clean_new_alt and (clean_new_alt.lower().endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif')) or (' ' not in clean_new_alt and '-' in clean_new_alt)))
+            if clean_new_alt and (not old_alt or (old_alt_is_raw_file and not new_alt_is_raw_file)):
+                final_alt = clean_new_alt
+            else:
+                final_alt = old_alt
+
+            final_sec = (section_title or '')[:200] if (section_title and not row['section_title']) else (row['section_title'] or '')
+            final_surr = (surrounding_text or '')[:500] if (surrounding_text and not row['surrounding_text']) else (row['surrounding_text'] or '')
             
             cursor.execute('''
                 UPDATE image_assets 
-                SET use_count = ?, make = ?, model = ?, category = ?, condition = ?, year = ?, last_seen = ?
+                SET use_count = ?, make = ?, model = ?, category = ?, condition = ?, year = ?,
+                    alt_text = ?, section_title = ?, surrounding_text = ?, last_seen = ?
                 WHERE id = ?
-            ''', (new_count, new_make, new_model, new_category, new_condition, new_year, now, asset_id))
+            ''', (new_count, new_make, new_model, new_category, new_condition, new_year, final_alt, final_sec, final_surr, now, asset_id))
         else:
             cursor.execute('''
                 INSERT INTO image_assets 

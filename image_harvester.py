@@ -8,6 +8,42 @@ from reclassify_image_bank import classify_metadata, AUTO_TAXONOMY, CATEGORY_RUL
 AUTO_MAKES = {k.lower(): [m[0].lower() for m in v['models']] for k, v in AUTO_TAXONOMY.items()}
 CATEGORY_KEYWORDS = CATEGORY_RULES
 
+EXCLUDE_PATTERNS = [
+    r'\.svg(?:\?|$)', r'logo', r'icon', r'badge', r'avatar', r'pixel', r'tracking', r'button',
+    r'spinner', r'loader', r'star', r'rating', r'facebook', r'twitter', r'instagram',
+    r'youtube', r'linkedin', r'pinterest', r'carfax', r'autocheck', r'dealer-logo',
+    r'nav-', r'menu-', r'footer-', r'header-', r'spacer', r'blank\.gif', r'cleardot\.gif',
+    r'-ot[\.\-_]', r'-ot$', r'order[-_]?type', r'alert', r'announcement', r'ribbon',
+    r'disclaimer', r'weather', r'covid', r'holiday', r'financing-banner', r'adchoices'
+]
+
+EXCLUDE_CONTAINER_KEYWORDS = [
+    'alert', 'banner', 'announcement', 'order-type', 'ws-alert', 'content-alert-banner',
+    'header', 'nav', 'footer', 'social-icons', 'results-list', 'ws-inv-listing',
+    'inventory-item', 'vehicle-card', 'specials-card', 'disclaimer', 'content-disclaimer',
+    'credit', 'dialog-popup'
+]
+
+TARGET_CONTAINER_KEYWORDS = [
+    'accordion', 'tabbed', 'content-centered', 'content-default', 'content-raw',
+    'content-background', 'content-with-image', 'content-w-image', 'content-image',
+    'media-object', 'content-grid', 'page-section', 'ws-accordion',
+    'ws-tabbed-content', 'ws-content-centered', 'text-content-container'
+]
+
+def infer_make_model_condition(url, page_title="", h1_text=""):
+    """Detects vehicle Make, Model, and Condition (New/Used/General) from URL, Title, and H1."""
+    _, found_make, found_model, condition, _ = classify_metadata(
+        image_url="",
+        surrounding_text="",
+        alt_text="",
+        section_title="",
+        page_url=url or "",
+        page_title=page_title or "",
+        h1_text=h1_text or ""
+    )
+    return found_make, found_model, condition
+
 def is_excluded_image(src, tag=None):
     """Filters out icons, tracking pixels, logos, header/footer images, alert banners, and ribbons."""
     if not src or src.startswith('data:'):
@@ -108,7 +144,7 @@ def harvest_page_images(url, soup, page_title="", h1_text="", html_raw="", case_
     
     # Extract dealer account ID if present
     dealer_id = ""
-    dealer_match = re.search(r'pictures\.dealer\.com/[a-z]/([^/"\'&\s>]+)/', html_raw)
+    dealer_match = re.search(r'pictures\.(?:web\.)?dealer\.com/[a-z0-9]/([^/"\'&\s>]+)/', html_raw or '')
     if dealer_match:
         dealer_id = dealer_match.group(1)
 
