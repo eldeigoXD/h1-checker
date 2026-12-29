@@ -799,10 +799,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const statsCard = h1Count.parentElement.parentElement;
-        const existingError = statsCard.querySelector('.h1-rule-error');
-        if (existingError) existingError.remove();
+        statsCard.querySelectorAll('.h1-rule-error, .h1-mobile-badge').forEach(el => el.remove());
 
-        h1Count.style.color = data.h1_valid ? '#bb86fc' : '#ff4d4d';
+        const h1Mob = data.h1_mobile_comparison;
+        const h1CrossDeviceOk = !h1Mob || !h1Mob.checked || h1Mob.same;
+        h1Count.style.color = (data.h1_valid && h1CrossDeviceOk) ? '#bb86fc' : '#ff4d4d';
 
         if (!data.h1_valid && data.h1_error_msg) {
             const errorDiv = document.createElement('div');
@@ -812,24 +813,44 @@ document.addEventListener('DOMContentLoaded', () => {
             statsCard.appendChild(errorDiv);
         }
 
+        if (h1Mob && h1Mob.checked) {
+            const mobDiv = document.createElement('div');
+            mobDiv.classList.add('h1-mobile-badge');
+            mobDiv.style.marginTop = '0.75rem';
+            mobDiv.style.padding = '0.5rem 0.8rem';
+            mobDiv.style.borderRadius = '6px';
+            mobDiv.style.fontSize = '0.82rem';
+            if (h1Mob.same) {
+                mobDiv.style.background = 'rgba(76, 175, 80, 0.1)';
+                mobDiv.style.border = '1px solid rgba(76, 175, 80, 0.3)';
+                mobDiv.style.color = '#81c784';
+                mobDiv.innerHTML = '🟢 <strong>Desktop &amp; Mobile H1 Match</strong> (verified on <code>?_renderer=mobile</code>)';
+            } else {
+                mobDiv.style.background = 'rgba(255, 77, 77, 0.12)';
+                mobDiv.style.border = '1px solid rgba(255, 77, 77, 0.35)';
+                mobDiv.style.color = '#ff8a80';
+                mobDiv.innerHTML = `🔴 <strong>Mobile H1 Discrepancy:</strong> ${escapeHTML(h1Mob.error_msg || 'Mobile H1 differs from Desktop H1')}`;
+            }
+            statsCard.appendChild(mobDiv);
+        }
+
         snippetsContainer.innerHTML = '';
 
         if (data.count === 0) {
             const noRes = document.createElement('div');
             noRes.classList.add('snippet-card');
-            noRes.innerHTML = `<div class="snippet-body" style="text-align: center; color: var(--text-muted);">No H1 tags found on this page.</div>`;
+            noRes.innerHTML = `<div class="snippet-body" style="text-align: center; color: var(--text-muted);">No H1 tags found on Desktop view.</div>`;
             snippetsContainer.appendChild(noRes);
         } else {
             data.h1_snippets.forEach((snippet, index) => {
                 const card = document.createElement('div');
                 card.classList.add('snippet-card');
 
-                // Escape HTML para mostrarlo como codigo
                 const escapedSnippet = escapeHTML(snippet);
 
                 card.innerHTML = `
                     <div class="snippet-header">
-                        <span>H1 Tag #${index + 1}</span>
+                        <span>💻 Desktop H1 Tag #${index + 1}</span>
                         <button class="copy-btn" onclick="copyToClipboard(this)">Copy</button>
                     </div>
                     <div class="snippet-body">
@@ -837,6 +858,24 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                 `;
                 snippetsContainer.appendChild(card);
+            });
+        }
+
+        if (h1Mob && h1Mob.checked && !h1Mob.same && Array.isArray(h1Mob.mobile_snippets) && h1Mob.mobile_snippets.length > 0) {
+            h1Mob.mobile_snippets.forEach((mSnippet, mIdx) => {
+                const mCard = document.createElement('div');
+                mCard.classList.add('snippet-card');
+                mCard.style.borderLeft = '3px solid #ff5252';
+                mCard.innerHTML = `
+                    <div class="snippet-header">
+                        <span style="color:#ff8a80;">📱 Mobile H1 Tag #${mIdx + 1} (Discrepancy)</span>
+                        <button class="copy-btn" onclick="copyToClipboard(this)">Copy</button>
+                    </div>
+                    <div class="snippet-body">
+                        <code>${escapeHTML(mSnippet)}</code>
+                    </div>
+                `;
+                snippetsContainer.appendChild(mCard);
             });
         }
 
@@ -1172,15 +1211,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const mediaCard = document.getElementById('media-audit-card');
         const mediaBadge = document.getElementById('media-audit-badge');
-        const contentImgsAudit = Array.isArray(data.content_images_audit) ? data.content_images_audit : [];
-        const hasAltTitleFailures = contentImgsAudit.some(ci => ci.status === 'fail');
+        const contentImgsAuditDesktop = Array.isArray(data.content_images_audit) ? data.content_images_audit : [];
+        const contentImgsAuditMobile = Array.isArray(data.content_images_audit_mobile) ? data.content_images_audit_mobile : [];
+        const hasAltTitleFailures = contentImgsAuditDesktop.some(ci => ci.status === 'fail') || contentImgsAuditMobile.some(ci => ci.status === 'fail');
 
-        if ((data.media_audit_desktop || contentImgsAudit.length > 0) && mediaCard) {
+        if ((data.media_audit_desktop || contentImgsAuditDesktop.length > 0 || contentImgsAuditMobile.length > 0) && mediaCard) {
             mediaCard.style.display = 'block';
 
-            const buildContentAltTitleTable = () => {
+            const buildContentAltTitleTable = (auditList, showHarvest = false, viewLabel = 'Desktop') => {
                 let harvestBanner = '';
-                if (data.image_harvest && data.image_harvest.status === 'success' && data.image_harvest.harvested_count > 0) {
+                if (showHarvest && data.image_harvest && data.image_harvest.status === 'success' && data.image_harvest.harvested_count > 0) {
                     const hMake = (data.image_harvest.make && data.image_harvest.make !== 'unknown') ? data.image_harvest.make : '';
                     const hModel = (data.image_harvest.model && data.image_harvest.model !== 'unknown') ? data.image_harvest.model : '';
                     const vehTag = [hMake, hModel].filter(Boolean).join(' ') || 'General';
@@ -1190,21 +1230,21 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>`;
                 }
 
-                if (contentImgsAudit.length === 0) {
+                if (!auditList || auditList.length === 0) {
                     return harvestBanner + `<div style="margin-top: 1rem; padding: 0.7rem 0.9rem; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); font-size: 0.82rem; color: var(--text-muted);">
-                        ℹ️ No inline <code>&lt;img&gt;</code> tags detected inside content blocks (section/widget background images are exempt from ALT/TITLE rules).
+                        ℹ️ No inline <code>&lt;img&gt;</code> tags detected inside ${escapeHTML(viewLabel)} content blocks (section/widget background images are exempt from ALT/TITLE rules).
                     </div>`;
                 }
 
-                const failCount = contentImgsAudit.filter(ci => ci.status === 'fail').length;
+                const failCount = auditList.filter(ci => ci.status === 'fail').length;
                 const hdrSummary = failCount === 0
-                    ? `<span style="color: #4caf50; font-weight: 600;">✅ ${contentImgsAudit.length}/${contentImgsAudit.length} Valid</span>`
-                    : `<span style="color: #ff5252; font-weight: 600;">❌ ${failCount} of ${contentImgsAudit.length} Failed QA Guidelines</span>`;
+                    ? `<span style="color: #4caf50; font-weight: 600;">✅ ${auditList.length}/${auditList.length} Valid</span>`
+                    : `<span style="color: #ff5252; font-weight: 600;">❌ ${failCount} of ${auditList.length} Failed QA Guidelines</span>`;
 
                 let tbl = harvestBanner + `
                     <div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.1);">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; flex-wrap: wrap; gap: 0.5rem;">
-                            <h4 style="margin: 0; font-size: 0.92rem; color: #fff;">🖼️ Content Images ALT &amp; TITLE Audit</h4>
+                            <h4 style="margin: 0; font-size: 0.92rem; color: #fff;">🖼️ ${escapeHTML(viewLabel)} Content Images ALT &amp; TITLE Audit</h4>
                             <div style="font-size: 0.8rem;">${hdrSummary}</div>
                         </div>
                         <div style="overflow-x: auto; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
@@ -1219,7 +1259,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 </thead>
                                 <tbody>`;
 
-                contentImgsAudit.forEach(ci => {
+                auditList.forEach(ci => {
                     const imgSrc = ci.src ? (ci.src.startsWith('//') ? 'https:' + ci.src : ci.src) : '';
                     const altBad = !ci.alt_ok || ci.is_duplicate;
                     const titleBad = !ci.title_ok || ci.is_duplicate;
@@ -1260,9 +1300,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 return tbl;
             };
 
-            const contentTableHtml = buildContentAltTitleTable();
+            const contentTableDesktopHtml = buildContentAltTitleTable(contentImgsAuditDesktop, true, 'Desktop');
+            const contentTableMobileHtml = buildContentAltTitleTable(contentImgsAuditMobile, false, 'Mobile');
 
-            const renderAuditSpace = (ma, containerId, dealerIdId, galleryId, includeContentTable = false) => {
+            const renderAuditSpace = (ma, containerId, dealerIdId, galleryId, extraTableHtml = '') => {
                 const container = document.getElementById(containerId);
                 const dealerElem = document.getElementById(dealerIdId);
                 if (!container) return;
@@ -1302,7 +1343,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     galleryHtml += `</div></div>`;
                 }
 
-                const extraHtml = includeContentTable ? contentTableHtml : '';
+                const extraHtml = extraTableHtml || '';
 
                 if (ma && ma.status === 'pass') {
                     container.innerHTML = summaryText + '<p style="color: #4caf50; margin: 0.5rem 0;">✅ All content images are hosted in the dealer\'s Media Library.</p>' + extraHtml + galleryHtml;
@@ -1330,10 +1371,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             };
 
-            renderAuditSpace(data.media_audit_desktop, 'media-audit-container-desktop', 'media-audit-dealer-id-desktop', 'media-gallery-desktop', true);
-            renderAuditSpace(data.media_audit_mobile, 'media-audit-container-mobile', 'media-audit-dealer-id-mobile', 'media-gallery-mobile', false);
+            renderAuditSpace(data.media_audit_desktop, 'media-audit-container-desktop', 'media-audit-dealer-id-desktop', 'media-gallery-desktop', contentTableDesktopHtml);
+            renderAuditSpace(data.media_audit_mobile, 'media-audit-container-mobile', 'media-audit-dealer-id-mobile', 'media-gallery-mobile', contentTableMobileHtml);
 
-            // Combined Badge (Media Library + Content ALT/TITLE)
+            // Combined Badge (Media Library + Content ALT/TITLE across Desktop & Mobile)
             const dStatus = data.media_audit_desktop ? data.media_audit_desktop.status : 'skipped';
             const mStatus = data.media_audit_mobile ? data.media_audit_mobile.status : 'skipped';
             const libFail = (dStatus === 'fail' || mStatus === 'fail');
@@ -1350,7 +1391,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 mediaBadge.textContent = 'ALT / Title Issues ❌';
                 mediaBadge.style.color = '#ff4d4d';
                 mediaCard.style.borderLeftColor = '#ff4d4d';
-            } else if ((dStatus === 'pass' && mStatus === 'pass') || contentImgsAudit.length > 0) {
+            } else if ((dStatus === 'pass' && mStatus === 'pass') || contentImgsAuditDesktop.length > 0 || contentImgsAuditMobile.length > 0) {
                 mediaBadge.textContent = 'All Images OK ✅';
                 mediaBadge.style.color = '#4caf50';
                 mediaCard.style.borderLeftColor = '#4caf50';
@@ -1939,17 +1980,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }
 
-            // Render Broken Anchors
+            // Render Broken & Misconfigured Anchors
             if (data.broken_anchors && data.broken_anchors.length > 0) {
                 hasLinkErrors = true;
                 if (brokenAnchorsContainer) brokenAnchorsContainer.style.display = 'block';
                 data.broken_anchors.forEach(item => {
+                    const isMisconf = item.issue_type === 'misconfigured';
+                    const badgeLabel = isMisconf ? 'Misconfigured Anchor' : 'Missing Anchor Target';
+                    const badgeStyle = isMisconf
+                        ? 'color:#ffb74d; background:rgba(255,152,0,0.14);'
+                        : 'color:#ff5252; background:rgba(255,77,77,0.14);';
                     const li = document.createElement('li');
                     li.innerHTML = `
                         <span class="link-text">CTA Text: ${escapeHTML(item.text)}</span>
                         <span class="link-href">Anchor Path: ${escapeHTML(item.href)}</span>
                         <span class="link-widget">Container Widget: ${escapeHTML(item.widget || 'N/A')}</span>
-                        <span class="link-status">Broken Rule: ${escapeHTML(item.error)}</span>
+                        <span class="link-status" style="${badgeStyle}">${badgeLabel}: ${escapeHTML(item.error)}</span>
                     `;
                     brokenAnchorsList.appendChild(li);
                 });

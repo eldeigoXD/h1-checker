@@ -541,13 +541,18 @@ def get_selenium_driver():
 # the detection logic lives. No other changes required.
 # =====================================================================
 BUG_REGISTRY = {
-    'h1_missing':              {'platform': 'D',   'type': 'Critical',  'category': 'Content'},
-    'h1_multiple':             {'platform': 'D',   'type': 'Failed',    'category': 'Content'},
-    'h1_sr_mismatch':          {'platform': 'D',   'type': 'Failed',    'category': 'Content'},
+    'h1_missing':              {'platform': 'D/M', 'type': 'Critical',  'category': 'Content'},
+    'h1_multiple':             {'platform': 'D/M', 'type': 'Failed',    'category': 'Content'},
+    'h1_sr_mismatch':          {'platform': 'D/M', 'type': 'Failed',    'category': 'Content'},
+    'h1_mobile_mismatch':      {'platform': 'M',   'type': 'Failed',    'category': 'Content'},
     'title_not_found':         {'platform': 'D',   'type': 'Critical',  'category': 'Content'},
-    'link_404':                {'platform': 'D',   'type': 'Failed',    'category': 'Link'},
+    'link_404':                {'platform': 'D/M', 'type': 'Failed',    'category': 'Link'},
+    'link_broken':             {'platform': 'D/M', 'type': 'Failed',    'category': 'Link'},
     'link_connection':         {'platform': 'D',   'type': 'Failed',    'category': 'Link'},
-    'anchor_broken':           {'platform': 'D',   'type': 'Failed',    'category': 'Link'},
+    'anchor_broken':           {'platform': 'D/M', 'type': 'Failed',    'category': 'Link'},
+    'link_anchor':             {'platform': 'D/M', 'type': 'Failed',    'category': 'Link'},
+    'anchor_misconfigured':    {'platform': 'D/M', 'type': 'Failed',    'category': 'Link'},
+    'text_touching_borders':   {'platform': 'D/M', 'type': 'Failed',    'category': 'Styling'},
     'cta_coherence_red':       {'platform': 'D',   'type': 'Failed',    'category': 'Link'},
     'cta_coherence_yellow':    {'platform': 'D',   'type': 'Failed',    'category': 'Link'},
     'seo_coverage_low':        {'platform': 'D',   'type': 'Critical',  'category': 'Content'},
@@ -1065,6 +1070,506 @@ def audit_content_images_in_soup(
             })
 
     return image_issues, content_images_audit
+
+
+# =====================================================================
+# CROSS-DEVICE H1, STRICT ANCHORS, AND TEXT PADDING / BORDER QA ENGINES
+# =====================================================================
+
+def extract_main_search_dom(dom_soup):
+    """Extracts the primary body zone (.ddc-wrapper .main or .ddc-wrapper) stripping global header/nav/footer."""
+    if not dom_soup:
+        return None
+    ddc_w = dom_soup.find('div', class_='ddc-wrapper')
+    if ddc_w:
+        m_zone = ddc_w.find('div', class_='main')
+        return m_zone if m_zone else ddc_w
+    from bs4 import BeautifulSoup as _BS_Clone
+    cloned = _BS_Clone(str(dom_soup), 'html.parser')
+    for cls in ('page-header', 'ddc-footer', 'content-disclaimer', 'credit', 'ws-navigation', 'navigation-default'):
+        for el in cloned.find_all(class_=cls):
+            el.decompose()
+    for tag_name in ('header', 'footer', 'nav'):
+        for el in cloned.find_all(tag_name):
+            el.decompose()
+    return cloned
+
+
+def extract_and_evaluate_h1s(dom_soup) -> dict:
+    """Evaluates H1 tags (visible and sr-only) consistently on Desktop or Mobile DOM."""
+    if not dom_soup:
+        return {
+            'tags': [], 'snippets': [], 'count': 0, 'valid': False,
+            'error_msg': 'DOM unavailable', 'visible_texts': [], 'sr_only_texts': [], 'primary_text': ''
+        }
+
+    raw_h1s = dom_soup.find_all('h1')
+    valid_tags = []
+    ignored_displayed = []
+    for h1 in raw_h1s:
+        if h1.get('role') == 'heading' and str(h1.get('aria-level', '')) == '2':
+            continue
+        if h1.find('span', id='results-count') and h1.find('span', id='singular'):
+            ignored_displayed.append(h1)
+            continue
+        valid_tags.append(h1)
+
+    snippets = [str(tag) for tag in (valid_tags + ignored_displayed)]
+    visible_texts = []
+    sr_only_texts = []
+    for h1 in valid_tags:
+        txt = re.sub(r'\s+', ' ', h1.get_text(separator=' ', strip=True)).strip()
+        cls_list = [str(c).lower() for c in (h1.get('class') or [])]
+        if 'sr-only' in cls_list or 'visually-hidden' in cls_list:
+            if txt:
+                sr_only_texts.append(txt)
+        else:
+            if txt:
+                visible_texts.append(txt)
+
+    count = len(valid_tags)
+    h1_valid = True
+    h1_error_msg = None
+
+    if count == 0:
+        h1_valid = False
+        h1_error_msg = "No H1 tags found. There must be at least one."
+    elif count > 2:
+        h1_valid = False
+        h1_error_msg = f"Found {count} H1 tags. Maximum allowed is 1 (or 2 if one is 'sr-only')."
+    elif count == 2:
+        t1 = re.sub(r'\s+', ' ', valid_tags[0].get_text(separator=' ', strip=True)).strip()
+        t2 = re.sub(r'\s+', ' ', valid_tags[1].get_text(separator=' ', strip=True)).strip()
+        c1 = [str(c).lower() for c in (valid_tags[0].get('class') or [])]
+        c2 = [str(c).lower() for c in (valid_tags[1].get('class') or [])]
+        has_sr_only = ('sr-only' in c1 or 'visually-hidden' in c1 or 'sr-only' in c2 or 'visually-hidden' in c2)
+        if not has_sr_only:
+            h1_valid = False
+            h1_error_msg = "There are 2 H1 tags, but neither has the 'sr-only' class. This is only allowed for screen-reader accessibility."
+        elif t1.lower() != t2.lower():
+            h1_valid = False
+            h1_error_msg = f"There are 2 H1 tags, but their inner texts do not match ('{t1[:40]}' vs '{t2[:40]}')."
+
+    primary_text = visible_texts[0] if visible_texts else (sr_only_texts[0] if sr_only_texts else '')
+    return {
+        'tags': valid_tags,
+        'snippets': snippets,
+        'count': count,
+        'valid': h1_valid,
+        'error_msg': h1_error_msg,
+        'visible_texts': visible_texts,
+        'sr_only_texts': sr_only_texts,
+        'primary_text': primary_text
+    }
+
+
+def compare_desktop_mobile_h1(desktop_info: dict, mobile_info: dict) -> dict:
+    """Compares Desktop H1 state against Mobile H1 state (?_renderer=mobile)."""
+    if not mobile_info:
+        return {'checked': False, 'same': True, 'mobile_valid': True, 'error_msg': None}
+
+    def _norm_h1(s: str) -> str:
+        cleaned = re.sub(r'\s+', ' ', (s or '').strip()).lower()
+        cleaned = re.sub(r'^skipped\s+', '', cleaned)
+        return cleaned
+
+    d_primary = desktop_info.get('primary_text', '')
+    m_primary = mobile_info.get('primary_text', '')
+    d_norm = _norm_h1(d_primary)
+    m_norm = _norm_h1(m_primary)
+
+    same_text = (d_norm == m_norm)
+    m_valid = mobile_info.get('valid', True)
+    m_count = mobile_info.get('count', 0)
+    err_msg = None
+
+    if m_count == 0 and desktop_info.get('count', 0) > 0:
+        same_text = False
+        err_msg = f"Mobile H1 is missing on ?_renderer=mobile (Desktop H1: '{d_primary}')."
+    elif not m_valid and mobile_info.get('error_msg'):
+        err_msg = f"Mobile H1 invalid (?_renderer=mobile): {mobile_info['error_msg']}"
+    elif d_norm and m_norm and not same_text:
+        err_msg = f"Mobile H1 differs from Desktop H1: Desktop='{d_primary}' vs Mobile='{m_primary}'."
+
+    return {
+        'checked': True,
+        'same': bool(same_text and m_valid),
+        'same_text': same_text,
+        'mobile_count': m_count,
+        'mobile_valid': m_valid,
+        'mobile_snippets': mobile_info.get('snippets', []),
+        'mobile_visible_texts': mobile_info.get('visible_texts', []),
+        'mobile_sr_only_texts': mobile_info.get('sr_only_texts', []),
+        'desktop_primary': d_primary,
+        'mobile_primary': m_primary,
+        'error_msg': err_msg
+    }
+
+
+def validate_anchor_href_strict(raw_href: str, a_tag, link_text: str, page_url: str, valid_ids_exact: set, valid_ids_lower_map: dict) -> dict:
+    """
+    Strictly validates in-page anchor links according to real HTML5 browser fragment behavior:
+      - Distinguishes 'valid', 'misconfigured' (double ##, spaces in #id, hardcoded CMS/full URL on same-page #hash, case mismatch),
+        and 'broken' (exact target id/name does not exist in DOM — no false-positive class/synonym passes).
+    Returns: {'status': 'valid'|'misconfigured'|'broken', 'anchor_id': str, 'error': str}
+    """
+    href = (raw_href or '').strip()
+    t_lower = (link_text or '').lower().strip()
+    classes_str = ' '.join(str(c).lower() for c in (a_tag.get('class') or [])) if a_tag else ''
+    aria_str = (a_tag.get('aria-label') or '').lower() if a_tag else ''
+    title_str = (a_tag.get('title') or '').lower() if a_tag else ''
+
+    # 1. Check malformed double-hash '##...'
+    if href.startswith('##'):
+        return {
+            'status': 'misconfigured',
+            'anchor_id': href,
+            'error': f"Misconfigured anchor '{href}': uses double '##' instead of single '#'."
+        }
+
+    # Extract fragment & detect whether link used full/CMS URL to reference same-page anchor
+    used_full_or_path_url = False
+    has_cms_preview_leak = any(k in href.lower() for k in ('_ddcpreview=', '_togglebasepagecache=', '.cms.dealer.com'))
+    if href.startswith('#'):
+        frag_raw = href[1:]
+    else:
+        used_full_or_path_url = True
+        frag_raw = urlparse(urljoin(page_url, href)).fragment
+
+    if not frag_raw or not frag_raw.strip():
+        return {
+            'status': 'misconfigured',
+            'anchor_id': href,
+            'error': f"Misconfigured anchor '{href}': empty fragment after '#'."
+        }
+
+    if frag_raw != frag_raw.strip() or re.search(r'\s', frag_raw):
+        return {
+            'status': 'misconfigured',
+            'anchor_id': frag_raw,
+            'error': f"Misconfigured anchor '#{frag_raw}': HTML anchor IDs cannot contain spaces."
+        }
+
+    anchor_id = frag_raw.strip()
+    a_low = anchor_id.lower()
+
+    # 2. Exempt Bootstrap / DDC JS interactive triggers (tabs, collapses, modals, carousels)
+    if a_tag:
+        if any(a_tag.has_attr(attr) for attr in ('data-toggle', 'data-bs-toggle', 'data-target', 'data-bs-target', 'data-slide')):
+            return {'status': 'valid', 'anchor_id': anchor_id, 'error': ''}
+        if (a_tag.get('role') or '').lower() == 'tab':
+            return {'status': 'valid', 'anchor_id': anchor_id, 'error': ''}
+    if a_low.startswith(('collapse', 'widget-accordion', 'modal', 'carousel', 'tab-')):
+        return {'status': 'valid', 'anchor_id': anchor_id, 'error': ''}
+
+    # 3. HTML5 native '#top' and explicit scroll-to-top / accessibility skip controls
+    is_scroll_top_btn = (
+        a_low == 'top'
+        or t_lower in ('top', 'subir', 'back to top', 'go to top', 'return to top', 'to the top', 'scroll to top', 'go to the top')
+        or any(k in classes_str for k in ('back-to-top', 'scroll-to-top', 'to-top', 'btn-top', 'scroll-top', 'backtop'))
+        or any(k in aria_str for k in ('back to top', 'go to top', 'scroll to top'))
+        or any(k in title_str for k in ('back to top', 'go to top', 'scroll to top'))
+    )
+    if is_scroll_top_btn and not has_cms_preview_leak:
+        return {'status': 'valid', 'anchor_id': anchor_id, 'error': ''}
+
+    if ('skip' in t_lower or 'skip' in classes_str) and a_low in ('main', 'main-content', 'content', 'primary'):
+        return {'status': 'valid', 'anchor_id': anchor_id, 'error': ''}
+
+    # 4. Same-page anchor hardcoded with CMS preview params or full absolute URL (like https://...cms.dealer.com/...?_ddcpreview=...#inventory)
+    target_exists_exact = (anchor_id in valid_ids_exact)
+    case_variant = valid_ids_lower_map.get(a_low)
+
+    if has_cms_preview_leak or (used_full_or_path_url and href.lower().startswith(('http://', 'https://', '//'))):
+        missing_suffix = "" if target_exists_exact else f" (also target ID '{anchor_id}' was not found on page)"
+        return {
+            'status': 'misconfigured',
+            'anchor_id': anchor_id,
+            'error': f"Misconfigured anchor uses full/CMS URL '{href[:80]}' instead of relative '#{anchor_id}'{missing_suffix}."
+        }
+
+    # 5. Exact HTML ID / name check (HTML fragment navigation is exact & case-sensitive)
+    if target_exists_exact:
+        return {'status': 'valid', 'anchor_id': anchor_id, 'error': ''}
+
+    if case_variant:
+        return {
+            'status': 'misconfigured',
+            'anchor_id': anchor_id,
+            'error': f"Case mismatch: href='#{anchor_id}' does not match id='{case_variant}' (HTML anchor IDs are case-sensitive)."
+        }
+
+    return {
+        'status': 'broken',
+        'anchor_id': anchor_id,
+        'error': f"Target ID '{anchor_id}' does not exist on this page (set Anchor Link ID = '{anchor_id}' on the target section)."
+    }
+
+
+_PADDING_PROSE_WIDGETS = {
+    'content-default', 'content-raw', 'raw-html', 'content-expandable',
+    'accordion-content', 'ws-accordion', 'ws-accordion-content',
+    'tabbed-content', 'ws-tabbed-content', 'tabbed-text-content', 'content-tabbed',
+    'include-velocity'
+}
+
+_PADDING_EXEMPT_ANCESTOR_KWS = (
+    'content-alert-banner', 'alert-banner', 'ws-alert', 'content-disclaimer', 'disclaimer',
+    'header-default', 'ws-navigation', 'navigation-default', 'links-locale', 'mycars',
+    'page-title', 'content-page-title', 'title-ctas', 'title-container',
+    'offset-vehicle-hero', 'vehicle-hero', 'js-hero-content', 'hero-content', 'hero',
+    'slideshow', 'carousel', 'ws-inv-', 'inventory-listing', 'inventory-search', 'inventory-featured',
+    'ws-specials', 'specials-listing', 'contact-form', 'contact-info', 'ws-hours', 'map-dynamic',
+    'dialog-popup', 'tracking-', 'ws-tagging', 'ws-tracking', 'vehicle-card', 'results-list'
+)
+
+_CONTAINER_CLASS_RE = re.compile(r'^container(?:-fluid|-max-[a-z0-9]+)?$', re.I)
+_BASE_HPAD_CLASS_RE = re.compile(r'^(?:p|px|pl|pr|ps|pe)-(?:[1-9]|1\d|xs-[1-9])$', re.I)
+_DESKTOP_ONLY_HPAD_CLASS_RE = re.compile(r'^(?:p|px|pl|pr|ps|pe)-(?:sm|md|lg|xl)-(?:[1-9]|1\d)$', re.I)
+_ZERO_HPAD_CLASS_RE = re.compile(r'^(?:p-0|px-0|pl-0|pr-0|ps-0|pe-0|spacing-reset|no-gutter-spacing)$', re.I)
+_DDC_PADDED_DATANAME_KWS = (
+    'padded-container', 'content-centered-container', 'raw-content-container',
+    'content-wrapper-container', 'content-container'
+)
+_BOX_FILL_OR_BORDER_RE = re.compile(r'^(?:border|box-border|card|bg-(?!transparent)[a-z0-9-]+)$', re.I)
+
+
+def _has_positive_inline_hpad(style_str: str) -> bool:
+    if not style_str:
+        return False
+    st = style_str.lower()
+    # Check max-width + auto margin centering
+    if 'max-width' in st and '100%' not in st and ('auto' in st):
+        return True
+    for prop in ('padding-left', 'padding-right', 'padding-inline'):
+        m = re.search(rf'{prop}\s*:\s*([^;]+)', st)
+        if m:
+            val = m.group(1).strip()
+            if not re.match(r'^0(?:px|rem|em|%|vw)?$', val):
+                return True
+    m_pad = re.search(r'(?<![a-z-])padding\s*:\s*([^;]+)', st)
+    if m_pad:
+        parts = [p.strip() for p in m_pad.group(1).replace('!important', '').split() if p.strip()]
+        # CSS shorthand: 1 val -> all; 2 vals -> [vert, horiz]; 3 vals -> [top, horiz, bot]; 4 vals -> [top, right, bot, left]
+        horiz_vals = []
+        if len(parts) == 1:
+            horiz_vals = [parts[0]]
+        elif len(parts) in (2, 3):
+            horiz_vals = [parts[1]]
+        elif len(parts) >= 4:
+            horiz_vals = [parts[1], parts[3]]
+        if any(not re.match(r'^0(?:px|rem|em|%|vw)?$', hv) for hv in horiz_vals):
+            return True
+    return False
+
+
+def _has_explicit_zero_inline_hpad(style_str: str) -> bool:
+    if not style_str:
+        return False
+    st = style_str.lower()
+    for prop in ('padding-left', 'padding-right', 'padding-inline'):
+        m = re.search(rf'{prop}\s*:\s*0(?:px|rem|em|%)?\s*(?:!important)?\s*(?:;|$)', st)
+        if m:
+            return True
+    m_pad = re.search(r'(?<![a-z-])padding\s*:\s*([^;]+)', st)
+    if m_pad:
+        parts = [p.strip() for p in m_pad.group(1).replace('!important', '').split() if p.strip()]
+        if len(parts) == 1 and re.match(r'^0(?:px|rem|em|%)?$', parts[0]):
+            return True
+        if len(parts) in (2, 3) and re.match(r'^0(?:px|rem|em|%)?$', parts[1]):
+            return True
+    return False
+
+
+def audit_text_padding_and_borders(search_dom) -> list:
+    """
+    Automatically audits authored prose/text content blocks to ensure text does NOT touch
+    screen borders or container/image split borders due to missing containers or zeroed padding.
+    Returns list of issue dicts: {'widget': str, 'section': str, 'platform': 'D/M'|'M'|'D', 'snippet': str, 'reason': str}
+    """
+    if not search_dom:
+        return []
+
+    issues = []
+    seen_blocks = set()
+
+    # Gather candidate authored prose blocks
+    candidates = []
+    for el in search_dom.find_all(True):
+        w_name = (el.get('data-widget-name') or '').strip().lower()
+        classes = [str(c).lower() for c in (el.get('class') or [])]
+        is_prose_widget = (
+            w_name in _PADDING_PROSE_WIDGETS
+            or any(c in _PADDING_PROSE_WIDGETS for c in classes)
+        )
+        if is_prose_widget:
+            candidates.append(el)
+
+    for block in candidates:
+        # Skip if nested inside another candidate prose widget already evaluated
+        if block.find_parent(lambda p: p is not block and (
+            (p.get('data-widget-name') or '').strip().lower() in _PADDING_PROSE_WIDGETS
+            or any(str(c).lower() in _PADDING_PROSE_WIDGETS for c in (p.get('class') or []))
+        )):
+            continue
+
+        # Check visibility & exempt system ancestors
+        is_exempt = False
+        curr = block
+        depth = 0
+        section_label = ''
+        while curr and curr.name != '[document]' and depth < 14:
+            if (curr.name or '').lower() in ('header', 'footer', 'nav'):
+                is_exempt = True
+                break
+            c_cls = [str(c).lower() for c in (curr.get('class') or [])]
+            if any(h in c_cls for h in ('hide', 'd-none', 'hidden', 'sr-only', 'credit')):
+                is_exempt = True
+                break
+            c_style = (curr.get('style') or '').lower().replace(' ', '')
+            if 'display:none' in c_style or 'visibility:hidden' in c_style:
+                is_exempt = True
+                break
+            w_attr = (curr.get('data-widget-name') or '').strip().lower()
+            d_name = (curr.get('data-name') or '').strip().lower()
+            el_id = (curr.get('id') or '').strip().lower()
+            if not section_label and d_name and 'page-section' in c_cls:
+                section_label = curr.get('data-name') or ''
+            combined = f"{w_attr} {d_name} {el_id} {' '.join(c_cls)}"
+            if any(ex in combined for ex in _PADDING_EXEMPT_ANCESTOR_KWS):
+                is_exempt = True
+                break
+            curr = curr.parent
+            depth += 1
+
+        if is_exempt:
+            continue
+
+        # Extract visible prose text (ignoring <script>, <style>, <noscript>)
+        text_parts = []
+        for node in block.find_all(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'li', 'blockquote']):
+            if node.find_parent(['script', 'style', 'noscript']):
+                continue
+            t = re.sub(r'\s+', ' ', node.get_text(separator=' ', strip=True)).strip()
+            if t:
+                text_parts.append(t)
+        if not text_parts:
+            # Fallback direct text excluding script/style
+            from bs4 import BeautifulSoup as _BS_Txt
+            tmp = _BS_Txt(str(block), 'html.parser')
+            for sc in tmp.find_all(['script', 'style', 'noscript']):
+                sc.decompose()
+            raw_t = re.sub(r'\s+', ' ', tmp.get_text(separator=' ', strip=True)).strip()
+            if raw_t:
+                text_parts.append(raw_t)
+
+        full_txt = ' '.join(text_parts).strip()
+        if len(full_txt) < 25:
+            continue
+
+        snippet = full_txt[:75] + ('...' if len(full_txt) > 75 else '')
+        w_label = (block.get('data-widget-name') or block.get('data-widget-id') or 'content-block').strip()
+        dedup_k = (w_label, section_label, snippet[:45])
+        if dedup_k in seen_blocks:
+            continue
+        seen_blocks.add(dedup_k)
+
+        # Check inner text container padding (e.g. <div class="text-content-container px-4"> or <div style="padding: 20px">)
+        inner_has_base_hpad = False
+        inner_has_desktop_hpad = False
+        for inner in block.find_all(['div', 'section', 'article'], limit=4):
+            icls = [str(c).lower() for c in (inner.get('class') or [])]
+            istyle = inner.get('style') or ''
+            if any(_CONTAINER_CLASS_RE.match(c) or _BASE_HPAD_CLASS_RE.match(c) for c in icls) or _has_positive_inline_hpad(istyle):
+                inner_has_base_hpad = True
+                inner_has_desktop_hpad = True
+            elif any(_DESKTOP_ONLY_HPAD_CLASS_RE.match(c) for c in icls):
+                inner_has_desktop_hpad = True
+
+        block_cls = [str(c).lower() for c in (block.get('class') or [])]
+        block_style = block.get('style') or ''
+        block_zeroed = (
+            any(_ZERO_HPAD_CLASS_RE.match(c) for c in block_cls)
+            or _has_explicit_zero_inline_hpad(block_style)
+        ) and not inner_has_base_hpad
+        block_has_own_box = any(_BOX_FILL_OR_BORDER_RE.match(c) for c in block_cls) or ('border:' in block_style.lower())
+
+        # Walk from block up to .main / .page-bd / .ddc-wrapper / <body>
+        has_desktop_spacing = inner_has_desktop_hpad
+        has_mobile_spacing = inner_has_base_hpad
+        inside_no_gutter_split_col = False
+
+        anc = block
+        steps = 0
+        while anc and anc.name != '[document]' and steps < 10:
+            acls = [str(c).lower() for c in (anc.get('class') or [])]
+            astyle = anc.get('style') or ''
+            adname = (anc.get('data-name') or '').strip().lower()
+
+            if any(stop_c in acls for stop_c in ('main', 'page-bd', 'ddc-wrapper')) or (anc.name or '').lower() == 'body':
+                break
+
+            anc_zeroed = any(_ZERO_HPAD_CLASS_RE.match(c) for c in acls) or _has_explicit_zero_inline_hpad(astyle)
+
+            # Detect split column with no-gutter-spacing (e.g. Content w/ Image 50/50 split)
+            if any(c.startswith('col-') for c in acls):
+                parent_cls = [str(pc).lower() for pc in ((anc.parent.get('class') if anc.parent else None) or [])]
+                if 'no-gutter-spacing' in acls or 'no-gutter-spacing' in parent_cls or 'no-gutters' in parent_cls or 'g-0' in parent_cls:
+                    inside_no_gutter_split_col = True
+                elif not anc_zeroed:
+                    # Standard Bootstrap column with 15px horizontal gutter
+                    has_desktop_spacing = True
+                    has_mobile_spacing = True
+
+            # Bounded/padded container
+            if not anc_zeroed:
+                if any(_CONTAINER_CLASS_RE.match(c) for c in acls) or any(pk in adname for pk in _DDC_PADDED_DATANAME_KWS):
+                    has_desktop_spacing = True
+                    has_mobile_spacing = True
+                if any(_BASE_HPAD_CLASS_RE.match(c) for c in acls) or any(c in ('ddc-box-1', 'panel-body', 'card-body', 'accordion-body') for c in acls):
+                    has_desktop_spacing = True
+                    has_mobile_spacing = True
+                if _has_positive_inline_hpad(astyle):
+                    has_desktop_spacing = True
+                    has_mobile_spacing = True
+                if any(_DESKTOP_ONLY_HPAD_CLASS_RE.match(c) for c in acls) or ('mx-auto' in acls and any(c in ('w-50', 'w-75', 'w-80') for c in acls)):
+                    has_desktop_spacing = True
+
+            anc = anc.parent
+            steps += 1
+
+        loc_name = f"{section_label} -> {w_label}" if section_label else w_label
+
+        # Check violations
+        if block_zeroed and (block_has_own_box or inside_no_gutter_split_col):
+            issues.append({
+                'widget': w_label,
+                'section': section_label,
+                'location': loc_name,
+                'platform': 'D/M',
+                'snippet': snippet,
+                'reason': f"Text container '{loc_name}' has zero horizontal padding (p-0 / px-0 / spacing-reset) inside a bordered box or no-gutter split column, causing text to touch the borders."
+            })
+        elif not has_desktop_spacing and not has_mobile_spacing:
+            issues.append({
+                'widget': w_label,
+                'section': section_label,
+                'location': loc_name,
+                'platform': 'D/M',
+                'snippet': snippet,
+                'reason': f"Text in '{loc_name}' lacks a bounded container (.container / .container-max-*) and horizontal padding, causing text to touch the screen borders."
+            })
+        elif has_desktop_spacing and not has_mobile_spacing:
+            issues.append({
+                'widget': w_label,
+                'section': section_label,
+                'location': loc_name,
+                'platform': 'M',
+                'snippet': snippet,
+                'reason': f"Text in '{loc_name}' only has desktop-breakpoint padding without mobile padding or a container, causing text to touch screen borders on Mobile view."
+            })
+
+    return issues
 
 app = Flask(__name__, static_folder='static')
 CORS(app)
@@ -3786,6 +4291,22 @@ def run_page_audit(url: str, soup, response, response_time_ms: float) -> dict:
     else:
         _check("best_practices", "External Scripts", "fail", f"{ext_count} external scripts. Consider bundling or deferring non-critical scripts.")
 
+    # Text Padding & Screen Borders Check
+    try:
+        _pad_issues = audit_text_padding_and_borders(extract_main_search_dom(soup))
+        if not _pad_issues:
+            _check("best_practices", "Text Padding & Borders", "pass", "All content text blocks have proper horizontal container/padding (no text touching borders).")
+        else:
+            _check(
+                "best_practices",
+                "Text Padding & Borders",
+                "fail",
+                f"{len(_pad_issues)} text block(s) lack horizontal padding/container and touch screen or box borders.",
+                detail=" | ".join(f"{p['location']}: \"{p['snippet']}\"" for p in _pad_issues[:3])
+            )
+    except Exception:
+        pass
+
     # Calculate overall score
     all_checks = [c for cats in checks.values() for c in cats]
     total = len(all_checks)
@@ -5632,48 +6153,13 @@ def extract_h1():
             print(f"Sections & Widgets extraction error: {_e}")
             sections_and_widgets = {'total_sections': 0, 'total_widgets': 0, 'sections': []}
         
-        # 1. H1 Processing
-        h1_tags_raw = soup.find_all('h1')
-        h1_tags = []
-        ignored_but_displayed_h1s = []
-        for h1 in h1_tags_raw:
-            # Ignore false H1s frequently used as popup banners
-            if h1.get('role') == 'heading' and h1.get('aria-level') == '2': continue
-            
-            # Ignore specific inventory widget H1 from bug validation but keep for display
-            if h1.find('span', id='results-count') and h1.find('span', id='singular'):
-                ignored_but_displayed_h1s.append(h1)
-                continue
-                
-            h1_tags.append(h1)
-            
-        results = [str(tag) for tag in (h1_tags + ignored_but_displayed_h1s)]
-        
-        h1_count = len(h1_tags)
-        h1_valid = True
-        h1_error_msg = None
-        
-        if h1_count == 0:
-            h1_valid = False
-            h1_error_msg = "No H1 tags found. There must be at least one."
-        elif h1_count > 2:
-            h1_valid = False
-            h1_error_msg = f"Found {h1_count} H1 tags. Maximum allowed is 1 (or 2 if one is 'sr-only')."
-        elif h1_count == 2:
-            text1 = h1_tags[0].get_text(separator=' ', strip=True)
-            text2 = h1_tags[1].get_text(separator=' ', strip=True)
-            classes1 = h1_tags[0].get('class', [])
-            classes2 = h1_tags[1].get('class', [])
-            
-            has_sr_only = 'sr-only' in classes1 or 'sr-only' in classes2
-            texts_match = (text1 == text2)
-            
-            if not has_sr_only:
-                h1_valid = False
-                h1_error_msg = "There are 2 H1 tags, but neither has the 'sr-only' class. This is only allowed for screen-reader accessibility."
-            elif not texts_match:
-                h1_valid = False
-                h1_error_msg = f"There are 2 H1 tags, but their inner texts do not match ('{text1[:30]}...' vs '{text2[:30]}...')."
+        # 1. H1 Processing (Desktop; cross-checked against Mobile below)
+        desktop_h1_info = extract_and_evaluate_h1s(soup)
+        h1_tags = desktop_h1_info['tags']
+        results = desktop_h1_info['snippets']
+        h1_count = desktop_h1_info['count']
+        h1_valid = desktop_h1_info['valid']
+        h1_error_msg = desktop_h1_info['error_msg']
                 
         # Title Match Logic
         title_match_result = None
@@ -5690,118 +6176,17 @@ def extract_h1():
         elif request.method == 'POST':
             title_match_result = {'status': 'no_input'}
                 
-        # -------- LINKS VALIDATION --------
-        # Collect all valid anchor targets (IDs and names) from the FULL page first.
-        # This prevents false positives if the target is in the header/footer.
-        all_ids = [tag.get('id').strip() for tag in soup.find_all(id=True) if tag.get('id')]
-        all_names = [tag.get('name').strip() for tag in soup.find_all(attrs={'name': True}) if tag.get('name')]
+        # -------- LINKS & STRICT ANCHORS VALIDATION --------
+        # Collect all exact HTML anchor targets (id and name attributes) from the FULL page.
+        all_ids = [tag.get('id').strip() for tag in soup.find_all(id=True) if tag.get('id') and tag.get('id').strip()]
+        all_names = [tag.get('name').strip() for tag in soup.find_all(attrs={'name': True}) if tag.get('name') and tag.get('name').strip()]
         valid_anchor_targets = set(all_ids + all_names)
-        valid_anchor_targets_lower = {t.lower() for t in valid_anchor_targets if t}
+        valid_anchor_targets_lower_map = {}
+        for _tid in (all_ids + all_names):
+            if _tid.lower() not in valid_anchor_targets_lower_map:
+                valid_anchor_targets_lower_map[_tid.lower()] = _tid
 
-        # Standard browser / HTML targets that are always valid
-        standard_scroll_targets = {
-            'top', 'page-top', 'header', 'site-header', 'page-header', 'header-default',
-            'wrapper', 'ddc-wrapper', 'root', 'app', 'main', 'main-content', 'content',
-            'page-content', 'primary', 'page', 'body', 'start', 'title', 'h1'
-        }
-        valid_anchor_targets_lower.update(standard_scroll_targets)
-
-        def is_valid_anchor(anchor_id, a_tag, link_text):
-            if not anchor_id:
-                return True
-                
-            a_low = anchor_id.lower().strip()
-            classes_str = ' '.join(a_tag.get('class') or []).lower()
-            aria_str = (a_tag.get('aria-label') or '').lower()
-            title_str = (a_tag.get('title') or '').lower()
-            t_lower = link_text.lower()
-
-            # 1. Back to top / Go to the top / Scroll to header / Title
-            if (
-                a_low in standard_scroll_targets
-                or any(k in t_lower for k in ['top', 'subir', 'back to top', 'go to top', 'return to top', 'to the top', 'scroll to top', 'go to the top'])
-                or any(k in classes_str for k in ['back-to-top', 'scroll-to-top', 'to-top', 'btn-top', 'scroll-top', 'backtop'])
-                or any(k in aria_str for k in ['top', 'subir', 'back to top', 'go to top'])
-                or any(k in title_str for k in ['top', 'subir', 'back to top', 'go to top'])
-                or bool(a_tag.find(class_=lambda c: c and any(k in c.lower() for k in ['chevron-up', 'arrow-up', 'caret-up', 'to-top', 'scroll-top'])))
-            ):
-                return True
-
-            # 2. Accessibility skip links
-            if 'skip' in t_lower or 'accessibility' in t_lower or a_low in ('main-content', 'main', 'content', 'primary'):
-                return True
-
-            # 3. Bootstrap / DDC JS components (tab, accordion, modal, carousel, collapse)
-            if any(a_tag.has_attr(attr) for attr in ['data-toggle', 'data-bs-toggle', 'data-target', 'data-bs-target', 'data-slide']):
-                return True
-            if any(k in a_low for k in ['collapse', 'tab', 'modal', 'carousel']):
-                return True
-
-            # 4. Standard ID / Name match
-            if (
-                a_low in valid_anchor_targets_lower
-                or a_low.replace('-', '_') in valid_anchor_targets_lower
-                or a_low.replace('_', '-') in valid_anchor_targets_lower
-            ):
-                return True
-
-            # 5. Fuzzy match for common sections (e.g. #contact matching #contact-form or #contact_us)
-            if any(a_low in target or target in a_low for target in valid_anchor_targets_lower if len(a_low) >= 3 and len(target) >= 3):
-                return True
-
-            # 6. Popular in-page anchors aliases / synonyms (#learn, #contact, #research, #inventory, #inv, #top, #trims, #new, #performance, #form, #contactform, #galery, #gallery, #map)
-            ANCHOR_SYNONYMS = {
-                'inv': ['inv', 'inventory', 'listing', 'vehicles'],
-                'inventory': ['inv', 'inventory', 'listing', 'vehicles'],
-                'contact': ['contact', 'form', 'contactform', 'contact-us', 'reach', 'inquiry'],
-                'form': ['form', 'contact', 'contactform', 'lead', 'inquiry'],
-                'contactform': ['contact', 'form', 'contactform'],
-                'research': ['research', 'overview', 'details', 'specs', 'features', 'learn'],
-                'learn': ['learn', 'about', 'overview', 'research', 'more'],
-                'top': ['top', 'header', 'page-top'],
-                'trims': ['trim', 'trims', 'models', 'packages'],
-                'new': ['new', 'inventory', 'listing', 'vehicles'],
-                'performance': ['performance', 'specs', 'engine', 'capability'],
-                'galery': ['gallery', 'galery', 'photos', 'images', 'media'],
-                'gallery': ['gallery', 'galery', 'photos', 'images', 'media'],
-                'map': ['map', 'directions', 'location', 'hours'],
-            }
-
-            if a_low in ANCHOR_SYNONYMS:
-                for syn in ANCHOR_SYNONYMS[a_low]:
-                    if any(syn in target for target in valid_anchor_targets_lower):
-                        return True
-                    if soup.find(attrs={'data-widget-name': lambda w: w and syn in w.lower()}):
-                        return True
-                    if soup.find(attrs={'data-widget-id': lambda w: w and syn in w.lower()}):
-                        return True
-                    if soup.find(id=lambda i: i and syn in i.lower()):
-                        return True
-                    if soup.find(class_=lambda c: c and any(syn in cl.lower() for cl in (c if isinstance(c, list) else [c]))):
-                        return True
-
-            # 7. Check if soup has an element containing this anchor ID, name, widget, or class
-            if soup.find(id=lambda i: i and a_low in i.lower()) or soup.find(attrs={'name': lambda n: n and a_low in n.lower()}):
-                return True
-            if soup.find(attrs={'data-widget-name': lambda w: w and a_low in w.lower()}):
-                return True
-            if soup.find(attrs={'data-widget-id': lambda w: w and a_low in w.lower()}):
-                return True
-            if soup.find(class_=lambda c: c and any(a_low in cl.lower() for cl in (c if isinstance(c, list) else [c]))):
-                return True
-
-            return False
-
-        ddc_wrapper = soup.find('div', class_='ddc-wrapper')
-        if ddc_wrapper:
-            main_zone = ddc_wrapper.find('div', class_='main')
-            search_dom = main_zone if main_zone else ddc_wrapper
-        else:
-            from bs4 import BeautifulSoup as _BS
-            search_dom = _BS(str(soup), 'html.parser')
-            for cls in ['page-header', 'ddc-footer', 'content-disclaimer', 'credit', 'ws-navigation', 'navigation-default']:
-                for el in search_dom.find_all(class_=cls):
-                    el.decompose()
+        search_dom = extract_main_search_dom(soup)
         
         a_tags = search_dom.find_all('a', href=True)
         
@@ -5936,8 +6321,8 @@ def extract_h1():
                 })
                 continue
                 
-            if 'composer/views/wysiwyg' in href or 'preview=true' in href or 'draft=true' in href:
-                cta_config_bugs.append({'platform': 'D/M', 'type': 'Critical', 'category': 'Config', 'message': f"Backend CMS link exposed on frontend! '{href}'. This is a severe configuration leak."})
+            if any(k in href.lower() for k in ('composer/views/wysiwyg', 'preview=true', 'draft=true', '_ddcpreview=', '_togglebasepagecache=')):
+                cta_config_bugs.append({'platform': 'D/M', 'type': 'Critical', 'category': 'Config', 'message': f"Backend CMS preview link exposed on frontend! '{href}'. Replace with a clean relative path or '#anchor'."})
                 
             if href.startswith('http://'):
                 cta_config_bugs.append({'platform': 'D/M', 'type': 'Observed', 'category': 'Link', 'message': f"Insecure HTTP link found: '{href}'. Update to https:// for security and SEO."})
@@ -5958,25 +6343,31 @@ def extract_h1():
                 popup_links.append({'text': text, 'target': target, 'widget': w_name})
                 continue
                 
-            # Anchors Validation
+            # Strict Anchors Validation (Missing Target vs Misconfigured Anchor)
             if href.startswith('#'):
-                anchor_id = href[1:].strip()
-                if anchor_id and not is_valid_anchor(anchor_id, a, text):
+                a_eval = validate_anchor_href_strict(href, a, text, url, valid_anchor_targets, valid_anchor_targets_lower_map)
+                if a_eval['status'] != 'valid':
                     broken_anchors.append({
-                        'text': text, 'href': href, 'widget': w_name,
-                        'error': f"ID '{anchor_id}' does not exist in Landing"
+                        'text': text,
+                        'href': href,
+                        'widget': w_name,
+                        'issue_type': a_eval['status'],
+                        'error': a_eval['error']
                     })
                 continue
             
             full_link = urljoin(url, href)
             parsed_link = urlparse(full_link)
             
-            if parsed_link.netloc == base_netloc and parsed_link.path == urlparse(url).path and parsed_link.fragment:
-                anchor_id = parsed_link.fragment.strip()
-                if anchor_id and not is_valid_anchor(anchor_id, a, text):
+            if parsed_link.netloc == base_netloc and parsed_link.path.rstrip('/') == urlparse(url).path.rstrip('/') and parsed_link.fragment:
+                a_eval = validate_anchor_href_strict(href, a, text, url, valid_anchor_targets, valid_anchor_targets_lower_map)
+                if a_eval['status'] != 'valid':
                     broken_anchors.append({
-                        'text': text, 'href': href, 'widget': w_name,
-                        'error': f"ID '{anchor_id}' does not exist in Landing"
+                        'text': text,
+                        'href': href,
+                        'widget': w_name,
+                        'issue_type': a_eval['status'],
+                        'error': a_eval['error']
                     })
                 continue
             
@@ -6003,24 +6394,43 @@ def extract_h1():
         valid_links = []
         
         if limit_links:
+            _link_retry_hdrs = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+            }
+
             def check_link(link_tuple):
                 clean_url, txt, wname, ltype, raw_href, is_abs, rpath = link_tuple
                 status_code = 200
                 is_broken = False
                 try:
-                    resp = session.head(clean_url, timeout=5, allow_redirects=True)
+                    resp = session.head(clean_url, timeout=5, allow_redirects=True, headers=_link_retry_hdrs)
                     code = resp.status_code
-                    if code in [404, 405, 403] or code >= 500:
-                        try:
-                            resp_get = session.get(clean_url, timeout=6, allow_redirects=True, stream=True)
-                            code = resp_get.status_code
-                        except Exception:
-                            pass
+                    # Retry with GET (and progressive backoff on 403 / 429 / 502 / 503 / 504)
+                    if code in (403, 404, 405, 429) or code >= 500:
+                        for attempt, delay_s in enumerate((0.0, 0.4, 0.85)):
+                            if delay_s > 0:
+                                time.sleep(delay_s)
+                            try:
+                                resp_get = session.get(clean_url, timeout=6, allow_redirects=True, stream=True, headers=_link_retry_hdrs)
+                                code = resp_get.status_code
+                                try:
+                                    resp_get.close()
+                                except Exception:
+                                    pass
+                                if code < 400 or code == 404:
+                                    break
+                            except Exception:
+                                if attempt == 2:
+                                    break
 
                     status_code = code
-                    if code == 404 or code >= 500:
+                    # HTTP 429 (rate-limit) and HTTP 403 (WAF/bot challenge) are NOT broken 404 targets
+                    if code == 429 or code == 403:
+                        is_broken = False
+                    elif code == 404 or code >= 500:
                         is_broken = True
-                except Exception as e:
+                except Exception:
                     # Timeout or Connection Error is treated as valid (bot protection / WAF)
                     status_code = 200
                     is_broken = False
@@ -6715,78 +7125,79 @@ def extract_h1():
 
                 seo_coverage = int((found_count / len(chunks)) * 100)
 
-        # -------- MOBILE SEO COVERAGE --------
+        # -------- UNIFIED MOBILE VIEW FETCH (?_renderer=mobile) --------
+        # Fetched ONCE and reused across:
+        #   1) Mobile SEO Copy Coverage
+        #   2) Cross-Device H1 Comparison (Desktop vs Mobile)
+        #   3) Cross-Device Content Images ALT & TITLE Audit (Desktop vs Mobile)
+        #   4) Mobile Media Library Audit
+        #   5) Mobile Text Padding & Screen Borders Check
+        mobile_url = url + ('&' if '?' in url else '?') + '_renderer=mobile' if '_renderer=' not in url else url
+        response_mobile = None
+        soup_mobile = None
+        mobile_search_dom = None
+        try:
+            mobile_headers = {
+                'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1'
+            }
+            response_mobile = curl_get_robust(mobile_url, timeout=22, headers=mobile_headers)
+        except Exception as me:
+            print(f"DEBUG: Mobile fetch with curl_get_robust failed: {me}")
+
+        if (not response_mobile or getattr(response_mobile, 'status_code', 0) >= 400) and expected_content:
+            try:
+                if not driver:
+                    driver = get_selenium_driver()
+                driver.set_window_size(375, 812)
+                driver.get(mobile_url)
+                time.sleep(2)
+                m_html = driver.page_source
+                class _DummyMobileResp:
+                    status_code = 200
+                    text = m_html
+                response_mobile = _DummyMobileResp()
+            except Exception as de:
+                print(f"DEBUG: Mobile Selenium fallback failed: {de}")
+
+        if response_mobile and getattr(response_mobile, 'status_code', 0) < 400 and getattr(response_mobile, 'text', ''):
+            soup_mobile = BeautifulSoup(response_mobile.text, 'html.parser')
+            mobile_search_dom = extract_main_search_dom(soup_mobile)
+
+        # -------- 1. CROSS-DEVICE H1 COMPARISON (Desktop vs Mobile) --------
+        h1_mobile_comparison = {'checked': False, 'same': True, 'mobile_valid': True, 'error_msg': None}
+        if soup_mobile is not None:
+            mobile_h1_info = extract_and_evaluate_h1s(soup_mobile)
+            h1_mobile_comparison = compare_desktop_mobile_h1(desktop_h1_info, mobile_h1_info)
+
+        # -------- 2. MOBILE SEO COVERAGE --------
         seo_coverage_mobile = None
         seo_missing_chunks_mobile = []
-        if expected_content and chunks:
+        if expected_content and chunks and soup_mobile is not None:
             try:
-                # Robust mobile URL construction: Ensure ?_renderer=mobile is set
-                if '_renderer=' not in url:
-                    mobile_url = url + ('&' if '?' in url else '?') + '_renderer=mobile'
-                else:
-                    mobile_url = url
+                mobile_full_text = soup_mobile.get_text(separator=' ', strip=True)
+                widget_texts = []
+                for cw in soup_mobile.find_all(lambda tag: tag.has_attr('data-widget-name') or 'content' in (tag.get('class') or [])):
+                    cw_txt = cw.get_text(separator=' ', strip=True)
+                    if cw_txt:
+                        widget_texts.append(cw_txt)
+                combined_mobile_text = mobile_full_text + " " + " ".join(widget_texts)
+                norm_mobile = _norm(combined_mobile_text)
+                mobile_page_sentences = [s.strip() for s in _re.split(r'(?<=[.!?\n])\s+', combined_mobile_text) if len(s.strip()) > 10]
+                found_mobile = 0
+                for chunk in chunks:
+                    if _norm(chunk) in norm_mobile:
+                        found_mobile += 1
+                    else:
+                        seo_missing_chunks_mobile.append(get_highlighted_chunk(chunk, mobile_page_sentences))
+                seo_coverage_mobile = int((found_mobile / len(chunks)) * 100)
 
-                mobile_resp = None
-                mobile_headers = {
-                    'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1'
-                }
-                try:
-                    mobile_resp = curl_get_robust(mobile_url, timeout=20, headers=mobile_headers)
-                except Exception as me:
-                    print(f"DEBUG: Mobile fetch with curl_get_robust failed: {me}")
-
-                # Fallback to driver if fetch failed or returned error
-                if not mobile_resp or getattr(mobile_resp, 'status_code', 0) >= 400:
-                    try:
-                        if not driver:
-                            driver = get_selenium_driver()
-                        driver.set_window_size(375, 812)
-                        driver.get(mobile_url)
-                        time.sleep(2)
-                        m_html = driver.page_source
-                        class DummyResp:
-                            status_code = 200
-                            text = m_html
-                        mobile_resp = DummyResp()
-                    except Exception as de:
-                        print(f"DEBUG: Mobile Selenium fallback failed: {de}")
-                
-                if mobile_resp and getattr(mobile_resp, 'status_code', 0) < 400:
-                    mobile_soup = BeautifulSoup(mobile_resp.text, 'html.parser')
-                    # Extract complete text from body and content widgets
-                    mobile_full_text = mobile_soup.get_text(separator=' ', strip=True)
-                    widget_texts = []
-                    for cw in mobile_soup.find_all(lambda tag: tag.has_attr('data-widget-name') or 'content' in (tag.get('class') or [])):
-                        cw_txt = cw.get_text(separator=' ', strip=True)
-                        if cw_txt:
-                            widget_texts.append(cw_txt)
-                    combined_mobile_text = mobile_full_text + " " + " ".join(widget_texts)
-                    norm_mobile = _norm(combined_mobile_text)
-                    mobile_page_sentences = [s.strip() for s in _re.split(r'(?<=[.!?\n])\s+', combined_mobile_text) if len(s.strip()) > 10]
-                    found_mobile = 0
-                    for chunk in chunks:
-                        if _norm(chunk) in norm_mobile:
-                            found_mobile += 1
-                        else:
-                            seo_missing_chunks_mobile.append(get_highlighted_chunk(chunk, mobile_page_sentences))
-                    seo_coverage_mobile = int((found_mobile / len(chunks)) * 100)
-
-                    # Flag mobile missing content as a Critical bug
-                    if seo_coverage_mobile < 80 and seo_coverage_mobile >= 0:
-                        bugs.append(make_bug('seo_coverage_low_mobile', f'M | Critical | Content | Content coverage is only {seo_coverage_mobile}% on mobile view (?_renderer=mobile). Expected text is missing.'))
+                if seo_coverage_mobile < 80 and seo_coverage_mobile >= 0:
+                    bugs.append(make_bug('seo_coverage_low_mobile', f'M | Critical | Content | Content coverage is only {seo_coverage_mobile}% on mobile view (?_renderer=mobile). Expected text is missing.'))
             except Exception as e:
                 print(f"Mobile coverage error: {e}")
 
-
-        # -------- CONTENT IMAGE ALT & TITLE VALIDATION --------
-        # Audits HTML <img> tags inserted inside content blocks/widgets for:
-        #   1. Descriptive ALT text (< ~125 chars, no raw filenames, hyphens, extensions, or internal codes like L01/L08)
-        #   2. Concise TITLE attribute (mandatory on ALL content images, no raw filenames/hyphens/extensions/codes)
-        #   3. Non-duplicated ALT and TITLE (ALT != TITLE)
-        # Strictly exempts background images on sections, sub-sections, or widgets
-        # (e.g. Content w/ Image Left/Right backgroundImageUrl, CSS backgrounds, Hero banners),
-        # as well as headers, footers, nav, alert banners, inventory listings, and system icons.
-        image_issues, content_images_audit = audit_content_images_in_soup(
+        # -------- 3. CONTENT IMAGE ALT & TITLE VALIDATION (Desktop + Mobile) --------
+        image_issues_desktop, content_images_audit = audit_content_images_in_soup(
             search_dom,
             page_url=url,
             extract_src_fn=extract_real_img_src,
@@ -6794,6 +7205,42 @@ def extract_h1():
             is_system_img_fn=_is_system_or_oem_image,
             is_inv_featured_fn=is_inside_inventory_featured
         )
+
+        image_issues_mobile, content_images_audit_mobile = ([], [])
+        if mobile_search_dom is not None:
+            image_issues_mobile, content_images_audit_mobile = audit_content_images_in_soup(
+                mobile_search_dom,
+                page_url=mobile_url,
+                extract_src_fn=extract_real_img_src,
+                is_placeholder_fn=is_placeholder_url,
+                is_system_img_fn=_is_system_or_oem_image,
+                is_inv_featured_fn=is_inside_inventory_featured
+            )
+
+        # Merge Desktop + Mobile content image issues without duplicate bug entries
+        _merged_img_map = {}
+        for _plat_tag, _iss_list in (('D', image_issues_desktop), ('M', image_issues_mobile)):
+            for _iss in _iss_list:
+                _k = ((_iss.get('src') or '').split('?')[0], _iss.get('alt') or '', _iss.get('title') or '')
+                if _k not in _merged_img_map:
+                    _copy_iss = dict(_iss)
+                    _copy_iss['_platforms'] = {_plat_tag}
+                    _copy_iss['problems'] = [dict(p) if isinstance(p, dict) else p for p in _iss.get('problems', [])]
+                    _merged_img_map[_k] = _copy_iss
+                else:
+                    _merged_img_map[_k]['_platforms'].add(_plat_tag)
+
+        image_issues = []
+        for _iss in _merged_img_map.values():
+            _plats = _iss.pop('_platforms', {'D', 'M'})
+            _eff_plat = 'D/M' if len(_plats) == 2 else ('M' if 'M' in _plats else 'D')
+            for _p in _iss.get('problems', []):
+                if isinstance(_p, dict):
+                    if _p.get('bug_type') != 'img_no_w100':
+                        _p['platform'] = _eff_plat
+                    if _eff_plat == 'M' and not _p.get('message', '').startswith('[Mobile view]'):
+                        _p['message'] = f"[Mobile view] {_p.get('message', '')}"
+            image_issues.append(_iss)
 
         SKIP_WIDGET_KWS = [
             'content-w-image', 'content-with-image', 'content-w/-image',
@@ -6805,23 +7252,44 @@ def extract_h1():
             'banner', 'header', 'footer', 'logo', 'badge', 'card'
         ]
 
+        # -------- 4. TEXT PADDING & BORDERS AUDIT (Desktop + Mobile) --------
+        padding_issues_desktop = audit_text_padding_and_borders(search_dom)
+        padding_issues_mobile = audit_text_padding_and_borders(mobile_search_dom) if mobile_search_dom is not None else []
+        _pad_merged = {}
+        for _dev, _plist in (('D', padding_issues_desktop), ('M', padding_issues_mobile)):
+            for _pi in _plist:
+                _pk = (_pi.get('location'), _pi.get('snippet'))
+                if _pk not in _pad_merged:
+                    _pad_merged[_pk] = {**_pi, '_devs': {_dev}}
+                else:
+                    _pad_merged[_pk]['_devs'].add(_dev)
 
+        padding_audit_issues = []
+        for _pi in _pad_merged.values():
+            _devs = _pi.pop('_devs', {'D'})
+            if _pi.get('platform') == 'M':
+                _final_plat = 'M'
+            else:
+                _final_plat = 'D/M' if len(_devs) == 2 else ('M' if 'M' in _devs else 'D')
+            _pi['platform'] = _final_plat
+            padding_audit_issues.append(_pi)
+            bugs.append(make_bug(
+                'text_touching_borders',
+                f"{_pi['reason']} (Snippet: \"{_pi['snippet']}\")",
+                platform=_final_plat,
+                type='Failed',
+                category='Styling'
+            ))
 
-        # -------- MEDIA LIBRARY AUDIT (Dual Space) --------
-        # -------- MEDIA LIBRARY AUDIT (Dual Space) --------
+        # -------- 5. MEDIA LIBRARY AUDIT (Dual Space) --------
         media_audit_desktop = run_media_audit(url, response.text, soup)
-        
         media_audit_mobile = {'status': 'skipped', 'dealer_id': None, 'offending_images': [], 'analyzed_images': [], 'bugs': []}
-        try:
-            mobile_url = url + ('&' if '?' in url else '?') + '_renderer=mobile'
-            m_hdrs = {'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15'}
-            response_mobile = curl_get_robust(mobile_url, timeout=25, headers=m_hdrs)
-            if response_mobile and response_mobile.status_code == 200:
-                soup_mobile = BeautifulSoup(response_mobile.text, 'html.parser')
+        if soup_mobile is not None and response_mobile is not None:
+            try:
                 media_audit_mobile = run_media_audit(mobile_url, response_mobile.text, soup_mobile)
-        except Exception as e:
-            print(f"Mobile Media Audit Error: {e}")
-            media_audit_mobile['status'] = 'error'
+            except Exception as e:
+                print(f"Mobile Media Audit Error: {e}")
+                media_audit_mobile['status'] = 'error'
 
         # Collect bugs from audits with deduplication
         seen_media_bugs = set()
@@ -6853,6 +7321,17 @@ def extract_h1():
             elif not h1_valid and h1_error_msg:
                 bugs.append({'platform': 'D/M', 'type': 'Failed', 'category': 'Layout', 'message': h1_error_msg})
 
+        # Cross-Device Mobile H1 discrepancy bug (only emitted when Desktop H1 passed or Mobile differs specifically)
+        if h1_mobile_comparison.get('checked') and not h1_mobile_comparison.get('same') and h1_mobile_comparison.get('error_msg'):
+            if h1_valid or not h1_mobile_comparison.get('same_text', True):
+                bugs.append(make_bug(
+                    'h1_mobile_mismatch',
+                    h1_mobile_comparison['error_msg'],
+                    platform='M',
+                    type='Failed',
+                    category='Content'
+                ))
+
         # Broken 404 links
         broken_link_texts = []
         for bl in broken_links:
@@ -6867,10 +7346,21 @@ def extract_h1():
             if len(texts_str) > 150: texts_str = texts_str[:147] + '...'
             bugs.append(make_bug('link_broken', f"Broken Links (404/Error) found for CTAs: {texts_str}. Targets are not reachable.", platform='M/D'))
 
-        # Broken anchors
+        # Broken & Misconfigured anchors
         for ba in unique_broken_anchors:
             text = ba.get('text', '')[:40]
-            bugs.append(make_bug('link_anchor', f"Broken Anchor Link: '{text}'. The ID '{ba['href']}' does not exist on this page.", platform='M/D'))
+            if ba.get('issue_type') == 'misconfigured':
+                bugs.append(make_bug(
+                    'anchor_misconfigured',
+                    f"Misconfigured Anchor on '{text}': {ba.get('error', ba['href'])}",
+                    platform='D/M'
+                ))
+            else:
+                bugs.append(make_bug(
+                    'anchor_broken',
+                    f"Broken Anchor Link on '{text}' ('{ba['href']}'): {ba.get('error', 'Target ID does not exist on this page.')}",
+                    platform='D/M'
+                ))
 
         # Absolute internal links
         # Exclude legal/privacy links inside lead forms — these are always hardcoded absolute
@@ -7124,6 +7614,7 @@ def extract_h1():
             'h1_snippets': results,
             'h1_valid': h1_valid,
             'h1_error_msg': h1_error_msg,
+            'h1_mobile_comparison': h1_mobile_comparison,
             'coherence_score': coherence_score,
             'coherence_explanation': coherence_explanation,
             'image_harvest': image_harvest,
@@ -7146,6 +7637,8 @@ def extract_h1():
             'seo_missing_chunks_mobile': locals().get('seo_missing_chunks_mobile', []),
             'image_issues': image_issues,
             'content_images_audit': content_images_audit,
+            'content_images_audit_mobile': content_images_audit_mobile,
+            'padding_audit_issues': padding_audit_issues,
             'media_audit': media_audit,
             'media_audit_desktop': media_audit_desktop,
             'media_audit_mobile': media_audit_mobile,
@@ -7207,16 +7700,22 @@ def capture_bug_screenshots(bugs, url):
             selector = None
             msg = bug.get('message', '')
             
-            if btype in ['link_404', 'anchor_broken', 'cta_coherence_red', 'cta_coherence_yellow', 'link_absolute']:
+            if btype in ['link_404', 'link_broken', 'anchor_broken', 'link_anchor', 'anchor_misconfigured', 'cta_coherence_red', 'cta_coherence_yellow', 'link_absolute']:
                 # msg format: "URL leads to a non-existing page: "{bl["text"][:40]}""
                 # Let's extract the text or href to locate it.
                 # Since href is lost in message, we just evaluate the string roughly.
                 # A safer approach for future is adding 'selector' to make_bug.
                 # For now, let's search DOM for a tags containing the text snippet.
-                match = re.search(r'\"(.+?)\"', msg)
+                match = re.search(r'\"(.+?)\"', msg) or re.search(r"\'(.+?)\'", msg)
                 if match:
                     val = match.group(1).replace("'", "\\'")
                     selector = f"//a[contains(text(), '{val}')] | //a[contains(@href, '{val}')]"
+            elif btype == 'text_touching_borders':
+                match = re.search(r'Snippet:\s*\"(.+?)\"', msg)
+                if match:
+                    val = match.group(1)[:35].replace("...", "").strip().replace("'", "\\'")
+                    if val:
+                        selector = f"//*[contains(@class, 'ddc-content') and contains(., '{val}')]"
             elif btype in ['img_no_title', 'img_title_invalid', 'img_alt_title_duplicate', 'img_no_w100', 'img_no_alt', 'img_alt_invalid']:
                 img_src = (bug.get('img') or bug.get('screenshot_link') or '').strip()
                 if img_src:

@@ -1264,6 +1264,20 @@ def build_rich_audit_result(html, target_url, dyn_data):
         except Exception:
             pass
 
+    # 5. Automatic Text Padding & Screen Borders Check
+    if app and hasattr(app, 'audit_text_padding_and_borders') and hasattr(app, 'extract_main_search_dom') and soup:
+        try:
+            pad_issues = app.audit_text_padding_and_borders(app.extract_main_search_dom(soup))
+            for pi in pad_issues:
+                bugs.append({
+                    'platform': pi.get('platform', 'D/M'),
+                    'type': 'Failed',
+                    'category': 'Styling',
+                    'message': f"{pi['reason']} (Snippet: \"{pi['snippet']}\")"
+                })
+        except Exception:
+            pass
+
     return {
         "success": True,
         "url": target_url,
