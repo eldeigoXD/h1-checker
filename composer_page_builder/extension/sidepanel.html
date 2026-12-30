@@ -453,7 +453,13 @@
       <option value="none">Sin secciones (solo crear página)</option>
     </select>
 
-    <label for="select-step-delay">Espera de seguridad entre acciones (VDI / Composer)</label>
+    <label for="select-build-mode">🚀 Motor de Construcción</label>
+    <select id="select-build-mode" style="width:100%; background:#091529; border:1px solid #2563eb; border-radius:5px; color:#93c5fd; font-weight:600; padding:0.44rem 0.55rem; font-size:0.8rem; margin-bottom:0.65rem; outline:none;">
+      <option value="api" selected>⚡ API Directa — 100% HTTP (3-5 seg, Sin clics)</option>
+      <option value="ui">🖱️ UI Clásica — ExtJS Clics (Respaldo)</option>
+    </select>
+
+    <label for="select-step-delay">Espera de seguridad entre acciones (Solo modo UI)</label>
     <select id="select-step-delay" style="width:100%; background:#090d16; border:1px solid var(--border); border-radius:5px; color:#fff; padding:0.42rem 0.55rem; font-size:0.8rem; margin-bottom:0.7rem; outline:none;">
       <option value="1500" selected>🐢 VDI Seguro — 1.5 seg (Recomendado)</option>
       <option value="2200">🦥 Conexión Lenta — 2.2 seg</option>

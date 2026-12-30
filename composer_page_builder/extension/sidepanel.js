@@ -994,7 +994,45 @@ async function runInventoryConfigInCox(returnToTabId = null) {
     return finalRes;
 }
 
-// Standalone Button: Only Assign auto-{configName} inside active Composer page (Step 7)
+// Helper: Execute API-First 100% HTTP build inside logged-in Composer tab (MAIN world)
+async function executeComposerApiInTab(tabId, buildConfig) {
+    await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => {
+            if (window.__ddcApiRelayInstalled) return;
+            window.__ddcApiRelayInstalled = true;
+            window.addEventListener('message', (event) => {
+                if (event.source !== window || !event.data || !event.data.__ddcApiEvt) return;
+                try { chrome.runtime.sendMessage(event.data.__ddcApiEvt); } catch (e) {}
+            });
+        }
+    });
+
+    await chrome.scripting.executeScript({
+        target: { tabId },
+        world: 'MAIN',
+        files: ['composer_api_builder.js']
+    });
+
+    const [execRes] = await chrome.scripting.executeScript({
+        target: { tabId },
+        world: 'MAIN',
+        func: async (cfg) => {
+            if (typeof window.__DDC_COMPOSER_API_BUILDER__ !== 'function') {
+                return { ok: false, error: 'No se cargó composer_api_builder.js en MAIN world.' };
+            }
+            const emit = (evt) => {
+                try { window.postMessage({ __ddcApiEvt: evt }, '*'); } catch (e) {}
+            };
+            return await window.__DDC_COMPOSER_API_BUILDER__(cfg, emit);
+        },
+        args: [buildConfig]
+    });
+
+    return (execRes && execRes.result) || { ok: false, error: 'Sin respuesta del motor API.' };
+}
+
+// Standalone Button: Only Assign auto-{configName} inside active Composer page (Step 9)
 async function assignInventoryOnlyInComposer() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || !tab.id || !(tab.url || '').includes('composer')) {
@@ -1005,11 +1043,34 @@ async function assignInventoryOnlyInComposer() {
                    (document.getElementById('select-inv-source')?.value || 'new');
     const autoConfigId = `auto-${rawCfg}`;
     const stepDelayMs = parseInt(document.getElementById('select-step-delay')?.value || '1500', 10);
+    const buildMode = document.getElementById('select-build-mode')?.value || 'api';
+
+    currentTabId = tab.id;
+    currentTabUrl = tab.url || '';
 
     resetStepper();
     startTimer();
     setStatus(`Vinculando ${autoConfigId}...`, 'busy');
-    addLog(`🔗 Ejecutando Paso 9 en solitario: asignar "${autoConfigId}" en Composer...`, 'info');
+    addLog(`🔗 Ejecutando Paso 9 en solitario (${buildMode.toUpperCase()}): asignar "${autoConfigId}"...`, 'info');
+
+    if (buildMode === 'api') {
+        const res = await executeComposerApiInTab(tab.id, {
+            mode: 'assign_inventory_only',
+            autoConfigId,
+            assignInventoryInComposer: true,
+            stepDelayMs
+        });
+        const elapsedFmt = stopTimer();
+        if (res.ok) {
+            setStatus(`Filtro "${autoConfigId}" vinculado (${elapsedFmt.mmss})`, 'active');
+            showSuccessBanner(elapsedFmt);
+        } else {
+            lastDiagnostics = { ...(lastDiagnostics || {}), apiTrace: res.trace, error: res.error };
+            showErrorBanner(9, res.error, lastDiagnostics);
+            setStatus('Error vinculando inventario', 'error');
+        }
+        return;
+    }
 
     await chrome.scripting.executeScript({
         target: { tabId: tab.id },
@@ -1149,8 +1210,41 @@ async function buildPage() {
             assignInventoryInComposer: Boolean(autoAssignInv && hasInventorySection)
         };
 
-        setStatus('Construyendo página en Composer...', 'busy');
-        addLog(`🚀 Iniciando construcción en Composer (${buildConfig.path})...`, 'info');
+        const buildMode = document.getElementById('select-build-mode')?.value || 'api';
+
+        if (buildMode === 'api') {
+            setStatus('Construyendo vía API HTTP (100% requests)...', 'busy');
+            addLog(`⚡ [API Mode v3.0] Construyendo ${buildConfig.path} sin clics ni Selenium...`, 'info');
+
+            const apiRes = await executeComposerApiInTab(composerTab.id, buildConfig);
+            lastDiagnostics = {
+                ...(lastDiagnostics || {}),
+                buildMode: 'api',
+                apiTrace: apiRes.trace || [],
+                pageAlias: apiRes.pageAlias || '',
+                requestsCount: apiRes.requestsCount || 0
+            };
+
+            const elapsedFmt = stopTimer();
+            buildBtn.disabled = false;
+
+            if (apiRes.ok) {
+                showSuccessBanner(elapsedFmt);
+                setStatus(`¡Página creada por API en ${elapsedFmt.mmss}!`, 'active');
+                if (apiRes.composerDeepUrl) {
+                    addLog(`🔗 Abriendo página recién creada en Composer...`, 'info');
+                    try { await chrome.tabs.update(composerTab.id, { url: apiRes.composerDeepUrl }); } catch (e) {}
+                }
+            } else {
+                addLog(`❌ [API Mode] Error: ${apiRes.error}`, 'error');
+                showErrorBanner(null, apiRes.error, lastDiagnostics);
+                setStatus('Error en API Mode', 'error');
+            }
+            return;
+        }
+
+        setStatus('Construyendo página en Composer (UI Clásica)...', 'busy');
+        addLog(`🚀 Iniciando construcción en Composer UI (${buildConfig.path})...`, 'info');
 
         await chrome.scripting.executeScript({
             target: { tabId: composerTab.id },
