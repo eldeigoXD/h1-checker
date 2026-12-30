@@ -10,6 +10,7 @@ const TOTAL_STEPS = 9;
 const stepStates = {};
 let activeCustomLayout = null;
 let activeSeoBlocks = null;
+let activeSelectedImages = [];
 let activeFaqs = null;
 let activePlanSeoRaw = '';
 let activeCaseId = '';
@@ -670,6 +671,13 @@ function applyBuildPlan(plan) {
         activeSeoBlocks = null;
         activePlanSeoRaw = String(page.seo_content || '').trim();
     }
+    if (Array.isArray(plan.selected_images) && plan.selected_images.length > 0) {
+        activeSelectedImages = plan.selected_images
+            .map(u => (typeof u === 'string' ? u.trim() : (u && (u.url || u.src || u.imageUrl) || '').trim()))
+            .filter(Boolean);
+    } else {
+        activeSelectedImages = [];
+    }
     if (plan.faqs && plan.faqs.enabled && Array.isArray(plan.faqs.items) && plan.faqs.items.length > 0) {
         activeFaqs = plan.faqs;
         if (document.getElementById('cb-enable-faqs')) document.getElementById('cb-enable-faqs').checked = true;
@@ -1305,6 +1313,7 @@ async function buildPage() {
             path: path.startsWith('/') ? path : '/' + path,
             seoContent,
             seoBlocks: finalSeoBlocks,
+            selectedImages: activeSelectedImages,
             faqs: finalFaqs,
             breadcrumbHtml,
             addHtmlSitemap,

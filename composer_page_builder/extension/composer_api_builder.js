@@ -418,7 +418,7 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
           if (!hasDisclaimerSibling) {
             seoContentWidgets.push({ groupId: gid, windowId: wid, num: extractWidgetNum(wid, 'content') });
           }
-        } else if (portlet === 'ws-accordion-content' && !accordionWinId) {
+        } else if ((portlet.toLowerCase().includes('accordion') || String(w.type || '').toUpperCase().includes('ACCORDION')) && !accordionWinId) {
           accordionWinId = wid;
         } else if (portlet === 'ws-inv-data' && !invDataBusWinId) {
           invDataBusWinId = wid;
@@ -514,9 +514,13 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
     step(6, 'done', `${savedBlocksCount}/${seoBlocks.length} bloques SEO${config.breadcrumbHtml ? ' + Breadcrumbs (D/M)' : ''} guardados.`);
 
     // STEP 7: INTERLEAVED IMAGES (SetGroupPreferences)
-    const imageUrls = seoBlocks
-      .map((blk) => (blk && typeof blk === 'object' ? (blk.imageUrl || blk.image_url || '').trim() : ''))
+    const blockImages = seoBlocks
+      .map((blk) => (blk && typeof blk === 'object' ? String(blk.imageUrl || blk.image_url || blk.image || '').trim() : ''))
       .filter(Boolean);
+    const planImages = (Array.isArray(config.selectedImages) ? config.selectedImages : [])
+      .map((u) => (typeof u === 'string' ? u.trim() : String((u && (u.url || u.src || u.imageUrl || u.image_url)) || '').trim()))
+      .filter(Boolean);
+    const imageUrls = planImages.length > 0 ? planImages : blockImages;
 
     if (addedBgGroups.list.length > 0 && imageUrls.length > 0) {
       step(7, 'running', `Asignando ${Math.min(imageUrls.length, addedBgGroups.list.length)} imágenes por API...`, 'Insertar imágenes');
@@ -552,22 +556,30 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
         appliedImgs++;
       }
       step(7, 'done', `${appliedImgs}/${addedBgGroups.list.length} imágenes intercaladas aplicadas por API.`);
-      log(`✅ [API] ${appliedImgs} imágenes aplicadas.`, 'success');
+      log(`✅ [API] ${appliedImgs}/${addedBgGroups.list.length} imágenes aplicadas en Content w/ Image.`, 'success');
     } else {
-      step(7, 'done', 'Sin imágenes pendientes para asignar.');
+      const reason = addedBgGroups.list.length === 0
+        ? 'No hay secciones Content w/ Image en el layout.'
+        : 'No se recibieron URLs de imágenes (selectedImages vacío).';
+      step(7, 'done', reason);
+      if (addedBgGroups.list.length > 0) log(`⚠️ [API] Imágenes omitidas: ${reason}`, 'warn');
     }
 
     // STEP 8: FAQs ACCORDION (UpdateSiteLabels batch + SaveItemList + widgetHeading + enableFaqSchema=true)
-    if (faqsEnabled && accordionWinId) {
+    if (faqsEnabled) {
+      const targetAccWid = accordionWinId || `${pageAlias}:accordion-content1`;
+      if (!accordionWinId) {
+        log(`ℹ️ [API] windowId de Accordion no vino en LoadPageGroups; usando fallback "${targetAccWid}".`, 'warn');
+      }
       step(8, 'running', `Cargando ${config.faqs.items.length} FAQs + Schema...`, 'Configurar FAQs');
-      const accShort = (accordionWinId.split(':')[1] || 'accordion-content1').toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+      const accShort = (targetAccWid.split(':')[1] || 'accordion-content1').toUpperCase().replace(/[^A-Z0-9]+/g, '_');
       const keyPrefix = `${pageAlias}_${accShort}`;
       const labelsBatch = [];
       const itemList = [];
 
       config.faqs.items.forEach((item, idx) => {
-        const q = String(item.question || item.q || '').trim();
-        const aHtml = String(item.answerHtml || item.answer || item.a || '').trim();
+        const q = String(item.question || item.q || item.title || '').trim();
+        const aHtml = String(item.answer_html || item.answerHtml || item.answer || item.a || item.content || '').trim();
         if (!q || !aHtml) return;
         const slug = `${slugifyLabelKey(q, idx)}_${idx + 1}`;
         const tKey = `${keyPrefix}_TITLE_${slug}`;
@@ -603,7 +615,7 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
         await legacyCmd('SaveItemList', {
           javaClass: 'com.dealer.cms.apps.composer.commands.itemlist.SaveItemList',
           siteId: ctx.siteId,
-          windowId: accordionWinId,
+          windowId: targetAccWid,
           listType: 'accordion-content',
           updatingDefault: false,
           preferenceName: 'itemlist.id',
@@ -630,32 +642,33 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
           javaClass: 'com.dealer.cms.apps.composer.commands.prefs.SetWindowPreferences',
           preferences: [
             {
-              windowId: accordionWinId,
+              windowId: targetAccWid,
               javaClass: 'com.dealer.cms.apps.composer.model.WindowPreferenceDTO',
               preferenceName: 'widgetHeading',
               preferenceValue: headingKey
             },
             {
-              windowId: accordionWinId,
+              windowId: targetAccWid,
               javaClass: 'com.dealer.cms.apps.composer.model.WindowPreferenceDTO',
               preferenceName: 'enableFaqSchema',
               preferenceValue: 'true'
             }
           ],
           siteId: ctx.siteId,
-          windowId: accordionWinId,
+          windowId: targetAccWid,
           accountId: ctx.siteId,
           userId: ctx.userId,
           siteType: ctx.siteType
         }, 'SetAccordionSchema');
 
         step(8, 'done', `${itemList.length} FAQs + Header + Schema=true guardados por API.`);
-        log(`✅ [API] ${itemList.length} FAQs + Schema cargados en 3 peticiones.`, 'success');
+        log(`✅ [API] ${itemList.length} FAQs + Header "${faqHeaderText}" + Schema=true cargados en 4 peticiones.`, 'success');
       } else {
         step(8, 'done', 'Sin items de FAQ válidos.');
+        log(`⚠️ [API] FAQs omitidos: ${config.faqs.items.length} item(s) recibidos pero ninguno tenía question + answer_html.`, 'warn');
       }
     } else {
-      step(8, 'done', faqsEnabled ? 'No se encontró windowId de Accordion.' : 'FAQs desactivado.');
+      step(8, 'done', 'FAQs desactivado.');
     }
 
     // STEP 9: LINK INVENTORY FILTER (listing.config.id)

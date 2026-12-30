@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DDC Composer Page Builder",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "API-First (100% HTTP fetch) Page & Inventory Config Builder for Dealer.com Composer + Cox DealerCenter, with Classic UI fallback.",
   "icons": {
     "16": "icons/icon-16.png",
