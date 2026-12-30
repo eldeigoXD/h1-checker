@@ -506,6 +506,36 @@
         </div>
       </div>
 
+      <div style="display:grid; grid-template-columns:1.1fr 0.45fr 0.45fr; gap:0.4rem;">
+        <div>
+          <label for="select-inv-class">Clasificación</label>
+          <select id="select-inv-class" style="width:100%; background:#090d16; border:1px solid var(--border); border-radius:4px; color:#fff; padding:0.32rem; font-size:0.74rem; margin-bottom:0.4rem;">
+            <option value="4" selected>4 - Primary</option>
+            <option value="5">5 - Fleet</option>
+            <option value="6">6 - Exotic</option>
+            <option value="7">7 - Wholesale</option>
+            <option value="8">8 - Classifieds</option>
+          </select>
+        </div>
+        <div>
+          <label for="input-year-floor">Year Floor</label>
+          <input type="number" id="input-year-floor" placeholder="0" min="0" max="2100" style="margin-bottom:0.4rem; padding:0.32rem 0.35rem; font-size:0.74rem;" />
+        </div>
+        <div>
+          <label for="input-year-cap">Year Cap</label>
+          <input type="number" id="input-year-cap" placeholder="0" min="0" max="2100" style="margin-bottom:0.4rem; padding:0.32rem 0.35rem; font-size:0.74rem;" />
+        </div>
+      </div>
+
+      <div>
+        <label for="input-default-sort">Default Sort By (opcional, camelCase)</label>
+        <input type="text" id="input-default-sort" placeholder="ej. hasInternetPrice desc,internetPrice asc" style="margin-bottom:0.38rem; padding:0.32rem 0.45rem; font-size:0.73rem;" />
+      </div>
+
+      <label class="checkbox-item" style="font-size:0.73rem; margin-bottom:0.42rem; color:#fcd34d;">
+        <input type="checkbox" id="cb-clear-year-bounds"> Limpiar Year Floor/Cap (poner en 0) al reparar config
+      </label>
+
       <div style="font-size:0.71rem; color:#6ee7b7; margin-bottom:0.45rem;">
         Composer preference: <strong id="preview-auto-id">auto-new</strong>
       </div>

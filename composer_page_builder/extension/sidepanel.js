@@ -875,7 +875,9 @@ async function openCoxTool(kind) {
     }
 }
 
-// Create/Update Inventory Config in Cox websiteInventoryConfigs (opens tab, clones pattern, sets Sticky filters, saves)
+// Create/Update Inventory Config in Cox websiteInventoryConfigs
+// API Mode (default v3.1): 100% HTTP fetch (getConfigs -> getConfig -> updateConfig), zero clicks, zero Import errors!
+// UI Mode (fallback): opens tab, clones pattern, sets Sticky filters, saves via DOM.
 async function runInventoryConfigInCox(returnToTabId = null) {
     const pfa = getEffectiveSiteId();
     if (!pfa) {
@@ -900,10 +902,114 @@ async function runInventoryConfigInCox(returnToTabId = null) {
         year: extraInvFilters.year || '',
         max_price: extraInvFilters.max_price || ''
     };
+    const classification = parseInt(document.getElementById('select-inv-class')?.value || '4', 10);
+    const yearFloorRaw = (document.getElementById('input-year-floor')?.value || '').trim();
+    const yearCapRaw = (document.getElementById('input-year-cap')?.value || '').trim();
+    const defaultSortBy = (document.getElementById('input-default-sort')?.value || '').trim();
+    const clearYearBounds = Boolean(document.getElementById('cb-clear-year-bounds')?.checked);
+    const buildMode = document.getElementById('select-build-mode')?.value || 'api';
     const stepDelayMs = parseInt(document.getElementById('select-step-delay')?.value || '1500', 10);
 
+    if (buildMode === 'api') {
+        setStatus(`Guardando filtro "${configName}" vía API...`, 'busy');
+        addLog(`⚡ [InvAPI v3.1] Creando/Actualizando "${configName}" en "${pfa}" sin clics ni Import modal...`, 'info');
+
+        // Reuse an already-open apps.dealercenter.coxautoinc.com tab to avoid clutter
+        let apiTab = null;
+        let openedTempTab = false;
+        const existingTabs = await chrome.tabs.query({ url: 'https://apps.dealercenter.coxautoinc.com/*' });
+        if (existingTabs && existingTabs.length > 0) {
+            apiTab = existingTabs[0];
+        } else {
+            const invUrl = `https://apps.dealercenter.coxautoinc.com/landing/dealer/${pfa}/dashboard/websiteInventoryConfigs/${encodeURIComponent(configName)}`;
+            addLog(`🌐 No había pestaña de apps.dealercenter.coxautoinc.com abierta; abriendo sesión Cox...`, 'info');
+            apiTab = await chrome.tabs.create({ url: invUrl, active: false });
+            openedTempTab = true;
+            await new Promise((resolve) => {
+                const listener = (tid, info) => {
+                    if (tid === apiTab.id && info.status === 'complete') {
+                        chrome.tabs.onUpdated.removeListener(listener);
+                        resolve();
+                    }
+                };
+                chrome.tabs.onUpdated.addListener(listener);
+                setTimeout(() => {
+                    chrome.tabs.onUpdated.removeListener(listener);
+                    resolve();
+                }, 12000);
+            });
+            await new Promise(r => setTimeout(r, 800));
+        }
+
+        const apiConfig = {
+            siteId: pfa,
+            pfa,
+            configName,
+            sourceConfig,
+            classification,
+            classificationType: sourceConfig === 'new' ? 2 : 1,
+            isCertified: sourceConfig === 'certified',
+            stickyFilters,
+            yearFloor: yearFloorRaw !== '' ? yearFloorRaw : undefined,
+            yearCap: yearCapRaw !== '' ? yearCapRaw : undefined,
+            clearYearBounds,
+            defaultSortBy
+        };
+
+        await chrome.scripting.executeScript({
+            target: { tabId: apiTab.id },
+            world: 'MAIN',
+            files: ['inventory_api_builder.js']
+        });
+
+        const [execRes] = await chrome.scripting.executeScript({
+            target: { tabId: apiTab.id },
+            world: 'MAIN',
+            func: async (cfg) => {
+                if (typeof window.__DDC_INVENTORY_API_BUILDER__ !== 'function') {
+                    return { ok: false, error: 'No se cargó inventory_api_builder.js en MAIN world.' };
+                }
+                const logs = [];
+                const emit = (evt) => {
+                    logs.push(evt);
+                };
+                const res = await window.__DDC_INVENTORY_API_BUILDER__(cfg, emit);
+                return { ...res, logs };
+            },
+            args: [apiConfig]
+        });
+
+        const finalApiRes = (execRes && execRes.result) || { ok: false, error: 'Sin respuesta de Inventory API Builder.' };
+        if (Array.isArray(finalApiRes.logs)) {
+            finalApiRes.logs.forEach(l => {
+                if (l && l.text) addLog(l.text, l.level || 'info');
+            });
+        }
+        lastDiagnostics = {
+            ...(lastDiagnostics || {}),
+            invMode: 'api',
+            invAction: finalApiRes.action || '',
+            invTrace: finalApiRes.trace || [],
+            invDurationMs: finalApiRes.durationMs || 0
+        };
+
+        if (openedTempTab && finalApiRes.ok) {
+            try { await chrome.tabs.remove(apiTab.id); } catch (e) {}
+        }
+
+        if (!finalApiRes.ok) {
+            throw new Error(finalApiRes.error || `Error API al guardar "${configName}" en Cox.`);
+        }
+
+        if (returnToTabId) {
+            try { await chrome.tabs.update(returnToTabId, { active: true }); } catch (e) {}
+        }
+        return finalApiRes;
+    }
+
+    // ---- Classic UI Fallback ----
     const invUrl = `https://apps.dealercenter.coxautoinc.com/landing/dealer/${pfa}/dashboard/websiteInventoryConfigs/${encodeURIComponent(configName)}`;
-    addLog(`📦 Abriendo Inventory Configs: ${invUrl}`, 'info');
+    addLog(`📦 Abriendo Inventory Configs (UI Clásica): ${invUrl}`, 'info');
     setStatus(`Configurando inventario "${configName}"...`, 'busy');
 
     const invTab = await chrome.tabs.create({ url: invUrl, active: true });
