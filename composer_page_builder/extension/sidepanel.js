@@ -908,13 +908,13 @@ async function runInventoryConfigInCox(returnToTabId = null) {
         fuel_type: (document.getElementById('input-sticky-fuel')?.value || '').trim(),
         trim: extraInvFilters.trim || '',
         year: extraInvFilters.year || '',
-        max_price: extraInvFilters.max_price || ''
+        max_price: (document.getElementById('input-max-price')?.value || extraInvFilters.max_price || '').trim()
     };
-    const classification = parseInt(document.getElementById('select-inv-class')?.value || '4', 10);
+    const classification = 4; // Always Primary
     const yearFloorRaw = (document.getElementById('input-year-floor')?.value || '').trim();
     const yearCapRaw = (document.getElementById('input-year-cap')?.value || '').trim();
-    const defaultSortBy = (document.getElementById('input-default-sort')?.value || '').trim();
-    const clearYearBounds = Boolean(document.getElementById('cb-clear-year-bounds')?.checked);
+    const maxPriceRaw = (document.getElementById('input-max-price')?.value || '').trim();
+    const maxMileageRaw = (document.getElementById('input-max-mileage')?.value || '').trim();
     const buildMode = document.getElementById('select-build-mode')?.value || 'api';
     const stepDelayMs = parseInt(document.getElementById('select-step-delay')?.value || '1500', 10);
 
@@ -960,8 +960,8 @@ async function runInventoryConfigInCox(returnToTabId = null) {
             stickyFilters,
             yearFloor: yearFloorRaw !== '' ? yearFloorRaw : undefined,
             yearCap: yearCapRaw !== '' ? yearCapRaw : undefined,
-            clearYearBounds,
-            defaultSortBy
+            priceCap: maxPriceRaw !== '' ? maxPriceRaw : undefined,
+            mileageCap: maxMileageRaw !== '' ? maxMileageRaw : undefined
         };
 
         await chrome.scripting.executeScript({

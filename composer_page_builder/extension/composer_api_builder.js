@@ -520,27 +520,61 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
     const planImages = (Array.isArray(config.selectedImages) ? config.selectedImages : [])
       .map((u) => (typeof u === 'string' ? u.trim() : String((u && (u.url || u.src || u.imageUrl || u.image_url)) || '').trim()))
       .filter(Boolean);
-    const imageUrls = planImages.length > 0 ? planImages : blockImages;
+    const rawImageUrls = planImages.length > 0 ? planImages : blockImages;
+
+    // Prioritize: 1) dbcreative (non-PNG normal photos) -> 2) same siteId -> 3) other siteId (emergency) -> 4) jellybean (PNG/cutout)
+    const isJellybeanUrl = (url) => {
+      const u = String(url || '').toLowerCase();
+      const base = u.split('?')[0];
+      return (
+        u.includes('jellybean') ||
+        u.includes('stockphoto') ||
+        u.includes('ddc/vehicles/') ||
+        u.includes('/perspective/') ||
+        u.includes('evox') ||
+        u.includes('izmo') ||
+        u.includes('220th_sm_') ||
+        base.endsWith('.png')
+      );
+    };
+    const imagePriority = (url) => {
+      const u = String(url || '').toLowerCase();
+      const jb = isJellybeanUrl(u);
+      if (jb) return 4;
+      if (u.includes('dbcreative')) return 1;
+      const sid = String(ctx.siteId || '').toLowerCase();
+      if (sid && (u.includes(`/dealer/${sid}/`) || u.includes(`/${sid}/`) || u.includes(`${sid}.`))) return 2;
+      return 3; // other dealer siteId (emergency only)
+    };
+    const imageUrls = rawImageUrls
+      .map((url, idx) => ({ url, idx, prio: imagePriority(url) }))
+      .sort((a, b) => (a.prio - b.prio) || (a.idx - b.idx))
+      .map((x) => x.url);
 
     if (addedBgGroups.list.length > 0 && imageUrls.length > 0) {
       step(7, 'running', `Asignando ${Math.min(imageUrls.length, addedBgGroups.list.length)} imágenes por API...`, 'Insertar imágenes');
       let appliedImgs = 0;
+      let containCount = 0;
+      let coverCount = 0;
       for (let i = 0; i < addedBgGroups.list.length && i < imageUrls.length; i++) {
         const gName = addedBgGroups.list[i];
         const imgUrl = imageUrls[i];
-        const isTransparentOrPng = /\.png(?:\?|$)/i.test(imgUrl) || /jellybean|stockphoto|dbcreative/i.test(imgUrl);
-        const prefs = [{
-          javaClass: 'com.dealer.cms.apps.composer.model.WindowPreferenceDTO',
-          preferenceName: 'backgroundImageUrl',
-          preferenceValue: imgUrl
-        }];
-        if (isTransparentOrPng) {
-          prefs.push({
+        const isJellybean = isJellybeanUrl(imgUrl);
+        const bgSize = isJellybean ? 'contain' : 'cover';
+        if (isJellybean) containCount++;
+        else coverCount++;
+        const prefs = [
+          {
+            javaClass: 'com.dealer.cms.apps.composer.model.WindowPreferenceDTO',
+            preferenceName: 'backgroundImageUrl',
+            preferenceValue: imgUrl
+          },
+          {
             javaClass: 'com.dealer.cms.apps.composer.model.WindowPreferenceDTO',
             preferenceName: 'backgroundSize',
-            preferenceValue: 'contain'
-          });
-        }
+            preferenceValue: bgSize
+          }
+        ];
         await legacyCmd('SetGroupPreferences', {
           pageId,
           pageAlias,
@@ -555,8 +589,8 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
         }, `SetImage:${gName}`);
         appliedImgs++;
       }
-      step(7, 'done', `${appliedImgs}/${addedBgGroups.list.length} imágenes intercaladas aplicadas por API.`);
-      log(`✅ [API] ${appliedImgs}/${addedBgGroups.list.length} imágenes aplicadas en Content w/ Image.`, 'success');
+      step(7, 'done', `${appliedImgs}/${addedBgGroups.list.length} imágenes aplicadas (${coverCount} cover, ${containCount} contain).`);
+      log(`✅ [API] ${appliedImgs}/${addedBgGroups.list.length} imágenes aplicadas (${coverCount} cover · ${containCount} jellybean contain).`, 'success');
     } else {
       const reason = addedBgGroups.list.length === 0
         ? 'No hay secciones Content w/ Image en el layout.'

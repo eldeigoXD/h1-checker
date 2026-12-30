@@ -129,7 +129,14 @@ function getImageSourceTier(item) {
   return 'id';
 }
 
-function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = [], limit = 12 }) {
+function isSameSiteImageUrl(url, siteId) {
+  const sid = String(siteId || '').trim().toLowerCase();
+  if (!sid) return false;
+  const u = String(url || '').toLowerCase();
+  return u.includes(`/dealer/${sid}/`) || u.includes(`/${sid}/`) || u.includes(`${sid}.`);
+}
+
+function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = [], siteId = '', limit = 12 }) {
   if (!imageBank.length) return [];
   const mkLow = (make || '').toLowerCase();
   const mdLow = normalizeModelCompare(model);
@@ -139,8 +146,8 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
   const bsLow = (bodyStyle || '').toLowerCase();
   const fuelsLow = fuelTypes.map(f => f.toLowerCase());
 
-  const exactBuckets = { dbcreative: [], id: [], jellybean: [] };
-  const generalBuckets = { dbcreative: [], id: [], jellybean: [] };
+  const exactBuckets = { dbcreative: [], same_site: [], other_site: [], jellybean: [] };
+  const generalBuckets = { dbcreative: [], same_site: [], other_site: [], jellybean: [] };
 
   for (const item of imageBank) {
     let score = 0;
@@ -208,22 +215,28 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
         score
       };
       const targetBuckets = mdLow ? exactBuckets : generalBuckets;
-      (targetBuckets[src] || targetBuckets.id).push(entry);
+      let bucketKey = src;
+      if (src === 'id') {
+        bucketKey = isSameSiteImageUrl(item.u, siteId) ? 'same_site' : 'other_site';
+      }
+      (targetBuckets[bucketKey] || targetBuckets.other_site).push(entry);
     }
   }
 
   const buckets = mdLow ? exactBuckets : generalBuckets;
   buckets.dbcreative.sort((a, b) => b.score - a.score);
-  buckets.id.sort((a, b) => b.score - a.score);
+  buckets.same_site.sort((a, b) => b.score - a.score);
+  buckets.other_site.sort((a, b) => b.score - a.score);
   buckets.jellybean.sort((a, b) => b.score - a.score);
 
   // Strict source priority WITHIN the exact model (or Make/BodyStyle when no model):
-  // 1) dbcreative -> 2) id normal -> 3) jellybean (only if dbcreative + id don't fill the list!)
-  const normal = [...buckets.dbcreative, ...buckets.id];
-  if (normal.length >= limit) {
-    return normal.slice(0, limit);
+  // 1) dbcreative -> 2) same siteId -> 3) other siteId (emergency only) -> 4) jellybean
+  const preferred = [...buckets.dbcreative, ...buckets.same_site];
+  const emergency = [...buckets.other_site, ...buckets.jellybean];
+  if (preferred.length >= limit) {
+    return preferred.slice(0, limit);
   }
-  return [...normal, ...buckets.jellybean].slice(0, limit);
+  return [...preferred, ...emergency].slice(0, limit);
 }
 
 // ---------------------------------------------------------------------------
@@ -1264,7 +1277,7 @@ function analyzePageRequest(input = {}) {
   const mediaLibraryFolder = `Managed Services › ${mediaLibraryYear} › Landing Pages › ${folderTitle}`;
 
   // 13. Image Bank Search
-  const matchedImages = searchImageBank({ make, model, year: vehicleYear, condition, bodyStyle, fuelTypes, limit: 12 });
+  const matchedImages = searchImageBank({ make, model, year: vehicleYear, condition, bodyStyle, fuelTypes, siteId: (input.site_id || '').trim().toLowerCase(), limit: 12 });
   if (matchedImages.length > 0) {
     reasoning.push(`Image Bank: ${matchedImages.length} fotos encontradas para ${[make, model, fuelTypeDisplay].filter(Boolean).join(' ') || 'este criterio'}.`);
   } else {
