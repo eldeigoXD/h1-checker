@@ -458,6 +458,39 @@ def _check_presence_absence(rule: Dict, soup: BeautifulSoup, is_presence: bool, 
             found = has_sections
             details = "Page content sections and structure detected." if found else "No content sections found."
 
+    elif any(k in element for k in ['bullet point', 'bullet points', 'bullets', 'bulleted list', 'bullet list']) or any(k in original_txt for k in ['bullet point', 'bullet points', 'bullets', 'bulleted list', 'bullet list']):
+        content_zone = soup.find('div', class_='main') or soup.find('div', class_='ddc-wrapper') or soup
+        content_lists = []
+        if content_zone:
+            for ul in content_zone.find_all(['ul', 'ol']):
+                # Exclude nav, header, footer, breadcrumb, inventory facet/card lists
+                skip_ul = False
+                for p in [ul] + list(ul.parents)[:6]:
+                    ptag = (p.name or '').lower()
+                    pcls = ' '.join(p.get('class') or []).lower()
+                    pw = (p.get('data-widget-name') or '').lower()
+                    if ptag in ('nav', 'header', 'footer') or any(k in pcls or k in pw for k in ('nav', 'menu', 'breadcrumb', 'facet', 'filter', 'vehicle-card', 'inv-listing', 'ws-inv-', 'social', 'paging', 'pagination')):
+                        skip_ul = True
+                        break
+                if skip_ul:
+                    continue
+                items = [li for li in ul.find_all('li', recursive=False) if len(li.get_text(strip=True)) >= 3]
+                if len(items) >= 2:
+                    content_lists.append(items)
+        found = len(content_lists) > 0
+        details = f"Bullet point list(s) detected in page content ({len(content_lists)} list(s))." if found else "No bullet point list (<ul>/<li>) detected in page content."
+
+    elif any(k in (element + ' ' + original_txt) for k in [
+        'succinct', 'concise', 'short sentence', 'brief sentence', 'clear sentence',
+        'readable', 'readability', 'scannable', 'easy to read', 'well-structured',
+        'well structured', 'engaging', 'compelling', 'natural tone', 'friendly tone',
+        'seo friendly', 'seo-friendly', 'high quality', 'high-quality', 'user friendly',
+        'conversational', 'informative', 'professional tone', 'copywriting', 'grammar',
+        'proofread', 'flow nicely', 'good flow'
+    ]):
+        status = "manual_review"
+        details = f"Editorial/style guideline '{original_txt or element}' requires human review (not a literal HTML keyword)."
+
     else:
         # Vague/Ambiguous keywords (e.g. "service" suelto)
         vague_kws = ['service', 'update', 'photos', 'page content', 'content']

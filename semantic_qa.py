@@ -114,14 +114,21 @@ _MODEL_SLUG_MAP = {
 
 def extract_model_from_url(url: str) -> Optional[str]:
     """
-    Extracts the vehicle model name from a URL slug.
-    Returns canonical model name string or None if not detected.
+    Extracts the vehicle model name from a URL slug using strict token boundaries.
+    Prevents short model keys like 'a3' from falsely matching inside 'sierra3500'.
+    Also recognizes concatenated slugs like 'sierra3500', 'silverado2500', 'f350'.
     """
     path = urlparse(url).path.lower()
-    slug = path.replace("/", " ").replace("_", "-").strip()
+    path = re.sub(r'\.(?:htm|html|php)$', '', path)
+    slug = re.sub(r'[/_\s]+', '-', path).strip('-')
 
-    for key, name in _MODEL_SLUG_MAP.items():
-        if key in slug:
+    # Sort longest keys first so 'silverado-2500' beats 'silverado' and 'bronco-sport' beats 'bronco'
+    for key, name in sorted(_MODEL_SLUG_MAP.items(), key=lambda kv: len(kv[0]), reverse=True):
+        # Allow strict boundary match OR concatenated hyphen-free form (e.g. 'sierra3500' for 'sierra-3500')
+        compact_key = key.replace('-', '')
+        if re.search(rf'(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])', slug):
+            return name
+        if len(compact_key) >= 4 and re.search(rf'(?<![a-z0-9]){re.escape(compact_key)}(?:hd|sd)?(?![a-z0-9])', slug):
             return name
 
     return None

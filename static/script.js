@@ -1316,27 +1316,60 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 }
 
-                let analyzedCount = (ma && ma.analyzed_images) ? ma.analyzed_images.length : 0;
-                let summaryText = analyzedCount > 0 ? `<p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">Analyzed ${analyzedCount} page media asset${analyzedCount !== 1 ? 's' : ''}.</p>` : '';
+                let analyzedList = Array.isArray(ma && ma.analyzed_images) ? [...ma.analyzed_images] : [];
+                // If Media Library audit skipped global/dbcreative assets (resulting in 0 thumbnails)
+                // while Image Bank Harvester collected page images, display those harvested images too
+                // so the QA engineer always sees the actual visual images (green = OK, red = issue).
+                const isDesktopSpace = containerId.includes('desktop');
+                if (analyzedList.length === 0 && isDesktopSpace && data.image_harvest && Array.isArray(data.image_harvest.harvested_assets) && data.image_harvest.harvested_assets.length > 0) {
+                    const seenH = new Set();
+                    data.image_harvest.harvested_assets.forEach(ha => {
+                        const hUrl = (ha.image_url || ha.url || '').trim();
+                        if (hUrl && !seenH.has(hUrl)) {
+                            seenH.add(hUrl);
+                            analyzedList.push({
+                                src: hUrl,
+                                type: 'harvested',
+                                widget: ha.section_title || ha.category || 'Page Image'
+                            });
+                        }
+                    });
+                }
+
+                let analyzedCount = analyzedList.length;
+                let summaryText = analyzedCount > 0 ? `<p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.6rem;">Analyzed ${analyzedCount} page media asset${analyzedCount !== 1 ? 's' : ''}.</p>` : '';
 
                 let galleryHtml = '';
                 if (analyzedCount > 0) {
-                    galleryHtml = `<div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.1);">
-                        <h4 style="margin: 0 0 0.8rem 0; font-size: 0.9rem; color: #ccc; cursor: pointer; display: flex; align-items: center; gap: 0.5rem;" onclick="const g = document.getElementById('${galleryId}'); g.style.display = g.style.display === 'none' ? 'flex' : 'none'; this.querySelector('span').textContent = g.style.display === 'none' ? '▶' : '▼';">
-                            <span>▶</span> View All Analyzed Images
-                        </h4>
-                        <div id="${galleryId}" style="display: none; flex-wrap: wrap; gap: 0.8rem;">`;
+                    const offendingSet = new Set(((ma && ma.offending_images) || []).map(o => o.src));
+                    const contentFailSet = new Set(
+                        (isDesktopSpace ? contentImgsAuditDesktop : contentImgsAuditMobile)
+                            .filter(ci => ci.status === 'fail' && ci.src)
+                            .map(ci => ci.src.split('?')[0])
+                    );
 
-                    ma.analyzed_images.forEach(img => {
+                    galleryHtml = `<div style="margin-top: 0.85rem; margin-bottom: 0.9rem;">
+                        <h4 style="margin: 0 0 0.65rem 0; font-size: 0.88rem; color: #ddd; cursor: pointer; display: flex; align-items: center; gap: 0.45rem;" onclick="const g = document.getElementById('${galleryId}'); const isHidden = g.style.display === 'none'; g.style.display = isHidden ? 'flex' : 'none'; this.querySelector('span').textContent = isHidden ? '▼' : '▶';">
+                            <span>▼</span> Analyzed Images (${analyzedCount})
+                        </h4>
+                        <div id="${galleryId}" style="display: flex; flex-wrap: wrap; gap: 0.7rem;">`;
+
+                    analyzedList.forEach(img => {
                         const fullSrc = img.src.startsWith('//') ? 'https:' + img.src : img.src;
-                        const isOffending = ma.offending_images && ma.offending_images.some(o => o.src === img.src);
-                        const borderCol = isOffending ? '#ff4d4d' : '#4caf50';
+                        const cleanSrc = img.src.split('?')[0];
+                        const isOffending = offendingSet.has(img.src) || offendingSet.has(cleanSrc);
+                        const isContentFail = contentFailSet.has(cleanSrc);
+                        const isBad = isOffending || isContentFail;
+                        const borderCol = isBad ? '#ff4d4d' : '#4caf50';
+                        const statusTitle = isOffending
+                            ? 'Not in Dealer Media Library'
+                            : (isContentFail ? 'Invalid ALT/TITLE attribute' : 'OK');
                         galleryHtml += `
-                            <div style="position: relative; width: 64px; height: 64px; border-radius: 4px; overflow: hidden; border: 2px solid ${borderCol}; background: #1a1a2e;" title="Widget: ${escapeHTML(img.widget || 'Unknown')}">
-                                <a href="${fullSrc}" target="_blank">
-                                    <img src="${fullSrc}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'">
+                            <div style="position: relative; width: 72px; height: 72px; border-radius: 6px; overflow: hidden; border: 2px solid ${borderCol}; background: #1a1a2e; box-shadow: 0 0 0 1px ${isBad ? 'rgba(255,77,77,0.25)' : 'rgba(76,175,80,0.2)'};" title="${escapeHTML(statusTitle)} | Widget: ${escapeHTML(img.widget || 'Unknown')}">
+                                <a href="${escapeHTML(fullSrc)}" target="_blank" rel="noreferrer" style="display:block; width:100%; height:100%;">
+                                    <img src="${escapeHTML(fullSrc)}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'">
                                 </a>
-                                ${isOffending ? '<div style="position: absolute; top: -2px; right: -2px; background: #ff4d4d; color: white; font-size: 10px; padding: 1px 4px; border-bottom-left-radius: 4px; font-weight: bold;">❌</div>' : ''}
+                                ${isBad ? '<div style="position: absolute; top: 0; right: 0; background: #ff4d4d; color: white; font-size: 10px; padding: 1px 4px; border-bottom-left-radius: 4px; font-weight: bold;">❌</div>' : '<div style="position: absolute; bottom: 0; right: 0; background: rgba(76,175,80,0.9); color: white; font-size: 9px; padding: 0 3px; border-top-left-radius: 4px; font-weight: bold;">✓</div>'}
                             </div>
                         `;
                     });
@@ -1346,10 +1379,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 const extraHtml = extraTableHtml || '';
 
                 if (ma && ma.status === 'pass') {
-                    container.innerHTML = summaryText + '<p style="color: #4caf50; margin: 0.5rem 0;">✅ All content images are hosted in the dealer\'s Media Library.</p>' + extraHtml + galleryHtml;
+                    container.innerHTML = summaryText + '<p style="color: #4caf50; margin: 0.4rem 0 0.6rem 0;">✅ All content images are hosted in the dealer\'s Media Library.</p>' + galleryHtml + extraHtml;
                 } else if (ma && ma.status === 'fail') {
                     const offCount = ma.offending_images.length;
-                    let html = summaryText + `<p style="color: #ff4d4d; margin-bottom: 1rem;">⚠️ ${offCount} image${offCount > 1 ? 's' : ''} found that ${offCount > 1 ? 'are' : 'is'} not hosted in the Dealer's Media Library.</p>`;
+                    let html = summaryText + `<p style="color: #ff4d4d; margin-bottom: 0.8rem;">⚠️ ${offCount} image${offCount > 1 ? 's' : ''} found that ${offCount > 1 ? 'are' : 'is'} not hosted in the Dealer's Media Library.</p>`;
+                    html += galleryHtml;
                     html += `<div style="display: flex; flex-direction: column; gap: 0.8rem;">`;
                     ma.offending_images.forEach(off => {
                         html += `
@@ -1362,12 +1396,12 @@ document.addEventListener('DOMContentLoaded', () => {
                             </div>
                         `;
                     });
-                    html += `</div>` + extraHtml + galleryHtml;
+                    html += `</div>` + extraHtml;
                     container.innerHTML = html;
                 } else if (ma && ma.status === 'no_id') {
-                    container.innerHTML = '<p style="color: var(--text-muted);">Could not detect Dealer Account ID on this page. Library check skipped.</p>' + extraHtml;
+                    container.innerHTML = '<p style="color: var(--text-muted);">Could not detect Dealer Account ID on this page. Library check skipped.</p>' + galleryHtml + extraHtml;
                 } else {
-                    container.innerHTML = '<p style="color: var(--text-muted);">Media library check skipped or not applicable for this page.</p>' + extraHtml;
+                    container.innerHTML = '<p style="color: var(--text-muted);">Media library check skipped or not applicable for this page.</p>' + galleryHtml + extraHtml;
                 }
             };
 
