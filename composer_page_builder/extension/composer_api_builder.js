@@ -522,7 +522,7 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
       .filter(Boolean);
     const rawImageUrls = planImages.length > 0 ? planImages : blockImages;
 
-    // Prioritize: 1) dbcreative (non-PNG normal photos) -> 2) same siteId -> 3) other siteId (emergency) -> 4) jellybean (PNG/cutout)
+    // Prioritize: 1) dbcreative (non-PNG) -> 2) same siteId -> 3) jellybean (PNG/cutout) -> 4) other siteId (emergency only)
     const isJellybeanUrl = (url) => {
       const u = String(url || '').toLowerCase();
       const base = u.split('?')[0];
@@ -540,11 +540,11 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
     const imagePriority = (url) => {
       const u = String(url || '').toLowerCase();
       const jb = isJellybeanUrl(u);
-      if (jb) return 4;
+      if (jb) return 3;
       if (u.includes('dbcreative')) return 1;
       const sid = String(ctx.siteId || '').toLowerCase();
       if (sid && (u.includes(`/dealer/${sid}/`) || u.includes(`/${sid}/`) || u.includes(`${sid}.`))) return 2;
-      return 3; // other dealer siteId (emergency only)
+      return 4; // other dealer siteId (emergency only)
     };
     const imageUrls = rawImageUrls
       .map((url, idx) => ({ url, idx, prio: imagePriority(url) }))

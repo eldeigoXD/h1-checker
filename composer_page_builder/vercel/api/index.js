@@ -230,9 +230,9 @@ function searchImageBank({ make, model, year, condition, bodyStyle, fuelTypes = 
   buckets.jellybean.sort((a, b) => b.score - a.score);
 
   // Strict source priority WITHIN the exact model (or Make/BodyStyle when no model):
-  // 1) dbcreative -> 2) same siteId -> 3) other siteId (emergency only) -> 4) jellybean
+  // 1) dbcreative -> 2) same siteId -> 3) jellybean -> 4) other siteId (emergency only)
   const preferred = [...buckets.dbcreative, ...buckets.same_site];
-  const emergency = [...buckets.other_site, ...buckets.jellybean];
+  const emergency = [...buckets.jellybean, ...buckets.other_site];
   if (preferred.length >= limit) {
     return preferred.slice(0, limit);
   }
