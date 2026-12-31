@@ -569,6 +569,25 @@
     </button>
   </div>
 
+  <!-- Standalone Batch Inventory Fixer / Creator (URLs only — no ticket, SEO, or title needed!) -->
+  <div class="card" style="border-color:#0f766e;">
+    <div class="card-title">
+      <span>⚡ Fix / Crear Inventarios (Solo URLs)</span>
+      <span style="font-size:0.66rem; color:#5eead4; font-weight:700;">100% API</span>
+    </div>
+    <p style="font-size:0.71rem; color:#94a3b8; margin:0 0 0.45rem 0; line-height:1.35;">
+      Pega 1 o varios links/paths (uno por línea). Detecta condición, marca, modelo o body style, crea/repara el config en Cox (clonando Account IDs) y lo asigna en Composer sin tocar SEO ni Title.
+    </p>
+    <textarea id="input-batch-inv-urls" rows="3" placeholder="/new-inventory/chevy-3500hd-brookings.htm&#10;https://concordiachevybuick.cms.dealer.com/used-chevy-trucks-concordia-ks.htm" style="font-size:0.72rem; margin-bottom:0.45rem; font-family:monospace;"></textarea>
+    <label class="checkbox-item" style="font-size:0.73rem; margin-bottom:0.45rem;">
+      <input type="checkbox" id="cb-batch-assign-composer" checked> Asignar <code style="color:#5eead4;">auto-...</code> en su página de Composer
+    </label>
+    <button id="btn-batch-fix-inv" class="btn btn-secondary" style="width:100%; background:#0f766e; padding:0.48rem; font-size:0.78rem; font-weight:700;">
+      ⚡ Crear / Fixear Inventarios
+    </button>
+    <div id="batch-inv-results" style="display:none; margin-top:0.5rem; font-size:0.71rem; flex-direction:column; gap:0.28rem;"></div>
+  </div>
+
   <!-- Step 3: Live Progress Stepper -->
   <div class="card" id="stepper-card">
     <div class="card-title">

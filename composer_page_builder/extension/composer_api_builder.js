@@ -205,15 +205,48 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
   };
 
   // =====================================================================
-  // MODE: assign_inventory_only (Instant 1-request binding!)
+  // MODE: assign_inventory_only OR assign_inventory_by_path (Instant HTTP binding!)
   // =====================================================================
-  if (config.mode === 'assign_inventory_only') {
+  if (config.mode === 'assign_inventory_only' || config.mode === 'assign_inventory_by_path') {
     step(9, 'running', `Vinculando ${config.autoConfigId} por API...`, 'Vincular inventario');
     const qAlias = (config.pageAlias || '').trim();
+    const targetPathRaw = (config.path || '').trim();
+    const targetPath = targetPathRaw ? (targetPathRaw.startsWith('/') ? targetPathRaw : '/' + targetPathRaw) : '';
     let pageAlias = qAlias;
 
+    // 1) Resolve pageAlias from path via CMS API when mode === 'assign_inventory_by_path'
+    if (!pageAlias && targetPath) {
+      const norm = (p) => String(p || '').trim().toLowerCase().replace(/\/+$/, '');
+      const wanted = norm(targetPath);
+
+      // Try direct page lookup endpoints
+      const lookupUrls = [
+        `${CMS_API}/sites/${ctx.siteId}/pages?path=${encodeURIComponent(targetPath)}`,
+        `${CMS_API}/pages/${ctx.siteId}/path?path=${encodeURIComponent(targetPath)}`,
+        `${CMS_API}/sites/${ctx.siteId}/pages`
+      ];
+      for (const lUrl of lookupUrls) {
+        try {
+          const r = await fetchWithRetry(lUrl, { method: 'GET', headers: { Accept: 'application/json' } }, trace, 'LookupPageByPath');
+          const d = r.data;
+          if (d && typeof d === 'object' && !Array.isArray(d) && d.alias && (!d.path || norm(d.path) === wanted)) {
+            pageAlias = d.alias;
+            break;
+          }
+          const arr = Array.isArray(d) ? d : (d && (d.pages || d.items || d.data || d.results)) || [];
+          if (Array.isArray(arr)) {
+            const hit = arr.find((p) => p && norm(p.path) === wanted && p.alias);
+            if (hit) {
+              pageAlias = hit.alias;
+              break;
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    // 2) Fallback: extract from active page DOM (single-page mode)
     if (!pageAlias) {
-      // Try extracting from current page DOM / scripts / ExtJS
       try {
         const html = document.documentElement.innerHTML;
         const m = html.match(/SITEBUILDER_[A-Z0-9_]+/);
@@ -222,7 +255,7 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
     }
 
     if (!pageAlias) {
-      throw new Error('No se detectó pageAlias de la página actual. Abre la página en Composer o usa el modo UI.');
+      throw new Error(`No se encontró pageAlias para "${targetPath || 'página actual'}". Abre esa página en Composer o verifica que el path exista.`);
     }
 
     const pageId = `${ctx.siteId}_${pageAlias}`;
@@ -255,8 +288,8 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
     }, 'SetInventoryConfig');
 
     step(9, 'done', `Filtro "${config.autoConfigId}" asignado en ${invWinId} ✅`);
-    log(`✅ [API Mode] Inventario "${config.autoConfigId}" vinculado en < 1s.`, 'success');
-    return { ok: true, mode: 'api', pageAlias, pageId, invWinId, trace };
+    log(`✅ [API Mode] ${targetPath || pageAlias} → "${config.autoConfigId}" vinculado.`, 'success');
+    return { ok: true, mode: 'api', path: targetPath, pageAlias, pageId, invWinId, trace };
   }
 
   // =====================================================================

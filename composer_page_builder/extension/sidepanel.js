@@ -2236,6 +2236,282 @@ async function interpretInventoryWithGemini() {
 
 const aiInvBtn = document.getElementById('btn-ai-interpret-inv');
 if (aiInvBtn) aiInvBtn.addEventListener('click', interpretInventoryWithGemini);
+
+// Standalone Batch Inventory Creator/Fixer from URLs only (no ticket, SEO, or title needed!)
+const BATCH_MAKE_MAP = [
+    ['mercedes-benz', 'Mercedes-Benz'], ['mercedes', 'Mercedes-Benz'], ['land-rover', 'Land Rover'],
+    ['chevrolet', 'Chevrolet'], ['chevy', 'Chevrolet'], ['volkswagen', 'Volkswagen'], ['vw', 'Volkswagen'],
+    ['ford', 'Ford'], ['gmc', 'GMC'], ['buick', 'Buick'], ['cadillac', 'Cadillac'],
+    ['toyota', 'Toyota'], ['honda', 'Honda'], ['nissan', 'Nissan'], ['dodge', 'Dodge'],
+    ['ram', 'Ram'], ['jeep', 'Jeep'], ['chrysler', 'Chrysler'], ['hyundai', 'Hyundai'],
+    ['kia', 'Kia'], ['subaru', 'Subaru'], ['mazda', 'Mazda'], ['bmw', 'BMW'],
+    ['audi', 'Audi'], ['lexus', 'Lexus'], ['acura', 'Acura'], ['infiniti', 'Infiniti'],
+    ['lincoln', 'Lincoln'], ['volvo', 'Volvo'], ['genesis', 'Genesis'], ['porsche', 'Porsche'],
+    ['mitsubishi', 'Mitsubishi'], ['jaguar', 'Jaguar'], ['alfa-romeo', 'Alfa Romeo']
+];
+
+const BATCH_MODEL_MAP = [
+    ['silverado 3500 hd', 'Silverado 3500 HD'], ['silverado 3500hd', 'Silverado 3500 HD'], ['3500hd', 'Silverado 3500 HD'],
+    ['silverado 2500 hd', 'Silverado 2500 HD'], ['silverado 2500hd', 'Silverado 2500 HD'], ['2500hd', 'Silverado 2500 HD'],
+    ['silverado 1500', 'Silverado 1500'], ['silverado', 'Silverado 1500'],
+    ['sierra 3500 hd', 'Sierra 3500 HD'], ['sierra 3500hd', 'Sierra 3500 HD'], ['sierra3500', 'Sierra 3500 HD'],
+    ['sierra 2500 hd', 'Sierra 2500 HD'], ['sierra 2500hd', 'Sierra 2500 HD'], ['sierra2500', 'Sierra 2500 HD'],
+    ['sierra 1500', 'Sierra 1500'], ['sierra', 'Sierra 1500'],
+    ['f-350 super duty', 'F-350SD'], ['f350 super duty', 'F-350SD'], ['f-350sd', 'F-350SD'], ['f-350', 'F-350SD'], ['f350', 'F-350SD'],
+    ['f-250 super duty', 'F-250SD'], ['f250 super duty', 'F-250SD'], ['f-250sd', 'F-250SD'], ['f-250', 'F-250SD'], ['f250', 'F-250SD'],
+    ['f-150', 'F-150'], ['f150', 'F-150'],
+    ['bronco sport', 'Bronco Sport'], ['grand cherokee', 'Grand Cherokee'], ['santa fe', 'Santa Fe'],
+    ['expedition', 'Expedition'], ['explorer', 'Explorer'], ['escape', 'Escape'], ['edge', 'Edge'],
+    ['bronco', 'Bronco'], ['maverick', 'Maverick'], ['ranger', 'Ranger'], ['mustang', 'Mustang'],
+    ['equinox', 'Equinox'], ['traverse', 'Traverse'], ['tahoe', 'Tahoe'], ['suburban', 'Suburban'],
+    ['blazer', 'Blazer'], ['trailblazer', 'Trailblazer'], ['trax', 'Trax'], ['colorado', 'Colorado'],
+    ['camaro', 'Camaro'], ['corvette', 'Corvette'], ['malibu', 'Malibu'],
+    ['acadia', 'Acadia'], ['yukon', 'Yukon'], ['terrain', 'Terrain'], ['canyon', 'Canyon'],
+    ['enclave', 'Enclave'], ['encore', 'Encore'], ['envision', 'Envision'], ['envista', 'Envista'],
+    ['rav4', 'RAV4'], ['camry', 'Camry'], ['corolla', 'Corolla'], ['highlander', 'Highlander'],
+    ['4runner', '4Runner'], ['tacoma', 'Tacoma'], ['tundra', 'Tundra'], ['prius', 'Prius'], ['sienna', 'Sienna'],
+    ['cr-v', 'CR-V'], ['hr-v', 'HR-V'], ['civic', 'Civic'], ['accord', 'Accord'], ['pilot', 'Pilot'],
+    ['ridgeline', 'Ridgeline'], ['odyssey', 'Odyssey'], ['passport', 'Passport'],
+    ['rogue', 'Rogue'], ['altima', 'Altima'], ['sentra', 'Sentra'], ['pathfinder', 'Pathfinder'],
+    ['frontier', 'Frontier'], ['murano', 'Murano'], ['armada', 'Armada'], ['kicks', 'Kicks'],
+    ['wrangler', 'Wrangler'], ['cherokee', 'Cherokee'], ['compass', 'Compass'], ['gladiator', 'Gladiator'],
+    ['durango', 'Durango'], ['charger', 'Charger'], ['challenger', 'Challenger'], ['hornet', 'Hornet'],
+    ['tucson', 'Tucson'], ['palisade', 'Palisade'], ['elantra', 'Elantra'], ['sonata', 'Sonata'], ['ioniq', 'IONIQ'],
+    ['sportage', 'Sportage'], ['telluride', 'Telluride'], ['sorento', 'Sorento'], ['forte', 'Forte'], ['k5', 'K5'],
+    ['outback', 'Outback'], ['forester', 'Forester'], ['crosstrek', 'Crosstrek'], ['ascent', 'Ascent'],
+    ['cx-50', 'CX-50'], ['cx-90', 'CX-90'], ['cx-5', 'CX-5'], ['cx-30', 'CX-30']
+];
+
+function parseInventorySpecFromUrl(rawInput) {
+    const raw = String(rawInput || '').trim();
+    if (!raw) return null;
+    let path = raw;
+    try {
+        if (/^https?:\/\//i.test(raw)) {
+            const u = new URL(raw);
+            path = u.pathname;
+        }
+    } catch (e) {}
+    path = path.split('?')[0].split('#')[0].trim();
+    if (!path.startsWith('/')) path = '/' + path;
+
+    const slugRaw = path.toLowerCase().replace(/\.html?$/i, '');
+    const slugSpaces = ' ' + slugRaw.replace(/[\/_-]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+
+    // Condition
+    let sourceConfig = 'new';
+    if (/\b(certified|cpo|certified pre owned)\b/.test(slugSpaces)) sourceConfig = 'certified';
+    else if (/\b(used|pre owned|preowned)\b/.test(slugSpaces)) sourceConfig = 'used';
+
+    // Make
+    let make = '';
+    for (const [k, label] of BATCH_MAKE_MAP) {
+        const needle = k.replace(/-/g, ' ');
+        if (slugSpaces.includes(` ${needle} `)) {
+            make = label;
+            break;
+        }
+    }
+
+    // Body Style (DDC normalized)
+    let bodyStyle = '';
+    if (/\btrucks?\b|\bpickups?\b/.test(slugSpaces)) bodyStyle = 'Truck';
+    else if (/\bsuvs?\b|\bcrossovers?\b/.test(slugSpaces)) bodyStyle = 'SUV';
+    else if (/\bsedans?\b/.test(slugSpaces)) bodyStyle = 'Sedan';
+    else if (/\bcoupes?\b/.test(slugSpaces)) bodyStyle = 'Coupe';
+    else if (/\bminivans?\b/.test(slugSpaces)) bodyStyle = 'Minivan';
+    else if (/\bvans?\b/.test(slugSpaces)) bodyStyle = 'Van';
+    else if (/\bwagons?\b/.test(slugSpaces)) bodyStyle = 'Wagon';
+    else if (/\bhatchbacks?\b/.test(slugSpaces)) bodyStyle = 'Hatchback';
+    else if (/\bconvertibles?\b/.test(slugSpaces)) bodyStyle = 'Convertible';
+
+    // Fuel Type (DDC normalized)
+    let fuelType = '';
+    if (/\bplug\s*in\s*hybrid\b|\bphev\b/.test(slugSpaces)) fuelType = 'Plug-In Hybrid';
+    else if (/\bhybrids?\b/.test(slugSpaces)) fuelType = 'Hybrid';
+    else if (/\belectric\b|\bev\b|\bevs\b/.test(slugSpaces)) fuelType = 'Electric';
+    else if (/\bdiesel\b/.test(slugSpaces)) fuelType = 'Diesel';
+
+    // Model
+    let model = '';
+    for (const [k, label] of BATCH_MODEL_MAP) {
+        if (slugSpaces.includes(` ${k} `) || (k.length >= 5 && slugRaw.includes(k))) {
+            model = label;
+            break;
+        }
+    }
+
+    // Disambiguate "3500hd" / "2500hd" when make is GMC vs Chevy
+    if (make === 'GMC' && model.startsWith('Silverado')) {
+        model = model.replace('Silverado', 'Sierra');
+    }
+
+    // Build clean configName (without auto- prefix)
+    const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const nameParts = [sourceConfig];
+    if (make) nameParts.push(slugify(make));
+    if (model) nameParts.push(slugify(model));
+    else if (fuelType) nameParts.push(slugify(fuelType));
+    else if (bodyStyle) nameParts.push(slugify(bodyStyle) + 's');
+    const configName = nameParts.filter(Boolean).join('-');
+
+    return {
+        raw,
+        path,
+        sourceConfig,
+        configName,
+        make,
+        model,
+        bodyStyle: model ? '' : bodyStyle,
+        fuelType,
+        isCertified: sourceConfig === 'certified'
+    };
+}
+
+async function runSingleInventoryApiInCox(pfa, apiConfig) {
+    let apiTab = null;
+    let openedTempTab = false;
+    const existingTabs = await chrome.tabs.query({ url: 'https://apps.dealercenter.coxautoinc.com/*' });
+    if (existingTabs && existingTabs.length > 0) {
+        apiTab = existingTabs[0];
+    } else {
+        const invUrl = `https://apps.dealercenter.coxautoinc.com/landing/dealer/${pfa}/dashboard/websiteInventoryConfigs/${encodeURIComponent(apiConfig.configName)}`;
+        apiTab = await chrome.tabs.create({ url: invUrl, active: false });
+        openedTempTab = true;
+        await new Promise((resolve) => {
+            const listener = (tid, info) => {
+                if (tid === apiTab.id && info.status === 'complete') {
+                    chrome.tabs.onUpdated.removeListener(listener);
+                    resolve();
+                }
+            };
+            chrome.tabs.onUpdated.addListener(listener);
+            setTimeout(() => { chrome.tabs.onUpdated.removeListener(listener); resolve(); }, 12000);
+        });
+        await new Promise(r => setTimeout(r, 800));
+    }
+
+    await chrome.scripting.executeScript({
+        target: { tabId: apiTab.id },
+        world: 'MAIN',
+        files: ['inventory_api_builder.js']
+    });
+    const [execRes] = await chrome.scripting.executeScript({
+        target: { tabId: apiTab.id },
+        world: 'MAIN',
+        func: async (cfg) => {
+            if (typeof window.__DDC_INVENTORY_API_BUILDER__ !== 'function') {
+                return { ok: false, error: 'No se cargó inventory_api_builder.js.' };
+            }
+            const logs = [];
+            const res = await window.__DDC_INVENTORY_API_BUILDER__(cfg, (e) => logs.push(e));
+            return { ...res, logs };
+        },
+        args: [apiConfig]
+    });
+    const out = (execRes && execRes.result) || { ok: false, error: 'Sin respuesta de Inventory API.' };
+    if (Array.isArray(out.logs)) out.logs.forEach(l => l && l.text && addLog(l.text, l.level || 'info'));
+    if (openedTempTab && out.ok) {
+        try { await chrome.tabs.remove(apiTab.id); } catch (e) {}
+    }
+    return out;
+}
+
+async function runBatchInventoryFixer() {
+    const rawText = (document.getElementById('input-batch-inv-urls')?.value || '').trim();
+    if (!rawText) {
+        alert('Pega al menos 1 URL o path (uno por línea).');
+        return;
+    }
+    const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const assignComposer = Boolean(document.getElementById('cb-batch-assign-composer')?.checked);
+    const pfa = getEffectiveSiteId();
+    if (!pfa) {
+        alert('Abre una pestaña de Composer o escribe el Site ID primero.');
+        return;
+    }
+
+    const btn = document.getElementById('btn-batch-fix-inv');
+    const resBox = document.getElementById('batch-inv-results');
+    if (btn) btn.disabled = true;
+    if (resBox) {
+        resBox.style.display = 'flex';
+        resBox.innerHTML = '';
+    }
+    startTimer();
+    setStatus(`Procesando ${lines.length} inventario(s)...`, 'busy');
+
+    let composerTab = null;
+    if (assignComposer) {
+        const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (activeTab && (activeTab.url || '').includes('composer')) {
+            composerTab = activeTab;
+        } else {
+            const cTabs = await chrome.tabs.query({ url: 'https://*.website.dealercenter.coxautoinc.com/*' });
+            if (cTabs && cTabs.length > 0) composerTab = cTabs[0];
+        }
+    }
+
+    let okCount = 0;
+    for (const line of lines) {
+        const row = document.createElement('div');
+        row.style.cssText = 'padding:0.28rem 0.42rem; border-radius:4px; background:#0f172a; border:1px solid #334155; color:#cbd5e1;';
+        row.textContent = `⏳ ${line}`;
+        if (resBox) resBox.appendChild(row);
+
+        try {
+            const spec = parseInventorySpecFromUrl(line);
+            if (!spec || ['new', 'used', 'certified'].includes(spec.configName) || (!spec.model && !spec.bodyStyle && !spec.fuelType && !spec.make)) {
+                throw new Error(`No se pudo inferir filtro específico desde "${line}".`);
+            }
+
+            addLog(`⚡ [Batch Inv] ${spec.path} → ${spec.configName} (Make="${spec.make}", Model="${spec.model}", Body="${spec.bodyStyle}", Fuel="${spec.fuelType}")`, 'info');
+            const invRes = await runSingleInventoryApiInCox(pfa, {
+                siteId: pfa,
+                pfa,
+                configName: spec.configName,
+                sourceConfig: spec.sourceConfig,
+                classification: 4,
+                classificationType: spec.sourceConfig === 'new' ? 2 : 1,
+                isCertified: spec.isCertified,
+                stickyFilters: {
+                    make: spec.make,
+                    model: spec.model,
+                    body_style: spec.bodyStyle,
+                    fuel_type: spec.fuelType
+                }
+            });
+            if (!invRes.ok) throw new Error(invRes.error || 'Error guardando config en Cox');
+
+            let bindNote = '';
+            if (assignComposer && composerTab) {
+                const bindRes = await executeComposerApiInTab(composerTab.id, {
+                    mode: 'assign_inventory_by_path',
+                    path: spec.path,
+                    autoConfigId: `auto-${spec.configName}`
+                });
+                bindNote = bindRes.ok ? ' + vinculado ✅' : ` (no vinculado: ${bindRes.error})`;
+            }
+
+            row.style.borderColor = '#10b981';
+            row.style.color = '#6ee7b7';
+            row.textContent = `✅ ${spec.configName} [${invRes.action}]${bindNote} — ${spec.path}`;
+            okCount++;
+        } catch (err) {
+            row.style.borderColor = '#ef4444';
+            row.style.color = '#fca5a5';
+            row.textContent = `❌ ${line}: ${err.message}`;
+            addLog(`❌ [Batch Inv] ${line}: ${err.message}`, 'error');
+        }
+    }
+
+    stopTimer();
+    if (btn) btn.disabled = false;
+    setStatus(`Batch listo: ${okCount}/${lines.length} OK`, okCount === lines.length ? 'active' : 'warn');
+}
+
+const batchInvBtn = document.getElementById('btn-batch-fix-inv');
+if (batchInvBtn) batchInvBtn.addEventListener('click', runBatchInventoryFixer);
 const geminiKeyEl = document.getElementById('input-gemini-key');
 if (geminiKeyEl) {
     try {
