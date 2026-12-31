@@ -3692,18 +3692,15 @@ def validate_inventory(url: str, nav_links: list, initial_html: str = None, inst
         except: pass
 
         if not found_any_count:
-            # We could NOT determine the count from the filter URL
+            # We could NOT determine the count from the filter URL.
+            # NEVER fabricate filter_count from page_count (curr_val)!
+            inventory_info['filter_count'] = None
             if (is_model_specific_widget or is_make_specific_widget) and curr_val > 0:
-                # The landing page is already configured with the exact model/make widget and has vehicles!
                 inventory_info['status'] = 'match'
-                inventory_info['filter_count'] = str(curr_val)
+            elif curr_val > 0:
+                inventory_info['status'] = 'needs_review'
             else:
-                inventory_info['filter_count'] = None
-                if curr_val > 0:
-                    inventory_info['status'] = 'match'
-                    inventory_info['filter_count'] = str(curr_val)
-                else:
-                    inventory_info['status'] = 'no_local_widget'
+                inventory_info['status'] = 'no_local_widget'
         else:
             filter_count = str(total_sum)
             inventory_info['filter_count'] = filter_count
@@ -3717,10 +3714,10 @@ def validate_inventory(url: str, nav_links: list, initial_html: str = None, inst
                 if not existing_patterns.get(domain, {}).get(raw_path):
                     save_inventory_pattern(domain, raw_path, res)
             else:
-                # Counts differ, BUT check if it's already a matching model or make widget
-                if (is_model_specific_widget or is_make_specific_widget) and curr_val > 0:
+                # Counts differ! Always keep the REAL filter_count (never overwrite with curr_val).
+                # If the comparison filter URL returned 0 vehicles while the page has > 0, flag as mismatch!
+                if total_sum > 0 and (is_model_specific_widget or is_make_specific_widget) and curr_val > 0:
                     inventory_info['status'] = 'match'
-                    inventory_info['filter_count'] = str(curr_val)
                 else:
                     is_bargain_path = 'bargain' in raw_path.lower()
                     has_valid_widget = any(c in ['auto-bargain', 'auto-used', 'auto-new'] for c in curr_config_ids)
@@ -3728,9 +3725,8 @@ def validate_inventory(url: str, nav_links: list, initial_html: str = None, inst
                     
                     if is_bargain_path and has_valid_widget and curr_val > 0 and not has_explicit_instruction:
                         inventory_info['status'] = 'match'
-                        inventory_info['filter_count'] = str(curr_val)
                     else:
-                        bugs.append(make_bug('inventory_mismatch', f"Inventory filter mismatch. Expected path: '{res}'"))
+                        bugs.append(make_bug('inventory_mismatch', f"Inventory filter mismatch. Page has {curr_val} vehicles, but '{res}' has {total_sum}."))
                         inventory_info['status'] = 'mismatch'
                         inventory_learner.confirm_correction(url, False)
             
