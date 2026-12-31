@@ -1,0 +1,163 @@
+{
+  "version": "1.0.0",
+  "rules_summary": "Cox DDC websiteInventoryConfigs rules. Always camelCase in defaultSortBy, comma-separated with NO spaces around commas. Valid sort fields: year, make, model, normalBodyStyle, trimlevel, normalExteriorColor, odometer, estPayment, paymentLoan, stockNumber, certified, accountName, status, modelCode, transmission, engine, engineSize, type, driveLine, fuelType, inventoryDate, highwayMpg, cityMpg, oneOwner, classification (4=Primary,5=Fleet,6=Exotic,7=Wholesale,8=Classifieds), useStockPhoto, askingPrice, internetPrice, invoicePrice, msrp, retailValue, salePrice, wholesalePrice, hasAskingPrice, hasInternetPrice, hasInvoicePrice, hasMsrp, hasRetailValue, hasSalePrice, hasWholesalePrice. Use 'desc' for highest/newest/last and 'asc' for lowest/oldest/first. Note: priceCap ignores $0 vehicles. Never modify base configs (new, used, certified); create a descriptive configName without 'auto-' prefix (e.g. new-chevy-equinox). Body styles use normalBodyStyle (e.g. Truck, SUV, Sedan) and fuel types use normalizedFuelType (e.g. Gasoline, Hybrid, Electric, Diesel). Sticky fields filter exclusively (comma-separated, null if empty).",
+  "allowed_fields": [
+    "sourceConfig",
+    "configName",
+    "stickyMakes",
+    "stickyModels",
+    "stickyBodyStyles",
+    "stickyFuelTypes",
+    "stickyTrims",
+    "defaultSortBy",
+    "yearFloor",
+    "yearCap",
+    "priceFloor",
+    "priceCap",
+    "mileageFloor",
+    "mileageCap",
+    "featured",
+    "isCertified",
+    "excludeCertified",
+    "carFaxOneOwnerOnly",
+    "reason"
+  ],
+  "examples": [
+    {
+      "id": "oldest_first",
+      "keywords": ["oldest", "antiguo", "antiguos", "older", "old", "viejos", "viejo", "año menor", "first"],
+      "intent": "Show oldest vehicles first (e.g. 2026 before 2027)",
+      "output": {
+        "defaultSortBy": "year asc,make,model,trimlevel",
+        "reason": "Ordena por año ascendente (modelos más antiguos primero)."
+      }
+    },
+    {
+      "id": "newest_first",
+      "keywords": ["newest", "nuevos", "reciente", "recientes", "latest", "año mayor"],
+      "intent": "Show newest vehicles first",
+      "output": {
+        "defaultSortBy": "year desc,make,model,trimlevel",
+        "reason": "Ordena por año descendente (modelos más recientes primero)."
+      }
+    },
+    {
+      "id": "longest_on_lot",
+      "keywords": ["days on lot", "dias en stock", "días en stock", "mas dias", "más días", "oldest stock", "inventory date", "lote", "aged"],
+      "intent": "Show vehicles that have been in stock the longest first",
+      "output": {
+        "defaultSortBy": "inventoryDate asc,make,model,trimlevel",
+        "reason": "Ordena por inventoryDate ascendente (mayor antigüedad en inventario primero)."
+      }
+    },
+    {
+      "id": "newest_arrivals",
+      "keywords": ["just arrived", "recien llegado", "recién llegados", "menos dias", "nuevas llegadas"],
+      "intent": "Show most recently arrived vehicles first",
+      "output": {
+        "defaultSortBy": "inventoryDate desc,make,model,trimlevel",
+        "reason": "Ordena por inventoryDate descendente (llegadas más recientes primero)."
+      }
+    },
+    {
+      "id": "lowest_price_call_last",
+      "keywords": ["lowest price", "cheapest", "precio bajo", "menor precio", "baratos", "please call", "$0", "sin precio", "price asc"],
+      "intent": "Sort lowest to highest internet price with Please Call / $0 vehicles last",
+      "output": {
+        "defaultSortBy": "hasInternetPrice desc,internetPrice asc",
+        "reason": "Ordena por precio de menor a mayor dejando los vehículos sin precio/$0 al final."
+      }
+    },
+    {
+      "id": "lowest_msrp_call_last",
+      "keywords": ["lowest msrp", "msrp asc", "msrp bajo"],
+      "intent": "Sort lowest to highest MSRP with $0 MSRP last",
+      "output": {
+        "defaultSortBy": "hasMsrp desc,msrp asc",
+        "reason": "Ordena por MSRP de menor a mayor dejando los $0 al final."
+      }
+    },
+    {
+      "id": "highest_price",
+      "keywords": ["highest price", "most expensive", "mayor precio", "mas caros", "más caros", "price desc"],
+      "intent": "Sort highest to lowest price",
+      "output": {
+        "defaultSortBy": "internetPrice desc,make,model,trimlevel",
+        "reason": "Ordena por precio de mayor a menor."
+      }
+    },
+    {
+      "id": "lowest_mileage",
+      "keywords": ["lowest mileage", "low mileage", "bajo millaje", "menos millas", "odometer"],
+      "intent": "Sort lowest mileage first",
+      "output": {
+        "defaultSortBy": "odometer asc,make,model,trimlevel",
+        "reason": "Ordena por odómetro ascendente (menor millaje primero)."
+      }
+    },
+    {
+      "id": "live_above_in_transit",
+      "keywords": ["in transit", "live", "disponibles", "en transito", "en tránsito", "status"],
+      "intent": "Place all live inventory above in-transit inventory",
+      "output": {
+        "defaultSortBy": "status,make,model,trimlevel,year desc",
+        "reason": "Coloca el inventario en lote (live) arriba de los vehículos en tránsito."
+      }
+    },
+    {
+      "id": "stock_photos_first",
+      "keywords": ["stock photo", "foto stock", "fotos reales", "real photo"],
+      "intent": "Show vehicles with real photos first (or stock photos first)",
+      "output": {
+        "defaultSortBy": "useStockPhoto asc,make,model,year desc",
+        "reason": "Muestra primero fotos reales (useStockPhoto asc); usa desc para fotos stock primero."
+      }
+    },
+    {
+      "id": "used_under_price",
+      "keywords": ["under 20k", "under 25k", "under 30k", "bajo", "menos de", "max price", "precio maximo"],
+      "intent": "Used vehicles under $25,000 sorted lowest price first with $0 last",
+      "output": {
+        "sourceConfig": "used",
+        "configName": "used-under-25000",
+        "priceCap": 25000,
+        "defaultSortBy": "hasInternetPrice desc,internetPrice asc",
+        "reason": "Filtra usados hasta $25,000 y ordena de menor a mayor precio (sin precio al final)."
+      }
+    },
+    {
+      "id": "certified_only",
+      "keywords": ["certified", "cpo", "certificado", "certificados"],
+      "intent": "Certified pre-owned vehicles only",
+      "output": {
+        "sourceConfig": "certified",
+        "configName": "certified-inventory",
+        "isCertified": true,
+        "excludeCertified": false,
+        "reason": "Filtra solo vehículos certificados (CPO)."
+      }
+    },
+    {
+      "id": "carfax_one_owner",
+      "keywords": ["one owner", "un dueño", "carfax", "1 owner"],
+      "intent": "Used CarFax one-owner vehicles only",
+      "output": {
+        "sourceConfig": "used",
+        "configName": "used-one-owner",
+        "carFaxOneOwnerOnly": true,
+        "reason": "Activa filtro CarFax One Owner Only."
+      }
+    },
+    {
+      "id": "featured_only",
+      "keywords": ["featured", "destacados", "destacado"],
+      "intent": "Featured vehicles only in dedicated config",
+      "output": {
+        "sourceConfig": "new",
+        "configName": "new-featured",
+        "featured": true,
+        "reason": "Crea config separada con featured=true (nunca en auto-new/auto-used base)."
+      }
+    }
+  ]
+}

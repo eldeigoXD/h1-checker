@@ -529,6 +529,22 @@
         Composer preference: <strong id="preview-auto-id">auto-new</strong>
       </div>
 
+      <!-- BYOK Gemini AI + Shared Vercel RAG (Inventory & Sort) -->
+      <div style="background:#0f172a; border:1px solid #312e81; border-radius:5px; padding:0.48rem; margin-bottom:0.5rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.32rem;">
+          <span style="font-size:0.7rem; font-weight:700; color:#c4b5fd;">🤖 IA INVENTARIO / SORT (BYOK + RAG)</span>
+          <span id="ai-key-status" style="font-size:0.65rem; color:#94a3b8;">Local</span>
+        </div>
+        <input type="password" id="input-gemini-key" placeholder="Tu Gemini API Key (solo se guarda local)" autocomplete="off" style="margin-bottom:0.32rem; padding:0.28rem 0.42rem; font-size:0.71rem; border-color:#4338ca;" />
+        <div style="display:grid; grid-template-columns:1fr auto; gap:0.32rem; align-items:center;">
+          <input type="text" id="input-inv-ai-prompt" placeholder="ej. más antiguos primero / más días en stock" style="margin-bottom:0; padding:0.3rem 0.42rem; font-size:0.72rem;" />
+          <button type="button" id="btn-ai-interpret-inv" class="btn btn-secondary" style="background:#4f46e5; padding:0.32rem 0.55rem; font-size:0.71rem; white-space:nowrap;">
+            ✨ IA
+          </button>
+        </div>
+        <div id="inv-ai-result-pill" style="display:none; margin-top:0.35rem; font-size:0.69rem; color:#a5f3fc; background:#082f49; border:1px solid #0284c7; border-radius:4px; padding:0.26rem 0.4rem;"></div>
+      </div>
+
       <div class="checkbox-group" style="flex-direction:column; gap:0.35rem; margin-bottom:0.55rem;">
         <label class="checkbox-item" style="font-size:0.75rem;">
           <input type="checkbox" id="cb-auto-create-inv" checked> Crear/Actualizar filtro en Cox al construir

@@ -15,6 +15,37 @@ try {
   qaKnowledge = require('./qa_knowledge_snapshot.json');
 } catch (e) {}
 
+let inventoryRag = { version: '1.0.0', rules_summary: '', allowed_fields: [], examples: [] };
+try {
+  inventoryRag = require('./inventory_rag.json');
+} catch (e) {}
+
+function queryInventoryRag(queryText, maxExamples = 4) {
+  const q = String(queryText || '').toLowerCase();
+  const examples = Array.isArray(inventoryRag.examples) ? inventoryRag.examples : [];
+  const scored = examples
+    .map((ex) => {
+      let score = 0;
+      const kws = Array.isArray(ex.keywords) ? ex.keywords : [];
+      for (const kw of kws) {
+        const k = String(kw || '').toLowerCase();
+        if (k && q.includes(k)) score += k.includes(' ') ? 3 : 2;
+      }
+      return { ex, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, maxExamples)
+    .map((x) => ({ intent: x.ex.intent, output: x.ex.output }));
+
+  return {
+    version: inventoryRag.version || '1.0.0',
+    rules_summary: inventoryRag.rules_summary || '',
+    allowed_fields: inventoryRag.allowed_fields || [],
+    examples: scored.length > 0 ? scored : examples.slice(0, 2).map((ex) => ({ intent: ex.intent, output: ex.output }))
+  };
+}
+
 // In-memory store (zero external DB needed for live session flow)
 const plans = new Map();
 let latestProcessedPlan = null;
@@ -1607,6 +1638,12 @@ module.exports = async (req, res) => {
       limit: Number(url.searchParams.get('limit') || 16)
     });
     return res.status(200).json({ success: true, total: results.length, images: results });
+  }
+
+  if (pathname === '/api/rag/inventory' && req.method === 'GET') {
+    const q = url.searchParams.get('q') || '';
+    const ragPayload = queryInventoryRag(q, Number(url.searchParams.get('limit') || 4));
+    return res.status(200).json({ success: true, rag: ragPayload });
   }
 
   return res.status(404).json({ success: false, error: `Unknown endpoint: ${pathname}` });

@@ -15,7 +15,7 @@ let activeFaqs = null;
 let activePlanSeoRaw = '';
 let activeCaseId = '';
 let lastSuccessSummary = '';
-let extraInvFilters = { trim: '', year: '', max_price: '' };
+let extraInvFilters = { trim: '', year: '', max_price: '', defaultSortBy: '', featured: undefined, isCertified: undefined, excludeCertified: undefined, carFaxOneOwnerOnly: undefined };
 
 const LAYOUT_PRESETS = {
     srp_standard_with_images: {
@@ -956,7 +956,11 @@ async function runInventoryConfigInCox(returnToTabId = null) {
             sourceConfig,
             classification,
             classificationType: sourceConfig === 'new' ? 2 : 1,
-            isCertified: sourceConfig === 'certified',
+            isCertified: typeof extraInvFilters.isCertified === 'boolean' ? extraInvFilters.isCertified : (sourceConfig === 'certified'),
+            excludeCertified: extraInvFilters.excludeCertified,
+            featured: extraInvFilters.featured,
+            carFaxOneOwnerOnly: extraInvFilters.carFaxOneOwnerOnly,
+            defaultSortBy: extraInvFilters.defaultSortBy || undefined,
             stickyFilters,
             yearFloor: yearFloorRaw !== '' ? yearFloorRaw : undefined,
             yearCap: yearCapRaw !== '' ? yearCapRaw : undefined,
@@ -2076,6 +2080,183 @@ document.getElementById('btn-only-create-inv').addEventListener('click', async (
         btn.disabled = false;
     }
 });
+
+// BYOK Gemini AI + Shared Vercel RAG for natural-language Inventory Config & Sort interpretation
+const LOCAL_INV_RAG_FALLBACK = {
+    rules_summary: 'Cox DDC websiteInventoryConfigs rules. Always camelCase in defaultSortBy, comma-separated with NO spaces. Valid fields: year, make, model, normalBodyStyle, trimlevel, odometer, certified, status, inventoryDate, oneOwner, classification, useStockPhoto, askingPrice, internetPrice, msrp, salePrice, hasInternetPrice, hasMsrp. asc=lowest/oldest/first, desc=highest/newest/last.',
+    examples: [
+        { intent: 'oldest vehicles first (e.g. 2026 before 2027)', output: { defaultSortBy: 'year asc,make,model,trimlevel', reason: 'Modelos más antiguos primero.' } },
+        { intent: 'longest days on lot / más días en stock', output: { defaultSortBy: 'inventoryDate asc,make,model,trimlevel', reason: 'Mayor tiempo en stock primero.' } },
+        { intent: 'lowest price with $0 / Please Call last', output: { defaultSortBy: 'hasInternetPrice desc,internetPrice asc', reason: 'Menor a mayor precio dejando $0 al final.' } }
+    ]
+};
+
+function applyAiInventoryResult(parsed, sourceLabel = 'Gemini IA') {
+    if (!parsed || typeof parsed !== 'object') return;
+    const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el && v !== undefined && v !== null && String(v).trim() !== '') el.value = String(v).trim();
+    };
+    if (parsed.sourceConfig && ['new', 'used', 'certified'].includes(String(parsed.sourceConfig).toLowerCase())) {
+        setVal('select-inv-source', String(parsed.sourceConfig).toLowerCase());
+    }
+    if (parsed.configName) setVal('input-inv-config-name', String(parsed.configName).toLowerCase().replace(/^auto-/, ''));
+    if (parsed.stickyMakes) setVal('input-sticky-make', parsed.stickyMakes);
+    if (parsed.stickyModels) setVal('input-sticky-model', parsed.stickyModels);
+    if (parsed.stickyBodyStyles) setVal('input-sticky-body', parsed.stickyBodyStyles);
+    if (parsed.stickyFuelTypes) setVal('input-sticky-fuel', parsed.stickyFuelTypes);
+    if (parsed.yearFloor !== undefined && parsed.yearFloor !== null) setVal('input-year-floor', parsed.yearFloor);
+    if (parsed.yearCap !== undefined && parsed.yearCap !== null) setVal('input-year-cap', parsed.yearCap);
+    if (parsed.priceCap !== undefined && parsed.priceCap !== null) setVal('input-max-price', parsed.priceCap);
+    if (parsed.mileageCap !== undefined && parsed.mileageCap !== null) setVal('input-max-mileage', parsed.mileageCap);
+
+    if (parsed.defaultSortBy) extraInvFilters.defaultSortBy = String(parsed.defaultSortBy).trim();
+    if (typeof parsed.featured === 'boolean') extraInvFilters.featured = parsed.featured;
+    if (typeof parsed.isCertified === 'boolean') extraInvFilters.isCertified = parsed.isCertified;
+    if (typeof parsed.excludeCertified === 'boolean') extraInvFilters.excludeCertified = parsed.excludeCertified;
+    if (typeof parsed.carFaxOneOwnerOnly === 'boolean') extraInvFilters.carFaxOneOwnerOnly = parsed.carFaxOneOwnerOnly;
+    if (typeof updateAutoIdPreview === 'function') updateAutoIdPreview();
+
+    const pill = document.getElementById('inv-ai-result-pill');
+    if (pill) {
+        const parts = [];
+        if (parsed.defaultSortBy) parts.push(`Sort: ${parsed.defaultSortBy}`);
+        if (parsed.priceCap) parts.push(`Max $${parsed.priceCap}`);
+        if (parsed.mileageCap) parts.push(`Max ${parsed.mileageCap} mi`);
+        if (parsed.carFaxOneOwnerOnly) parts.push('One Owner');
+        if (parsed.featured) parts.push('Featured');
+        const reason = parsed.reason ? ` — ${parsed.reason}` : '';
+        pill.textContent = `✨ [${sourceLabel}] ${parts.join(' · ') || 'Config aplicada'}${reason}`;
+        pill.style.display = 'block';
+    }
+}
+
+async function interpretInventoryWithGemini() {
+    const keyInput = document.getElementById('input-gemini-key');
+    const promptInput = document.getElementById('input-inv-ai-prompt');
+    const btn = document.getElementById('btn-ai-interpret-inv');
+    const statusEl = document.getElementById('ai-key-status');
+
+    const apiKey = (keyInput?.value || '').trim();
+    const userPrompt = (promptInput?.value || document.getElementById('input-ticket-raw')?.value || '').trim();
+    if (!userPrompt) {
+        alert('Escribe qué necesitas filtrar/ordenar (ej. "mostrar los vehículos más antiguos primero").');
+        return;
+    }
+
+    // 0-token local exact quick-matches before calling Gemini
+    const qLow = userPrompt.toLowerCase();
+    if (/(m[aá]s\s+antiguos?\s+primero|oldest\s+(?:vehicles?\s+)?first)/.test(qLow) && !/(price|precio|mile|mill|day|d[ií]a)/.test(qLow)) {
+        applyAiInventoryResult({ defaultSortBy: 'year asc,make,model,trimlevel', reason: 'Caché RAG (0 tokens): año ascendente.' }, 'RAG Local');
+        addLog('🧠 [RAG 0 tokens] Sort aplicado: year asc,make,model,trimlevel', 'success');
+        return;
+    }
+    if (/(m[aá]s\s+d[ií]as\s+en\s+(?:stock|lote)|longest\s+(?:days?\s+)?on\s+lot)/.test(qLow) && !/(price|precio|mile|mill)/.test(qLow)) {
+        applyAiInventoryResult({ defaultSortBy: 'inventoryDate asc,make,model,trimlevel', reason: 'Caché RAG (0 tokens): más días en stock primero.' }, 'RAG Local');
+        addLog('🧠 [RAG 0 tokens] Sort aplicado: inventoryDate asc,make,model,trimlevel', 'success');
+        return;
+    }
+
+    if (!apiKey) {
+        alert('Ingresa tu Gemini API Key (se guarda solo localmente en tu navegador).');
+        if (keyInput) keyInput.focus();
+        return;
+    }
+
+    try { chrome.storage.local.set({ geminiApiKey: apiKey }); } catch (e) {}
+    if (statusEl) { statusEl.textContent = 'Key guardada'; statusEl.style.color = '#6ee7b7'; }
+    if (btn) { btn.disabled = true; btn.textContent = '...'; }
+
+    try {
+        // 1) Fetch shared compact RAG from Vercel (never sends the API key!)
+        let rag = LOCAL_INV_RAG_FALLBACK;
+        const vercelUrl = (document.getElementById('input-vercel-url')?.value || '').trim().replace(/\/+$/, '');
+        if (vercelUrl) {
+            try {
+                const ragResp = await fetch(`${vercelUrl}/api/rag/inventory?q=${encodeURIComponent(userPrompt)}&limit=4`);
+                if (ragResp.ok) {
+                    const ragJson = await ragResp.json();
+                    if (ragJson && ragJson.rag && ragJson.rag.rules_summary) {
+                        rag = ragJson.rag;
+                    }
+                }
+            } catch (e) {}
+        }
+
+        // 2) Call Gemini directly from the browser using the user's OWN key (BYOK)
+        const currentCtx = {
+            sourceConfig: document.getElementById('select-inv-source')?.value || 'new',
+            configName: document.getElementById('input-inv-config-name')?.value || '',
+            stickyMakes: document.getElementById('input-sticky-make')?.value || '',
+            stickyModels: document.getElementById('input-sticky-model')?.value || ''
+        };
+        const systemPrompt = [
+            rag.rules_summary,
+            'Return ONLY a valid JSON object using only these keys when applicable: sourceConfig, configName, stickyMakes, stickyModels, stickyBodyStyles, stickyFuelTypes, defaultSortBy, yearFloor, yearCap, priceCap, mileageCap, featured, isCertified, excludeCertified, carFaxOneOwnerOnly, reason (short Spanish explanation).',
+            'Examples: ' + JSON.stringify(rag.examples || [])
+        ].join('\n');
+
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const gResp = await fetch(geminiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                system_instruction: { parts: [{ text: systemPrompt }] },
+                contents: [{
+                    role: 'user',
+                    parts: [{ text: `Current config: ${JSON.stringify(currentCtx)}\nRequest: ${userPrompt}` }]
+                }],
+                generationConfig: {
+                    temperature: 0.1,
+                    responseMimeType: 'application/json'
+                }
+            })
+        });
+
+        if (!gResp.ok) {
+            const errTxt = await gResp.text().catch(() => '');
+            throw new Error(`Gemini HTTP ${gResp.status}: ${errTxt.slice(0, 180)}`);
+        }
+        const gJson = await gResp.json();
+        const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parsed = JSON.parse(rawText);
+        applyAiInventoryResult(parsed, 'Gemini 2.5 Flash');
+        addLog(`🤖 [BYOK Gemini] Inventario/Sort interpretado: ${parsed.defaultSortBy || 'sin cambio de sort'} (${parsed.reason || ''})`, 'success');
+    } catch (err) {
+        addLog(`❌ [BYOK Gemini] Error: ${err.message}`, 'error');
+        const pill = document.getElementById('inv-ai-result-pill');
+        if (pill) {
+            pill.textContent = `❌ ${err.message}`;
+            pill.style.display = 'block';
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '✨ IA'; }
+    }
+}
+
+const aiInvBtn = document.getElementById('btn-ai-interpret-inv');
+if (aiInvBtn) aiInvBtn.addEventListener('click', interpretInventoryWithGemini);
+const geminiKeyEl = document.getElementById('input-gemini-key');
+if (geminiKeyEl) {
+    try {
+        chrome.storage.local.get(['geminiApiKey'], (res) => {
+            if (res && res.geminiApiKey) {
+                geminiKeyEl.value = res.geminiApiKey;
+                const st = document.getElementById('ai-key-status');
+                if (st) { st.textContent = 'Key guardada'; st.style.color = '#6ee7b7'; }
+            }
+        });
+    } catch (e) {}
+    geminiKeyEl.addEventListener('change', () => {
+        const k = geminiKeyEl.value.trim();
+        try { chrome.storage.local.set({ geminiApiKey: k }); } catch (e) {}
+        const st = document.getElementById('ai-key-status');
+        if (st) {
+            st.textContent = k ? 'Key guardada' : 'Local';
+            st.style.color = k ? '#6ee7b7' : '#94a3b8';
+        }
+    });
+}
 
 document.getElementById('btn-only-assign-inv').addEventListener('click', assignInventoryOnlyInComposer);
 
