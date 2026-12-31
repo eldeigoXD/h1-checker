@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "rules_summary": "Cox DDC websiteInventoryConfigs rules. Always camelCase in defaultSortBy, comma-separated with NO spaces around commas. Valid sort fields: year, make, model, normalBodyStyle, trimlevel, normalExteriorColor, odometer, estPayment, paymentLoan, stockNumber, certified, accountName, status, modelCode, transmission, engine, engineSize, type, driveLine, fuelType, inventoryDate, highwayMpg, cityMpg, oneOwner, classification (4=Primary,5=Fleet,6=Exotic,7=Wholesale,8=Classifieds), useStockPhoto, askingPrice, internetPrice, invoicePrice, msrp, retailValue, salePrice, wholesalePrice, hasAskingPrice, hasInternetPrice, hasInvoicePrice, hasMsrp, hasRetailValue, hasSalePrice, hasWholesalePrice. Use 'desc' for highest/newest/last and 'asc' for lowest/oldest/first. Note: priceCap ignores $0 vehicles. Never modify base configs (new, used, certified); create a descriptive configName without 'auto-' prefix (e.g. new-chevy-equinox). Year rule: ONLY set yearFloor AND yearCap to the exact year (e.g. 2027) when the configName includes that year (e.g. new-2027-equinox) OR the request explicitly asks for only that year ('only 2027', 'filter to show only 2027 models'). For general configs without a year (e.g. new-equinox), set yearFloor=0 and yearCap=0. Body styles use normalBodyStyle (e.g. Truck, SUV, Sedan) and fuel types use normalizedFuelType (e.g. Gasoline, Hybrid, Electric, Diesel). Do NOT restrict stickyFuelTypes to Hybrid if the page targets all powertrains of a model (include Gas + Hybrid). Sticky fields filter exclusively (comma-separated, null if empty).",
+  "version": "1.2.0",
+  "rules_summary": "Cox DDC websiteInventoryConfigs rules. Always camelCase in defaultSortBy, comma-separated with NO spaces around commas. Valid sort fields: year, make, model, normalBodyStyle, trimlevel, normalExteriorColor, odometer, estPayment, paymentLoan, stockNumber, certified, accountName, status, modelCode, transmission, engine, engineSize, type, driveLine, fuelType, inventoryDate, highwayMpg, cityMpg, oneOwner, classification (4=Primary,5=Fleet,6=Exotic,7=Wholesale,8=Classifieds), useStockPhoto, askingPrice, internetPrice, invoicePrice, msrp, retailValue, salePrice, wholesalePrice, hasAskingPrice, hasInternetPrice, hasInvoicePrice, hasMsrp, hasRetailValue, hasSalePrice, hasWholesalePrice. Use 'desc' for highest/newest/last and 'asc' for lowest/oldest/first. Note: if hasInternetPrice desc,internetPrice asc doesn't work on a site, fallback to msrp asc or hasMsrp desc,msrp asc. priceCap ignores $0 vehicles. Never modify base configs (new, used, certified); create a descriptive configName without 'auto-' prefix (e.g. new-chevy-equinox). Year rule: ONLY set yearFloor AND yearCap to the exact year (e.g. 2027) when the configName includes that year (e.g. new-2027-equinox) OR the request explicitly asks for only that year ('only 2027', 'filter to show only 2027 models'). For general configs without a year (e.g. new-equinox), set yearFloor=0 and yearCap=0. Body styles use normalBodyStyle (e.g. Truck, SUV, Sedan) and fuel types use normalizedFuelType (e.g. Gasoline, Hybrid, Electric, Diesel). Do NOT restrict stickyFuelTypes to Hybrid if the page targets all powertrains of a model (include Gas + Hybrid). Sticky fields filter exclusively (comma-separated, null if empty).",
   "allowed_fields": [
     "sourceConfig",
     "configName",
@@ -204,6 +204,51 @@
         "stickyMakes": "Ford",
         "stickyModels": "Super Duty F-350 DRW,Super Duty F-350 SRW",
         "reason": "Filtra múltiples variantes concatenadas por coma en stickyModels."
+      }
+    },
+    {
+      "id": "in_transit_last_and_stock_last",
+      "keywords": ["in transit al final", "custom fotos al final", "in transit last", "stock photo last", "sin foto al final"],
+      "intent": "In transit vehicles last and custom/stock photos last",
+      "output": {
+        "defaultSortBy": "status,useStockPhoto asc",
+        "reason": "Coloca vehículos en tránsito y fotos stock al final."
+      }
+    },
+    {
+      "id": "oldest_and_stock_photo_last",
+      "keywords": ["oldest inventory stock photo", "oldest stock photo last", "stock photo al final oldest", "antiguo foto stock"],
+      "intent": "Oldest inventory first with stock photos last",
+      "output": {
+        "defaultSortBy": "useStockPhoto asc,inventoryDate asc",
+        "reason": "Muestra primero fotos reales y ordena por mayor antigüedad en inventario (stock photos al final)."
+      }
+    },
+    {
+      "id": "price_low_high_no_call_stock_last",
+      "keywords": ["without please call and stock photos last", "please call stock", "lowest price stock photos last", "precio bajo sin foto al final"],
+      "intent": "Lowest to highest price without Please Call / $0 and stock photos last",
+      "output": {
+        "defaultSortBy": "hasMsrp desc,msrp asc,useStockPhoto asc",
+        "reason": "Menor a mayor precio (MSRP) dejando $0/Please Call y stock photos al final. Variante internetPrice: hasInternetPrice desc,internetPrice asc,useStockPhoto asc."
+      }
+    },
+    {
+      "id": "newest_inventory_model_trim",
+      "keywords": ["newest inventory", "inventario mas nuevo", "inventario más nuevo", "mas reciente modelo trim"],
+      "intent": "Newest inventory ordered by model and trimlevel",
+      "output": {
+        "defaultSortBy": "inventoryDate desc,model,trimlevel",
+        "reason": "Ordena por fecha de ingreso descendente, luego modelo y trim."
+      }
+    },
+    {
+      "id": "oldest_first_make_model_order",
+      "keywords": ["oldest first model and make", "oldest first make model", "antiguos primero marca modelo"],
+      "intent": "Oldest inventory first plus make, model, trimlevel, and newest year order",
+      "output": {
+        "defaultSortBy": "inventoryDate asc,make,model,trimlevel,year desc",
+        "reason": "Ordena por mayor antigüedad en lote, seguido de marca, modelo, trim y año descendente."
       }
     }
   ]
