@@ -116,6 +116,7 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
           continue;
         }
         lastErr = new Error(`${label} falló (HTTP ${resp.status}): ${text.slice(0, 260)}`);
+        break;
       } catch (err) {
         lastErr = err;
         if (i < delays.length - 1) {
@@ -271,7 +272,7 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
     step(3, 'done', `Title: "${config.title.slice(0, 40)}" | Path: ${config.path}`);
 
     const cleanPath = config.path.startsWith('/') ? config.path : '/' + config.path;
-    const createPayload = {
+    const baseCreatePayload = {
       localeData: {
         en_US: { title: config.title, path: cleanPath },
         es_US: { title: config.title, path: cleanPath }
@@ -282,8 +283,38 @@ window.__DDC_COMPOSER_API_BUILDER__ = async function runComposerApiBuild(config,
       templatePageId: null,
       templateSiteId: null
     };
+    const createPayload = { ...baseCreatePayload };
+    if (config.addHtmlSitemap) {
+      createPayload.htmEntry = { label: '', target: '_self' };
+    }
+    if (config.addXmlSitemap) {
+      createPayload.xmlEntry = {
+        changeFrequency: 'weekly',
+        priority: 0.9,
+        startDate: Date.now(),
+        endDate: null
+      };
+    }
 
-    const createRes = await apiPostJson(`${CMS_API}/sites/${ctx.siteId}/pages`, createPayload, 'CreatePage');
+    let createRes;
+    try {
+      createRes = await apiPostJson(`${CMS_API}/sites/${ctx.siteId}/pages`, createPayload, 'CreatePage');
+    } catch (firstErr) {
+      const hadSitemapEntries = Boolean(createPayload.htmEntry || createPayload.xmlEntry);
+      if (hadSitemapEntries) {
+        log(`⚠️ [API] CreatePage con sitemap falló (${firstErr.message}). Reintentando sin htmEntry/xmlEntry (sitio sin sitemaps)...`, 'warn');
+        createRes = await apiPostJson(`${CMS_API}/sites/${ctx.siteId}/pages`, baseCreatePayload, 'CreatePage:noSitemap');
+      } else {
+        throw firstErr;
+      }
+    }
+    const sitemapInfo = [
+      createPayload.htmEntry ? 'HTML' : '',
+      createPayload.xmlEntry ? 'XML' : ''
+    ].filter(Boolean).join(' + ');
+    if (sitemapInfo) {
+      log(`🗺️ [API] Sitemaps incluidos en CreatePage: ${sitemapInfo}`, 'info');
+    }
     const createdPage = createRes.data || {};
     pageAlias = createdPage.alias;
     pageId = createdPage.id || `${ctx.siteId}_${pageAlias}`;
