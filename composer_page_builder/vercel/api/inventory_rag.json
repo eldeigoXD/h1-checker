@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "rules_summary": "Cox DDC websiteInventoryConfigs rules. Always camelCase in defaultSortBy, comma-separated with NO spaces around commas. Valid sort fields: year, make, model, normalBodyStyle, trimlevel, normalExteriorColor, odometer, estPayment, paymentLoan, stockNumber, certified, accountName, status, modelCode, transmission, engine, engineSize, type, driveLine, fuelType, inventoryDate, highwayMpg, cityMpg, oneOwner, classification (4=Primary,5=Fleet,6=Exotic,7=Wholesale,8=Classifieds), useStockPhoto, askingPrice, internetPrice, invoicePrice, msrp, retailValue, salePrice, wholesalePrice, hasAskingPrice, hasInternetPrice, hasInvoicePrice, hasMsrp, hasRetailValue, hasSalePrice, hasWholesalePrice. Use 'desc' for highest/newest/last and 'asc' for lowest/oldest/first. Note: priceCap ignores $0 vehicles. Never modify base configs (new, used, certified); create a descriptive configName without 'auto-' prefix (e.g. new-chevy-equinox). Body styles use normalBodyStyle (e.g. Truck, SUV, Sedan) and fuel types use normalizedFuelType (e.g. Gasoline, Hybrid, Electric, Diesel). Sticky fields filter exclusively (comma-separated, null if empty).",
+  "version": "1.1.0",
+  "rules_summary": "Cox DDC websiteInventoryConfigs rules. Always camelCase in defaultSortBy, comma-separated with NO spaces around commas. Valid sort fields: year, make, model, normalBodyStyle, trimlevel, normalExteriorColor, odometer, estPayment, paymentLoan, stockNumber, certified, accountName, status, modelCode, transmission, engine, engineSize, type, driveLine, fuelType, inventoryDate, highwayMpg, cityMpg, oneOwner, classification (4=Primary,5=Fleet,6=Exotic,7=Wholesale,8=Classifieds), useStockPhoto, askingPrice, internetPrice, invoicePrice, msrp, retailValue, salePrice, wholesalePrice, hasAskingPrice, hasInternetPrice, hasInvoicePrice, hasMsrp, hasRetailValue, hasSalePrice, hasWholesalePrice. Use 'desc' for highest/newest/last and 'asc' for lowest/oldest/first. Note: priceCap ignores $0 vehicles. Never modify base configs (new, used, certified); create a descriptive configName without 'auto-' prefix (e.g. new-chevy-equinox). Year rule: ONLY set yearFloor AND yearCap to the exact year (e.g. 2027) when the configName includes that year (e.g. new-2027-equinox) OR the request explicitly asks for only that year ('only 2027', 'filter to show only 2027 models'). For general configs without a year (e.g. new-equinox), set yearFloor=0 and yearCap=0. Body styles use normalBodyStyle (e.g. Truck, SUV, Sedan) and fuel types use normalizedFuelType (e.g. Gasoline, Hybrid, Electric, Diesel). Do NOT restrict stickyFuelTypes to Hybrid if the page targets all powertrains of a model (include Gas + Hybrid). Sticky fields filter exclusively (comma-separated, null if empty).",
   "allowed_fields": [
     "sourceConfig",
     "configName",
@@ -157,6 +157,53 @@
         "configName": "new-featured",
         "featured": true,
         "reason": "Crea config separada con featured=true (nunca en auto-new/auto-used base)."
+      }
+    },
+    {
+      "id": "only_specific_year",
+      "keywords": ["only 2027", "only 2026", "only 2025", "solo 2027", "solo 2026", "filter to show only", "year floor", "year cap", "new-2027", "new-2026"],
+      "intent": "Filter config to show only a specific model year (e.g. new-2027-equinox or 'only 2027 models')",
+      "output": {
+        "sourceConfig": "new",
+        "configName": "new-2027-equinox",
+        "stickyModels": "Equinox",
+        "yearFloor": 2027,
+        "yearCap": 2027,
+        "reason": "Inventario específico de año 2027: se fijan yearFloor=2027 y yearCap=2027."
+      }
+    },
+    {
+      "id": "general_model_no_year",
+      "keywords": ["all years", "todos los años", "sin año", "new-equinox", "no year"],
+      "intent": "General model config without year restriction (e.g. new-equinox)",
+      "output": {
+        "sourceConfig": "new",
+        "configName": "new-equinox",
+        "stickyModels": "Equinox",
+        "yearFloor": 0,
+        "yearCap": 0,
+        "reason": "Sin año específico en el config ni en la solicitud: yearFloor=0 y yearCap=0."
+      }
+    },
+    {
+      "id": "all_powertrains_gas_and_hybrid",
+      "keywords": ["gas and hybrid", "gas y hybrid", "exclude", "solo hybrid", "missing vehicles", "forester", "all forester", "granite subaru"],
+      "intent": "Page shows fewer vehicles because stickyFuelTypes excluded Gas models (case 08542289)",
+      "output": {
+        "stickyFuelTypes": "",
+        "reason": "Se limpia stickyFuelTypes para incluir tanto modelos Gas como Hybrid (caso 08542289)."
+      }
+    },
+    {
+      "id": "multi_model_variants",
+      "keywords": ["drw", "srw", "multi-model", "two models", "variantes", "ambos modelos", "f-350"],
+      "intent": "Filter two variants of the same model simultaneously (e.g. F-350 DRW & SRW)",
+      "output": {
+        "sourceConfig": "new",
+        "configName": "new-ford-f350-drw-srw",
+        "stickyMakes": "Ford",
+        "stickyModels": "Super Duty F-350 DRW,Super Duty F-350 SRW",
+        "reason": "Filtra múltiples variantes concatenadas por coma en stickyModels."
       }
     }
   ]

@@ -2156,6 +2156,13 @@ async function interpretInventoryWithGemini() {
         addLog('🧠 [RAG 0 tokens] Sort aplicado: inventoryDate asc,make,model,trimlevel', 'success');
         return;
     }
+    const onlyYearMatch = qLow.match(/(?:only|solo|solamente|filter\s+to\s+show\s+only)\s+(20[2-3]\d)\b/);
+    if (onlyYearMatch && !/(price|precio|mile|mill|day|d[ií]a|sort|orden)/.test(qLow)) {
+        const yr = parseInt(onlyYearMatch[1], 10);
+        applyAiInventoryResult({ yearFloor: yr, yearCap: yr, reason: `Caché RAG (0 tokens): solo modelos ${yr}.` }, 'RAG Local');
+        addLog(`🧠 [RAG 0 tokens] Año fijado: yearFloor=${yr}, yearCap=${yr}`, 'success');
+        return;
+    }
 
     if (!apiKey) {
         alert('Ingresa tu Gemini API Key (se guarda solo localmente en tu navegador).');
@@ -2303,6 +2310,13 @@ function parseInventorySpecFromUrl(rawInput) {
     if (/\b(certified|cpo|certified pre owned)\b/.test(slugSpaces)) sourceConfig = 'certified';
     else if (/\b(used|pre owned|preowned)\b/.test(slugSpaces)) sourceConfig = 'used';
 
+    // Explicit Year (ONLY set yearFloor/yearCap when the URL/config explicitly includes a year, e.g. new-2027-equinox!)
+    let explicitYear = 0;
+    const yrMatch = slugSpaces.match(/\b(202[0-9]|203[0-5])\b/);
+    if (yrMatch) {
+        explicitYear = parseInt(yrMatch[1], 10);
+    }
+
     // Make
     let make = '';
     for (const [k, label] of BATCH_MAKE_MAP) {
@@ -2349,6 +2363,7 @@ function parseInventorySpecFromUrl(rawInput) {
     // Build clean configName (without auto- prefix)
     const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     const nameParts = [sourceConfig];
+    if (explicitYear) nameParts.push(String(explicitYear));
     if (make) nameParts.push(slugify(make));
     if (model) nameParts.push(slugify(model));
     else if (fuelType) nameParts.push(slugify(fuelType));
@@ -2364,6 +2379,8 @@ function parseInventorySpecFromUrl(rawInput) {
         model,
         bodyStyle: model ? '' : bodyStyle,
         fuelType,
+        yearFloor: explicitYear,
+        yearCap: explicitYear,
         isCertified: sourceConfig === 'certified'
     };
 }
@@ -2465,7 +2482,7 @@ async function runBatchInventoryFixer() {
                 throw new Error(`No se pudo inferir filtro específico desde "${line}".`);
             }
 
-            addLog(`⚡ [Batch Inv] ${spec.path} → ${spec.configName} (Make="${spec.make}", Model="${spec.model}", Body="${spec.bodyStyle}", Fuel="${spec.fuelType}")`, 'info');
+            addLog(`⚡ [Batch Inv] ${spec.path} → ${spec.configName} (Make="${spec.make}", Model="${spec.model}", Body="${spec.bodyStyle}", Fuel="${spec.fuelType}", Year=${spec.yearFloor || 'all'})`, 'info');
             const invRes = await runSingleInventoryApiInCox(pfa, {
                 siteId: pfa,
                 pfa,
@@ -2474,6 +2491,8 @@ async function runBatchInventoryFixer() {
                 classification: 4,
                 classificationType: spec.sourceConfig === 'new' ? 2 : 1,
                 isCertified: spec.isCertified,
+                yearFloor: spec.yearFloor || 0,
+                yearCap: spec.yearCap || 0,
                 stickyFilters: {
                     make: spec.make,
                     model: spec.model,
