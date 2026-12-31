@@ -172,6 +172,7 @@
     if (!Array.isArray(rawList)) {
       if (rawList && Array.isArray(rawList.configs)) rawList = rawList.configs;
       else if (rawList && Array.isArray(rawList.data)) rawList = rawList.data;
+      else if (rawList && Array.isArray(rawList.result)) rawList = rawList.result;
       else return [];
     }
     return rawList
@@ -185,6 +186,59 @@
         return '';
       })
       .filter(Boolean);
+  }
+
+  function unwrapConfigObject(rawJson) {
+    if (!rawJson || typeof rawJson !== 'object') return null;
+    if (rawJson.inventoryId || rawJson.classificationTypes || rawJson.listingAccountIds !== undefined || rawJson.defaultSortBy !== undefined) {
+      return rawJson;
+    }
+    for (const k of ['result', 'config', 'data', 'body', 'payload']) {
+      const inner = rawJson[k];
+      if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+        if (inner.inventoryId || inner.classificationTypes || inner.listingAccountIds !== undefined || inner.defaultSortBy !== undefined) {
+          return inner;
+        }
+      }
+    }
+    return null;
+  }
+
+  function findConfigObjectInList(rawList, targetName) {
+    const t = String(targetName || '').trim().toLowerCase();
+    const arr = Array.isArray(rawList)
+      ? rawList
+      : (rawList && (rawList.configs || rawList.data || rawList.result)) || [];
+    if (!Array.isArray(arr)) return null;
+    for (const item of arr) {
+      if (!item || typeof item !== 'object') continue;
+      const cid = String(item.inventoryId || item.configId || item.name || item.id || '').trim().toLowerCase();
+      const norm = cid.includes('.') ? cid.split('.').slice(1).join('.') : cid;
+      if (norm === t || norm === `auto-${t}`) {
+        if (Object.keys(item).length > 5) return item;
+      }
+    }
+    return null;
+  }
+
+  const ACCOUNT_ID_KEYS = [
+    'listingAccountId',
+    'listingAccountIds',
+    'excludedAccountIds',
+    'sharedExcludedAccountIds',
+    'selectedAccountId',
+    'exclusiveAccountId'
+  ];
+
+  function summarizeAccountIds(cfg) {
+    const parts = [];
+    for (const k of ACCOUNT_ID_KEYS) {
+      const v = cfg ? cfg[k] : undefined;
+      if (v !== null && v !== undefined && v !== '' && v !== false) {
+        parts.push(`${k}="${v}"`);
+      }
+    }
+    return parts.length ? parts.join(', ') : '(ninguno)';
   }
 
   async function fetchWithRetry(url, options, trace, label) {
@@ -251,10 +305,11 @@
       }
 
       const sourceConfig = String(config.sourceConfig || 'new').trim().toLowerCase().replace(/^auto-/, '') || 'new';
-      log(`⚡ [InvAPI v3.1] Consultando configs existentes en "${siteId}"...`, 'info');
+      log(`⚡ [InvAPI v3.2.1] Consultando configs existentes en "${siteId}"...`, 'info');
 
       // 1) List existing configs
       let existingIds = [];
+      let rawListJson = null;
       let exists = false;
       try {
         const listResp = await fetchWithRetry(
@@ -264,10 +319,10 @@
           'getConfigs'
         );
         if (listResp.ok) {
-          const listJson = await listResp.json();
-          existingIds = extractConfigIdsList(listJson);
+          rawListJson = await listResp.json();
+          existingIds = extractConfigIdsList(rawListJson);
           exists = existingIds.includes(rawName);
-          log(`📋 Se encontraron ${existingIds.length} configs. "${rawName}" ${exists ? 'YA EXISTE (modo actualización directa sin Import)' : 'no existe (se creará desde plantilla)'}.`, 'info');
+          log(`📋 Se encontraron ${existingIds.length} configs. "${rawName}" ${exists ? 'YA EXISTE (modo actualización directa sin Import)' : 'no existe (se creará clonando "' + sourceConfig + '")'}.`, 'info');
         } else {
           log(`⚠️ getConfigs devolvió HTTP ${listResp.status}; intentando lectura directa.`, 'warn');
         }
@@ -275,67 +330,53 @@
         log(`⚠️ No se pudo listar getConfigs: ${e.message}. Continuando con getConfig directo.`, 'warn');
       }
 
-      // 2) Fetch existing config OR source template (never fail on Import modal!)
-      let basePayload = null;
-      let action = 'created';
+      // Helper to fetch a config object safely (tries raw name + auto- prefix + list fallback)
+      const fetchConfigObj = async (targetId, traceLabel) => {
+        const candidates = [targetId];
+        if (!targetId.startsWith('auto-')) candidates.push(`auto-${targetId}`);
+        for (const cid of candidates) {
+          try {
+            const resp = await fetchWithRetry(
+              `${API_BASE}/getConfig/${encodeURIComponent(siteId)}/${encodeURIComponent(cid)}`,
+              { method: 'GET', headers: { Accept: 'application/json' } },
+              trace,
+              traceLabel
+            );
+            if (resp.ok) {
+              const txt = await resp.text();
+              if (txt && txt.trim().startsWith('{')) {
+                const parsed = unwrapConfigObject(JSON.parse(txt));
+                if (parsed) return parsed;
+              }
+            }
+          } catch (e) {}
+        }
+        return findConfigObjectInList(rawListJson, targetId);
+      };
 
+      // 2) Always load the base source template (needed to clone Account IDs on CREATE and repair missing ones on UPDATE!)
+      const sourceTemplate = await fetchConfigObj(sourceConfig, `getConfig:template:${sourceConfig}`);
+      if (sourceTemplate) {
+        log(`📄 Plantilla base "${sourceConfig}" cargada. Account IDs: ${summarizeAccountIds(sourceTemplate)}`, 'info');
+      } else {
+        log(`⚠️ No se pudo cargar la plantilla base "${sourceConfig}" desde API. Revisa manualmente Listing Account IDs.`, 'warn');
+      }
+
+      // 3) Fetch existing config if present (never fail on Import modal!)
+      let existingObj = null;
+      let action = 'created';
       if (exists) {
         action = 'updated';
-        const exResp = await fetchWithRetry(
-          `${API_BASE}/getConfig/${encodeURIComponent(siteId)}/${encodeURIComponent(rawName)}`,
-          { method: 'GET', headers: { Accept: 'application/json' } },
-          trace,
-          'getConfig:existing'
-        );
-        if (exResp.ok) {
-          const exJson = await exResp.json();
-          if (exJson && typeof exJson === 'object' && Object.keys(exJson).length > 3) {
-            basePayload = exJson;
-          }
-        }
+        existingObj = await fetchConfigObj(rawName, 'getConfig:existing');
       } else {
-        // Double-check directly in case getConfigs didn't return it or failed
-        const probeResp = await fetchWithRetry(
-          `${API_BASE}/getConfig/${encodeURIComponent(siteId)}/${encodeURIComponent(rawName)}`,
-          { method: 'GET', headers: { Accept: 'application/json' } },
-          trace,
-          'getConfig:probe'
-        );
-        if (probeResp.ok) {
-          const probeText = await probeResp.text();
-          if (probeText && probeText.trim().startsWith('{')) {
-            try {
-              const probeJson = JSON.parse(probeText);
-              if (probeJson && (probeJson.inventoryId || probeJson.id)) {
-                basePayload = probeJson;
-                action = 'updated';
-                log(`ℹ️ "${rawName}" detectado en getConfig; se actualizará directamente sin error de Import.`, 'info');
-              }
-            } catch (e) {}
-          }
-        }
-
-        if (!basePayload) {
-          const tplResp = await fetchWithRetry(
-            `${API_BASE}/getConfig/${encodeURIComponent(siteId)}/${encodeURIComponent(sourceConfig)}`,
-            { method: 'GET', headers: { Accept: 'application/json' } },
-            trace,
-            `getConfig:template:${sourceConfig}`
-          );
-          if (tplResp.ok) {
-            const tplText = await tplResp.text();
-            if (tplText && tplText.trim().startsWith('{')) {
-              try {
-                const tplJson = JSON.parse(tplText);
-                if (tplJson && typeof tplJson === 'object') {
-                  basePayload = tplJson;
-                  log(`📄 Plantilla base "${sourceConfig}" cargada por API.`, 'info');
-                }
-              } catch (e) {}
-            }
-          }
+        existingObj = await fetchConfigObj(rawName, 'getConfig:probe');
+        if (existingObj) {
+          action = 'updated';
+          log(`ℹ️ "${rawName}" detectado en getConfig; se actualizará directamente sin error de Import.`, 'info');
         }
       }
+
+      const basePayload = existingObj || sourceTemplate;
 
       // Fallback to complete 103-key template derived from live trace
       const payload = basePayload
@@ -344,6 +385,28 @@
 
       if (!Array.isArray(payload.columns) || payload.columns.length === 0) {
         payload.columns = JSON.parse(JSON.stringify(DEFAULT_COLUMNS));
+      }
+
+      // CRITICAL: Ensure Account ID fields (listingAccountIds, listingAccountId, excludedAccountIds,
+      // sharedExcludedAccountIds, selectedAccountId, exclusiveAccountId) are ALWAYS cloned from sourceTemplate!
+      if (sourceTemplate) {
+        const synced = [];
+        for (const k of ACCOUNT_ID_KEYS) {
+          const srcVal = sourceTemplate[k];
+          const curVal = payload[k];
+          const srcHasValue = srcVal !== null && srcVal !== undefined && srcVal !== '' && srcVal !== false;
+          const curIsEmpty = curVal === null || curVal === undefined || curVal === '' || curVal === false;
+          if (action === 'created') {
+            payload[k] = srcVal !== undefined ? srcVal : (k === 'exclusiveAccountId' ? false : null);
+            if (srcHasValue) synced.push(`${k}="${srcVal}"`);
+          } else if (srcHasValue && (curIsEmpty || config.forceSyncAccountIds === true)) {
+            payload[k] = srcVal;
+            synced.push(`${k}="${srcVal}"`);
+          }
+        }
+        if (synced.length > 0) {
+          log(`🔗 [Account IDs] ${action === 'created' ? 'Clonados' : 'Reparados'} desde "${sourceConfig}": ${synced.join(', ')}`, 'info');
+        }
       }
 
       // Core identity fields
